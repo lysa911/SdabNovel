@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="view-transition" content="same-origin" />
+<title>SdabNovel — Audiobooks for long nights</title>
+<meta name="description" content="SdabNovel — a calm audiobook app for web-novel readers." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@1,6..72,300..500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="theme-light">
+
+<nav class="nav">
+  <div class="nav-inner">
+    <a class="nav-brand" href="#" aria-label="SdabNovel home" data-goto="home">
+      <span class="nav-mark">S</span><span class="nav-name">SdabNovel</span>
+    </a>
+    <div class="nav-links">
+      <button class="nav-link is-active" data-view-btn="home">Discover</button>
+      <button class="nav-link" data-view-btn="shorts">Shorts</button>
+      <button class="nav-link" data-view-btn="library">Library</button>
+      <button class="nav-link" data-view-btn="collections">Collections</button>
+    </div>
+    <div class="nav-right">
+      <label class="nav-search" for="searchInput">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
+        <input id="searchInput" type="search" placeholder="Search" autocomplete="off" />
+        <kbd class="nav-kbd" aria-hidden="true">⌘K</kbd>
+      </label>
+      <button class="nav-icon nav-search-btn" id="searchBtn" aria-label="Search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
+      </button>
+      <button class="nav-icon" id="themeToggle" aria-label="Switch appearance">
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+      </button>
+      <button class="nav-avatar" aria-label="Account">SL</button>
+    </div>
+  </div>
+</nav>
+
+<main>
+
+<div class="view is-active" id="viewHome" data-view="home">
+
+  <!-- 1 · HERO -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="hero-eyebrow">Featured this week</p>
+        <h1 class="hero-title">Renegade<br><span>Immortal</span></h1>
+        <p class="hero-sub">A boy with mediocre talent claws his way onto the path of immortality.</p>
+        <div class="hero-cta">
+          <button class="btn btn-primary" id="heroPlay">Listen now</button>
+          <button class="btn-link" data-open-book="renegade-immortal">View chapters <span aria-hidden="true">›</span></button>
+        </div>
+      </div>
+      <div class="hero-stage" id="heroArt">
+        <figure class="hero-cover">
+          <img src="assets/covers/renegade-immortal.webp" alt="Renegade Immortal cover" />
+        </figure>
+      </div>
+    </div>
+    <div class="wrap">
+      <dl class="hero-stats">
+        <div><dt>Chapters</dt><dd><span data-count="2095">2,095</span></dd></div>
+        <div><dt>Listening</dt><dd>34h 12m</dd></div>
+        <div><dt>Rating</dt><dd><span data-count="4.1" data-dec="1">4.1</span> <span class="star">★</span></dd></div>
+        <div><dt>Narrator</dt><dd>Lin Wei</dd></div>
+        <div class="hero-week" aria-hidden="true">
+          <span class="week-bars">
+            <i style="--v:.42;--i:0"></i><i style="--v:.68;--i:1"></i><i style="--v:.5;--i:2"></i><i style="--v:.9;--i:3"></i><i style="--v:.6;--i:4"></i><i style="--v:.78;--i:5"></i><i style="--v:1;--i:6"></i>
+          </span>
+          <span class="week-label">This week</span>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- 2 · CONTINUE -->
+  <section class="band band-alt reveal">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-head-text">
+          <p class="sec-eyebrow">Continue</p>
+          <h2 class="sec-title">Pick up where you left off</h2>
+        </div>
+        <button class="sec-link">View library <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      </div>
+      <button class="continue" data-open-book="remarried-empress">
+        <div class="continue-cover"><img src="assets/covers/remarried-empress.webp" alt="Remarried Empress cover" loading="lazy" /></div>
+        <div class="continue-body">
+          <p class="continue-eyebrow">Chapter 471 · Unexpected (1)</p>
+          <h3 class="continue-title">Remarried Empress</h3>
+          <p class="continue-meta">Alpha Tart · Narrated by Sora Elin</p>
+          <p class="continue-blurb">Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling.</p>
+          <div class="continue-progress">
+            <div class="bar"><span style="width:41%"></span></div>
+            <p>41% · 3 h 02 min left</p>
+          </div>
+        </div>
+        <div class="continue-side">
+          <p class="continue-side-label">Up next</p>
+          <ul class="continue-next">
+            <li><span>472</span>A Promise, Kept</li>
+            <li><span>473</span>The Empty Throne</li>
+            <li><span>474</span>Letters From the North</li>
+          </ul>
+          <span class="continue-play" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+          </span>
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- 3 · TRENDING -->
+  <section class="band reveal">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-head-text">
+          <p class="sec-eyebrow">Trending</p>
+          <h2 class="sec-title">What everyone is listening to</h2>
+        </div>
+      </div>
+      <div class="rail-wrap">
+        <div class="rail stagger" id="trendRail"></div>
+        <div class="rail-fade" aria-hidden="true"></div>
+      </div>
+      <div class="rail-foot">
+        <button class="round-btn" data-rail="trendRail" data-dir="-1" aria-label="Scroll left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="round-btn" data-rail="trendRail" data-dir="1" aria-label="Scroll right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · FEATURE MOMENT on the dark band -->
+  <section class="band band-dark reveal">
+    <div class="wrap feature">
+      <div class="feature-cover">
+        <img src="assets/covers/alchemy-emperor-of-the-divine-dao.webp" alt="Alchemy Emperor of the Divine Dao cover" loading="lazy" />
+      </div>
+      <div class="feature-copy">
+        <p class="feature-kicker">Staff pick · 80 hours</p>
+        <h2 class="feature-title">Alchemy Emperor of the Divine Dao</h2>
+        <p class="feature-blurb">Four thousand nine hundred chapters. One voice, start to finish. The longest listen on SdabNovel, and the one people finish twice.</p>
+        <div class="feature-cta">
+          <button class="btn btn-primary" data-play-book="alchemy-emperor-of-the-divine-dao">Start listening</button>
+          <button class="btn-link dark" data-open-book="alchemy-emperor-of-the-divine-dao">See the chapters <span aria-hidden="true">›</span></button>
+        </div>
+        <dl class="feature-stats">
+          <div><dt>Chapters</dt><dd>4,932</dd></div>
+          <div><dt>Narrated by</dt><dd>Lin Wei</dd></div>
+          <div><dt>Language</dt><dd>English</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · UPDATES -->
+  <section class="band reveal">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-head-text">
+          <p class="sec-eyebrow">Fresh</p>
+          <h2 class="sec-title">New chapters, in audio</h2>
+        </div>
+        <button class="sec-link">View all <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      </div>
+      <div class="updates stagger" id="updates"></div>
+    </div>
+  </section>
+
+  <!-- 6 · NARRATORS -->
+  <section class="band band-alt reveal">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-head-text">
+          <p class="sec-eyebrow">Voices</p>
+          <h2 class="sec-title">Narrators you love</h2>
+        </div>
+      </div>
+      <div class="narrators-wrap">
+        <div class="narrators stagger" id="narrators"></div>
+        <div class="narrators-fade" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /viewHome -->
+
+<!-- SHORTS · full-screen vertical feed -->
+<div class="view view-shorts" id="viewShorts" data-view="shorts">
+  <div class="shorts-bar">
+    <button class="shorts-circle" data-view-btn="home" aria-label="Back to home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <p class="shorts-hint">For you · scroll for the next story</p>
+    <button class="shorts-circle" id="shortsShuffle" aria-label="Shuffle stories">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
+    </button>
+  </div>
+  <div class="shorts-feed" id="shortsFeed"></div>
+</div>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a class="nav-brand" href="#"><span class="nav-mark">S</span><span class="nav-name">SdabNovel</span></a>
+        <p>Stories read aloud, for the long nights and the long roads.</p>
+      </div>
+      <div class="footer-cols">
+        <div><h4>Listen</h4><a href="#">Discover</a><a href="#">Trending</a><a href="#">Collections</a><a href="#">New audio</a></div>
+        <div><h4>Library</h4><a href="#">Continue</a><a href="#">Downloads</a><a href="#">History</a><a href="#">Bookmarks</a></div>
+        <div><h4>About</h4><a href="#">Our narrators</a><a href="#">How it works</a><a href="#">Support</a><a href="#">Careers</a></div>
+        <div><h4>Account</h4><a href="#">Sign in</a><a href="#">Subscription</a><a href="#">Privacy</a><a href="#">Terms</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>Copyright © 2026 SdabNovel.com. A demo interface.</span>
+      <span>Cover art © respective authors · <a href="https://wuxia.click/" target="_blank" rel="noopener">via WuxiaClick</a></span>
+    </div>
+  </div>
+</footer>
+
+<div class="drawer-scrim" id="drawerScrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Book details">
+  <div class="drawer-inner" id="drawerInner"></div>
+</aside>
+
+<footer class="player" id="player" aria-label="Now playing">
+  <div class="player-now">
+    <div class="player-cover" id="playerCover"></div>
+    <div class="player-meta"><strong id="playerTitle">Renegade Immortal</strong><span id="playerAuthor">Er Gen · Lin Wei</span></div>
+    <button class="player-like" id="playerLike" aria-label="Save to library" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M12 20.3 4.9 13.2a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l.6.6.6-.6a4.6 4.6 0 0 1 6.5 0 4.6 4.6 0 0 1 0 6.5L12 20.3Z"/></svg>
+    </button>
+  </div>
+  <div class="player-center">
+    <div class="player-controls">
+      <button class="round-btn" id="playerBack" aria-label="Previous chapter"><svg viewBox="0 0 24 24"><path d="M6 5v14" /><path d="M18 5.5v13l-9.5-6.5 9.5-6.5Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="player-toggle" id="playerToggle" aria-label="Play">
+        <svg class="ic-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+        <svg class="ic-pause" viewBox="0 0 24 24"><rect x="7" y="5.5" width="3.6" height="13" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.4" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="round-btn" id="playerFwd" aria-label="Next chapter"><svg viewBox="0 0 24 24"><path d="M18 5v14" /><path d="M6 5.5v13l9.5-6.5L6 5.5Z" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <div class="player-progress">
+      <span id="playerElapsed" class="tabnum">21:12</span>
+      <div class="player-slider" id="playerSlider" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62">
+        <span class="player-slider-fill" id="playerSliderFill"></span>
+        <span class="player-slider-knob" id="playerSliderKnob"></span>
+      </div>
+      <span id="playerTotal" class="tabnum">34:12</span>
+    </div>
+  </div>
+  <div class="player-right">
+    <button class="player-icon" aria-label="Queue"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M18 14v6M15 17h6" stroke-width="1.6"/></svg></button>
+    <div class="player-vol" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+      <span class="vol-track"><span class="vol-fill" id="volFill" style="width:70%"></span></span>
+    </div>
+  </div>
+</footer>
+
+<!-- liquid glass dock -->
+<nav class="dock" id="dock" aria-label="App">
+  <span class="dock-glass" aria-hidden="true"></span>
+  <span class="dock-pill" id="dockPill" aria-hidden="true"></span>
+  <div class="dock-items">
+    <button class="dock-item is-active" data-view-btn="home" aria-label="Home">
+      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4Z"/></svg></span>
+      <span class="dock-label">Home</span>
+    </button>
+    <button class="dock-item" data-view-btn="shorts" aria-label="Shorts">
+      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg></span>
+      <span class="dock-label">Shorts</span>
+    </button>
+    <button class="dock-item" aria-label="Search" id="dockSearch">
+      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span>
+      <span class="dock-label">Search</span>
+    </button>
+    <button class="dock-item" aria-label="Library" id="dockLibrary">
+      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4V4Z"/></svg></span>
+      <span class="dock-label">Library</span>
+    </button>
+  </div>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>
