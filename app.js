@@ -24,6 +24,19 @@ const books = [
 
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
 
+/* ---------- saved library (localStorage) ---------- */
+const SAVED_KEY = "sdabnovel-saved";
+function readSaved(){
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw.filter(s => bySlug[s]) : []);
+  } catch { return new Set(); }
+}
+const savedSlugs = readSaved();
+function persistSaved(){
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify([...savedSlugs])); } catch {}
+}
+
 const trending = ["renegade-immortal","my-vampire-system","remarried-empress","hidden-marriage","damn-reincarnation","the-martial-unity","armipotent","master-of-none"];
 
 const updates = [
@@ -58,8 +71,10 @@ const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13
 
 /* ---------- render: trending rail ---------- */
 const trendRail = document.getElementById("trendRail");
-trending.forEach((slug, i) => {
-  const b = bySlug[slug];
+const railNotice = document.getElementById("railNotice");
+
+// one book card, reused by the trending rail, narrator filter, library and collections
+function bookCard(b){
   const card = document.createElement("button");
   card.className = "book";
   card.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
@@ -76,8 +91,33 @@ trending.forEach((slug, i) => {
   card.addEventListener("click", () => openDrawer(b));
   const pb = card.querySelector(".book-play");
   pb.addEventListener("click", e => { e.stopPropagation(); loadBook(b); });
-  trendRail.appendChild(card);
-});
+  pb.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " "){ e.preventDefault(); e.stopPropagation(); loadBook(b); }
+  });
+  return card;
+}
+
+function renderTrendRail(list){
+  trendRail.innerHTML = "";
+  list.forEach(b => trendRail.appendChild(bookCard(b)));
+}
+
+function filterRailByNarrator(name){
+  const list = books.filter(b => b.n === name);
+  renderTrendRail(list);
+  if (railNotice){
+    railNotice.hidden = false;
+    railNotice.innerHTML = `<span class="rail-notice-label">Narrated by <strong>${name}</strong> · ${list.length} titles</span>
+      <button class="rail-notice-clear" id="railNoticeClear">Show trending</button>`;
+    railNotice.querySelector("#railNoticeClear").addEventListener("click", clearRailFilter);
+  }
+  document.getElementById("trending-sec")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+}
+function clearRailFilter(){
+  renderTrendRail(trending.map(s => bySlug[s]));
+  if (railNotice){ railNotice.hidden = true; railNotice.innerHTML = ""; }
+}
+renderTrendRail(trending.map(s => bySlug[s]));
 
 /* ---------- render: feature moment ---------- */
 document.querySelectorAll("[data-play-book]").forEach(btn => {
@@ -107,9 +147,11 @@ const narr = document.getElementById("narrators");
 narrators.forEach(n => {
   const el = document.createElement("button");
   el.className = "narrator";
+  el.setAttribute("aria-label", `${n.name} — ${n.role}. View their books.`);
   el.innerHTML = `
     <span class="narrator-avatar" style="background:${n.c}">${n.name[0]}</span>
     <span><strong>${n.name}</strong><small>${n.role}</small></span>`;
+  el.addEventListener("click", () => openNarrator(n));
   narr.appendChild(el);
 });
 
@@ -119,6 +161,7 @@ const scrim = document.getElementById("drawerScrim");
 const inner = document.getElementById("drawerInner");
 
 function openDrawer(b){
+  const isSaved = savedSlugs.has(b.slug);
   inner.innerHTML = `
     <div class="drawer-top">
       <button class="icon-btn" id="drawerClose" aria-label="Close details">
@@ -137,25 +180,71 @@ function openDrawer(b){
     <p class="drawer-blurb">A long-running web novel brought to audio — full chapters, one narrator, no abridging.</p>
     <div class="drawer-actions">
       <button class="btn btn-primary" data-play-book="${b.slug}">Play book</button>
-      <button class="round-btn" data-open-book="${b.slug}" aria-label="Save">
+      <button class="round-btn drawer-save ${isSaved ? "is-saved" : ""}" id="drawerSave" aria-label="${isSaved ? "Remove from library" : "Save to library"}" aria-pressed="${isSaved}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4V4Z"/></svg>
       </button>
     </div>
     <div class="drawer-sec">
       <h4>Chapters · newest first</h4>
       <div class="chapter-list">
-        ${chapters.map((c, i) => `
-          <button class="chapter ${i === 13 ? "is-now" : ""}">
-            <span class="chapter-no">${14 - i > 0 ? 14 - i : 1}</span>
+        ${chapters.map((c, i) => {
+          const no = chapters.length - i;
+          const now = currentBook.slug === b.slug && currentChapterNo === no;
+          return `
+          <button class="chapter ${now ? "is-now" : ""}" data-chapter="${no}" data-chapter-name="${c}" ${now ? 'aria-current="true"' : ""}>
+            <span class="chapter-no">${no}</span>
             <span class="chapter-name">${c}</span>
             <span class="chapter-dur">${(18 + (i % 5) * 3)}m</span>
-          </button>`).join("")}
+          </button>`;
+        }).join("")}
       </div>
     </div>`;
 
   inner.querySelector("#drawerClose").addEventListener("click", closeDrawer);
   inner.querySelectorAll("[data-play-book]").forEach(btn => {
     btn.addEventListener("click", () => { loadBook(bySlug[btn.dataset.playBook]); closeDrawer(); });
+  });
+  inner.querySelector("#drawerSave").addEventListener("click", () => toggleSaved(b.slug, inner.querySelector("#drawerSave")));
+  inner.querySelectorAll(".chapter").forEach(ch => {
+    ch.addEventListener("click", () => loadChapter(b, +ch.dataset.chapter, ch.dataset.chapterName));
+  });
+  drawer.classList.add("open");
+  drawer.setAttribute("aria-hidden", "false");
+  scrim.hidden = false;
+  requestAnimationFrame(() => scrim.classList.add("show"));
+  document.body.style.overflow = "hidden";
+}
+
+function openNarrator(n){
+  const list = books.filter(b => b.n === n.name);
+  inner.innerHTML = `
+    <div class="drawer-top">
+      <button class="icon-btn" id="drawerClose" aria-label="Close details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="narrator-head">
+      <span class="narrator-avatar" style="background:${n.c}">${n.name[0]}</span>
+      <div>
+        <p class="drawer-kicker">Narrator</p>
+        <h2>${n.name}</h2>
+        <p class="drawer-author">${n.role}</p>
+      </div>
+    </div>
+    <div class="drawer-sec">
+      <h4>${list.length} titles in this demo</h4>
+      <div class="narrator-books">
+        ${list.map(b => `
+          <button class="narrator-book" data-narrator-book="${b.slug}">
+            <span class="narrator-book-cover"><img src="${C}${b.slug}.webp" alt="" /></span>
+            <span><strong>${b.t}</strong><small>${b.a} · ${b.hrs}</small></span>
+          </button>`).join("")}
+      </div>
+    </div>`;
+
+  inner.querySelector("#drawerClose").addEventListener("click", closeDrawer);
+  inner.querySelectorAll("[data-narrator-book]").forEach(btn => {
+    btn.addEventListener("click", () => openDrawer(bySlug[btn.dataset.narratorBook]));
   });
   drawer.classList.add("open");
   drawer.setAttribute("aria-hidden", "false");
@@ -171,7 +260,13 @@ function closeDrawer(){
   setTimeout(() => { scrim.hidden = true; }, 350);
 }
 scrim.addEventListener("click", closeDrawer);
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  const queue = document.getElementById("queuePop");
+  if (queue && !queue.hidden){ toggleQueue(false); return; }
+  if (searchPanel && !searchPanel.hidden){ closeSearch(); return; }
+  closeDrawer();
+});
 
 document.querySelectorAll("[data-open-book]").forEach(btn => {
   btn.addEventListener("click", e => {
@@ -184,8 +279,11 @@ document.querySelectorAll("[data-open-book]").forEach(btn => {
 const root = document.body;
 const stored = localStorage.getItem("sdabnovel-theme");
 const paramTheme = new URLSearchParams(location.search).get("theme");
-// dark-first, like Spotify; only an explicit light choice stays light
-const startDark = paramTheme === "dark" || paramTheme === "light" ? paramTheme === "dark" : stored !== "light";
+// explicit ?theme wins, then the saved choice, then the OS preference on first visit
+const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
+const startDark = paramTheme === "dark" || paramTheme === "light"
+  ? paramTheme === "dark"
+  : stored ? stored === "dark" : prefersDark;
 if (startDark) root.classList.replace("theme-light", "theme-dark");
 
 function setTheme(dark){
@@ -211,16 +309,25 @@ document.getElementById("themeToggle").addEventListener("click", () => {
 
 /* ---------- player ---------- */
 let playing = false, pct = 62;
-const TOTAL_SEC = 34 * 3600 + 12 * 60;
+let currentBook = bySlug["renegade-immortal"];
+let currentChapterNo = 1;
+let totalSec = parseHrs(currentBook.hrs);
+const CHAPTERS_PER_BOOK = 16;
 const toggle = document.getElementById("playerToggle");
 const fill = document.getElementById("playerSliderFill");
 const knob = document.getElementById("playerSliderKnob");
 const slider = document.getElementById("playerSlider");
 const elapsed = document.getElementById("playerElapsed");
+const totalEl = document.getElementById("playerTotal");
 const heroBar = document.getElementById("heroBarFill");
 const heroPct = document.getElementById("heroPct");
 const heroPlay = document.getElementById("heroPlay");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function parseHrs(hrs){
+  const m = /(\d+)h\s*(\d+)m/.exec(hrs || "");
+  return m ? (+m[1]) * 3600 + (+m[2]) * 60 : 34 * 3600 + 12 * 60;
+}
 
 function fmt(sec){
   sec = Math.max(0, Math.round(sec));
@@ -232,7 +339,9 @@ function paint(){
   fill.style.width = p + "%";
   knob.style.left = p + "%";
   slider.setAttribute("aria-valuenow", Math.round(p));
-  elapsed.textContent = fmt(TOTAL_SEC * p / 100);
+  slider.setAttribute("aria-valuetext", `${Math.round(p)}% · ${fmt(totalSec * p / 100)} elapsed`);
+  elapsed.textContent = fmt(totalSec * p / 100);
+  totalEl.textContent = fmt(totalSec);
   if (heroBar) heroBar.style.width = p + "%";
   if (heroPct) heroPct.textContent = `${Math.round(p)}% complete`;
 }
@@ -242,6 +351,8 @@ function setPlaying(on){
   playing = on;
   toggle.classList.toggle("is-playing", on);
   toggle.setAttribute("aria-label", on ? "Pause" : "Play");
+  heroPlay.textContent = on ? "Pause" : "Listen now";
+  heroPlay.setAttribute("aria-pressed", String(on));
   clearInterval(timer);
   if (on) timer = setInterval(() => {
     pct += 0.02;
@@ -251,6 +362,8 @@ function setPlaying(on){
 }
 toggle.addEventListener("click", () => setPlaying(!playing));
 heroPlay.addEventListener("click", () => setPlaying(!playing));
+heroPlay.setAttribute("aria-pressed", "false");
+setPlaying(false);
 
 slider.addEventListener("click", e => {
   const r = slider.getBoundingClientRect();
@@ -261,10 +374,47 @@ slider.addEventListener("keydown", e => {
   if (e.key === "ArrowRight"){ pct = Math.min(100, pct + 2); paint(); }
   if (e.key === "ArrowLeft"){ pct = Math.max(0, pct - 2); paint(); }
 });
-document.getElementById("playerFwd").addEventListener("click", () => { pct = Math.min(100, pct + 0.5); paint(); });
-document.getElementById("playerBack").addEventListener("click", () => { pct = Math.max(0, pct - 0.5); paint(); });
+function stepChapter(dir){
+  const step = 100 / CHAPTERS_PER_BOOK;
+  const target = (Math.floor(pct / step) + dir) * step;
+  pct = Math.min(100, Math.max(0, target));
+  paint();
+}
+document.getElementById("playerFwd").addEventListener("click", () => stepChapter(1));
+document.getElementById("playerBack").addEventListener("click", () => stepChapter(-1));
+
+function paintSavedButtons(){
+  const on = savedSlugs.has(currentBook.slug);
+  const likeBtn = document.getElementById("playerLike");
+  likeBtn.classList.toggle("is-liked", on);
+  likeBtn.setAttribute("aria-pressed", String(on));
+  likeBtn.setAttribute("aria-label", on ? "Remove from library" : "Save to library");
+  document.querySelectorAll(".short").forEach(s => {
+    if (s.dataset.slug !== currentBook.slug) return;
+    s.querySelectorAll('[data-act="like"], [data-act="bookmark"]').forEach(b => {
+      b.classList.toggle("is-liked", on);
+      if (b.hasAttribute("aria-pressed")) b.setAttribute("aria-pressed", String(on));
+    });
+  });
+}
+function toggleSaved(slug, btn){
+  if (savedSlugs.has(slug)) savedSlugs.delete(slug); else savedSlugs.add(slug);
+  persistSaved();
+  if (btn){
+    const on = savedSlugs.has(slug);
+    btn.classList.toggle("is-saved", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-label", on ? "Remove from library" : "Save to library");
+  }
+  paintSavedButtons();
+  if (document.getElementById("viewLibrary").classList.contains("is-active")) renderLibrary();
+}
 
 function loadBook(b){
+  currentBook = b;
+  currentChapterNo = 1;
+  totalSec = parseHrs(b.hrs);
+  pct = 0;
   document.getElementById("playerTitle").textContent = b.t;
   document.getElementById("playerAuthor").textContent = `${b.a} · ${b.n}`;
   const pc = document.getElementById("playerCover");
@@ -272,10 +422,31 @@ function loadBook(b){
   pc.classList.remove("swap");
   void pc.offsetWidth;
   pc.classList.add("swap");
+  paintSavedButtons();
+  paint();
   setPlaying(true);
+}
+function loadChapter(b, no, name){
+  currentBook = b;
+  currentChapterNo = no;
+  totalSec = parseHrs(b.hrs);
+  pct = ((CHAPTERS_PER_BOOK - no) / CHAPTERS_PER_BOOK) * 100;
+  document.getElementById("playerTitle").textContent = b.t;
+  document.getElementById("playerAuthor").textContent = `${b.a} · Ch. ${no} · ${name}`;
+  const pc = document.getElementById("playerCover");
+  pc.innerHTML = `<img src="${C}${b.slug}.webp" alt="" />`;
+  paintSavedButtons();
+  paint();
+  setPlaying(true);
+  inner.querySelectorAll(".chapter").forEach(ch => {
+    const now = +ch.dataset.chapter === no;
+    ch.classList.toggle("is-now", now);
+    if (now) ch.setAttribute("aria-current", "true"); else ch.removeAttribute("aria-current");
+  });
 }
 document.getElementById("playerCover").innerHTML = `<img src="${C}renegade-immortal.webp" alt="" />`;
 paint();
+paintSavedButtons();
 
 /* ---------- rail scroll + keyboard ---------- */
 document.querySelectorAll("[data-rail]").forEach(btn => {
@@ -284,10 +455,80 @@ document.querySelectorAll("[data-rail]").forEach(btn => {
     rail.scrollBy({ left: (+btn.dataset.dir) * rail.clientWidth * 0.8, behavior: "smooth" });
   });
 });
+/* ---------- search: live filtering ---------- */
+const searchInput = document.getElementById("searchInput");
+const searchPanel = document.getElementById("searchPanel");
+const searchResults = document.getElementById("searchResults");
+let searchHits = [];
+
+function matchBooks(q){
+  const s = q.trim().toLowerCase();
+  if (!s) return [];
+  return books.filter(b =>
+    b.t.toLowerCase().includes(s) ||
+    b.a.toLowerCase().includes(s) ||
+    b.n.toLowerCase().includes(s) ||
+    b.tags.some(t => t.toLowerCase().includes(s))
+  ).slice(0, 7);
+}
+function renderSearch(){
+  const q = searchInput.value;
+  searchHits = matchBooks(q);
+  if (!q.trim()){ searchPanel.hidden = true; searchResults.innerHTML = ""; return; }
+  searchPanel.hidden = false;
+  searchResults.innerHTML = searchHits.length
+    ? searchHits.map((b, i) => `
+      <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false">
+        <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" /></span>
+        <span class="search-main"><strong>${b.t}</strong><small>${b.a} · ${b.n} · ${b.tags.join(", ")}</small></span>
+        <span class="search-hrs">${b.hrs}</span>
+      </button>`).join("")
+    : `<p class="search-empty">No books match “${q.trim()}”.</p>`;
+  searchResults.querySelectorAll("[data-search]").forEach((row, i) => {
+    row.addEventListener("click", () => { openDrawer(bySlug[row.dataset.search]); closeSearch(); });
+    row.addEventListener("mouseenter", () => highlightSearch(i));
+  });
+  searchInput.setAttribute("aria-expanded", "true");
+}
+function highlightSearch(i){
+  const rows = searchResults.querySelectorAll("[data-search]");
+  rows.forEach((r, j) => {
+    const on = j === i;
+    r.classList.toggle("is-hl", on);
+    r.setAttribute("aria-selected", String(on));
+    if (on) searchInput.setAttribute("aria-activedescendant", r.id);
+  });
+}
+function closeSearch(){
+  searchPanel.hidden = true;
+  searchResults.innerHTML = "";
+  searchInput.setAttribute("aria-expanded", "false");
+  searchInput.removeAttribute("aria-activedescendant");
+}
+searchInput.addEventListener("input", renderSearch);
+searchInput.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ searchInput.value = ""; closeSearch(); searchInput.blur(); return; }
+  const rows = [...searchResults.querySelectorAll("[data-search]")];
+  if (!rows.length) return;
+  const cur = rows.findIndex(r => r.classList.contains("is-hl"));
+  if (e.key === "ArrowDown"){ e.preventDefault(); highlightSearch((cur + 1) % rows.length); }
+  else if (e.key === "ArrowUp"){ e.preventDefault(); highlightSearch((cur - 1 + rows.length) % rows.length); }
+  else if (e.key === "Enter"){
+    e.preventDefault();
+    const pick = rows[Math.max(0, cur)];
+    openDrawer(bySlug[pick.dataset.search]);
+    closeSearch();
+  }
+});
+document.addEventListener("click", e => {
+  if (searchPanel.hidden) return;
+  if (e.target.closest(".nav-search") || e.target.closest("#searchPanel")) return;
+  closeSearch();
+});
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"){
     e.preventDefault();
-    document.getElementById("searchInput").focus();
+    focusSearch();
   }
 });
 
@@ -367,53 +608,186 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 /* rAF is paused in hidden tabs; never leave the hero un-choreographed */
 setTimeout(() => document.documentElement.classList.add("hero-in"), 400);
 
-/* like button */
-const likeBtn = document.getElementById("playerLike");
-if (likeBtn){
-  likeBtn.addEventListener("click", () => {
-    const on = likeBtn.getAttribute("aria-pressed") !== "true";
-    likeBtn.setAttribute("aria-pressed", on);
-    likeBtn.classList.toggle("is-liked", on);
-  });
-}
-/* volume (visual only) */
-const volWrap = document.querySelector(".player-vol");
+/* like button: same persisted set as the drawer's save */
+document.getElementById("playerLike").addEventListener("click", () => toggleSaved(currentBook.slug));
+
+/* volume: mute toggle + clickable/keyboard track */
+const volMute = document.getElementById("volMute");
+const volTrack = document.getElementById("volTrack");
 const volFill = document.getElementById("volFill");
-if (volWrap && volFill){
-  volWrap.style.cursor = "pointer";
-  volWrap.addEventListener("click", e => {
-    const r = volWrap.querySelector(".vol-track").getBoundingClientRect();
-    const v = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    volFill.style.width = (v * 100) + "%";
-  });
+let volume = 70, lastVolume = 70;
+function paintVolume(){
+  volFill.style.width = volume + "%";
+  volTrack.setAttribute("aria-valuenow", volume);
+  const muted = volume === 0;
+  volMute.setAttribute("aria-pressed", String(muted));
+  volMute.setAttribute("aria-label", muted ? "Unmute" : "Mute");
+  volMute.classList.toggle("is-muted", muted);
 }
+volMute.addEventListener("click", () => {
+  if (volume === 0){ volume = lastVolume || 70; }
+  else { lastVolume = volume; volume = 0; }
+  paintVolume();
+});
+volTrack.addEventListener("click", e => {
+  const r = volTrack.getBoundingClientRect();
+  volume = Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)));
+  if (volume > 0) lastVolume = volume;
+  paintVolume();
+});
+volTrack.addEventListener("keydown", e => {
+  const step = 5;
+  if (e.key === "ArrowRight" || e.key === "ArrowUp"){ volume = Math.min(100, volume + step); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowDown"){ volume = Math.max(0, volume - step); }
+  else if (e.key === "Home"){ volume = 0; }
+  else if (e.key === "End"){ volume = 100; }
+  else return;
+  e.preventDefault();
+  if (volume > 0) lastVolume = volume;
+  paintVolume();
+});
+paintVolume();
+
+/* queue: trending books, click to play */
+const queuePop = document.getElementById("queuePop");
+const queueBtn = document.getElementById("queueBtn");
+const queueList = document.getElementById("queueList");
+trending.forEach(slug => {
+  const b = bySlug[slug];
+  const row = document.createElement("button");
+  row.className = "queue-row";
+  row.innerHTML = `
+    <span class="queue-thumb"><img src="${C}${b.slug}.webp" alt="" /></span>
+    <span class="queue-main"><strong>${b.t}</strong><small>${b.a} · ${b.hrs}</small></span>
+    <span class="queue-play">${playIcon}</span>`;
+  row.addEventListener("click", () => { loadBook(b); toggleQueue(false); });
+  queueList.appendChild(row);
+});
+function toggleQueue(open){
+  queuePop.hidden = !open;
+  queueBtn.setAttribute("aria-expanded", String(open));
+}
+queueBtn.addEventListener("click", () => toggleQueue(queuePop.hidden));
+document.addEventListener("click", e => {
+  if (queuePop.hidden) return;
+  if (e.target.closest("#queuePop") || e.target.closest("#queueBtn")) return;
+  toggleQueue(false);
+});
+
+/* toast for demo-only links */
+let toastEl = null, toastTimer = null;
+function showToast(msg){
+  if (!toastEl){
+    toastEl = document.createElement("div");
+    toastEl.className = "toast";
+    toastEl.setAttribute("role", "status");
+    toastEl.setAttribute("aria-live", "polite");
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+}
+document.querySelectorAll("[data-toast]").forEach(a => {
+  a.addEventListener("click", e => { e.preventDefault(); showToast(a.dataset.toast); });
+});
+document.getElementById("accountBtn")?.addEventListener("click", () => showToast("Signed in as SL · demo account"));
+
+/* footer / brand links: switch view, then optionally scroll to a section */
+document.querySelectorAll("[data-goto]").forEach(a => {
+  a.addEventListener("click", e => {
+    e.preventDefault();
+    const view = a.dataset.goto;
+    setView(view, { keepScroll: !!a.dataset.scroll });
+    const target = a.dataset.scroll && document.getElementById(a.dataset.scroll);
+    if (target) requestAnimationFrame(() => target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }));
+  });
+});
+
+/* updates: first 4 by default, "View all" toggles the rest */
+const updatesToggle = document.getElementById("updatesToggle");
+const updList = document.getElementById("updates");
+updList.classList.add("is-collapsed");
+updatesToggle.addEventListener("click", () => {
+  const expanded = updList.classList.toggle("is-expanded");
+  updList.classList.toggle("is-collapsed", !expanded);
+  updatesToggle.setAttribute("aria-expanded", String(expanded));
+  updatesToggle.firstChild.textContent = expanded ? "Show less " : "View all ";
+});
 
 /* ---------- views: home ⇄ shorts ---------- */
 const views = document.querySelectorAll(".view");
 const viewBtns = document.querySelectorAll("[data-view-btn]");
 
-function setView(name){
+function setView(name, opts = {}){
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));
-  viewBtns.forEach(b => b.classList.toggle("is-active", b.dataset.viewBtn === name));
-  document.querySelector(".view-shorts")?.classList.toggle("is-active", name === "shorts");
-  document.querySelectorAll(".nav-link").forEach(l => {
-    l.classList.toggle("is-active", l.dataset.viewBtn === name);
+  viewBtns.forEach(b => b.classList.toggle("is-active", b.dataset.viewBtn === name && b.classList.contains("nav-link")));
+  // the dock has no "library" item; keep Home lit while browsing other page views
+  document.querySelectorAll(".dock-item").forEach(d => {
+    d.classList.toggle("is-active", d.dataset.viewBtn === name || (name !== "shorts" && d.dataset.viewBtn === "home" && !document.querySelector(`.dock-item[data-view-btn="${name}"]`)));
   });
+  document.querySelector(".view-shorts")?.classList.toggle("is-active", name === "shorts");
   document.body.classList.toggle("shorts-open", name === "shorts");
-  if (name === "shorts") activateCurrentShort();
+  if (name === "shorts"){
+    // wait for the view to be laid out before measuring the centred card
+    requestAnimationFrame(() => activateCurrentShort());
+  }
+  if (name === "library") renderLibrary();
+  if (name === "collections") renderCollections();
+  if (!opts.keepScroll && name !== "shorts") window.scrollTo(0, 0);
   moveDockPill();
 }
 viewBtns.forEach(b => b.addEventListener("click", () => setView(b.dataset.viewBtn)));
 
+/* ---------- library + collections views ---------- */
+function renderLibrary(){
+  const grid = document.getElementById("libraryGrid");
+  const list = books.filter(b => savedSlugs.has(b.slug));
+  grid.innerHTML = "";
+  if (!list.length){
+    grid.innerHTML = `
+      <div class="library-empty">
+        <p>Nothing saved yet. Tap the bookmark on any book, or like a track in the player.</p>
+        <button class="btn btn-primary" data-view-btn="home">Browse books</button>
+      </div>`;
+    grid.querySelector("[data-view-btn]").addEventListener("click", () => setView("home"));
+    return;
+  }
+  list.forEach(b => grid.appendChild(bookCard(b)));
+}
+function renderCollections(){
+  const grid = document.getElementById("collectionsGrid");
+  const groups = new Map();
+  books.forEach(b => {
+    const tag = b.tags[0] || "Other";
+    if (!groups.has(tag)) groups.set(tag, []);
+    groups.get(tag).push(b);
+  });
+  grid.innerHTML = "";
+  [...groups.entries()].sort((a, b) => b[1].length - a[1].length).forEach(([tag, list]) => {
+    const sec = document.createElement("section");
+    sec.className = "coll-group";
+    sec.innerHTML = `<div class="coll-head"><h3>${tag}</h3><span>${list.length} ${list.length === 1 ? "title" : "titles"}</span></div>`;
+    const rail = document.createElement("div");
+    rail.className = "book-grid";
+    list.forEach(b => rail.appendChild(bookCard(b)));
+    sec.appendChild(rail);
+    grid.appendChild(sec);
+  });
+}
+
 /* dock sliding pill */
-const dockPill = document.getElementById("dockPill");
 function moveDockPill(){
+  const pill = document.getElementById("dockPill");
   const item = document.querySelector(".dock-item.is-active");
-  if (!dockPill || !item) return;
-  dockPill.style.width = item.offsetWidth + "px";
-  dockPill.style.transform = `translateX(${item.offsetLeft}px)`;
+  if (!pill || !item) return;
+  pill.style.width = item.offsetWidth + "px";
+  pill.style.transform = `translateX(${item.offsetLeft}px)`;
 }
 window.addEventListener("resize", moveDockPill);
+window.addEventListener("load", moveDockPill);
+document.fonts?.ready.then(moveDockPill);
 
 /* ---------- shorts feed ---------- */
 const shortsQuotes = [
@@ -443,6 +817,7 @@ function buildShort(slug, i){
   const b = bySlug[slug];
   const el = document.createElement("section");
   el.className = "short";
+  el.dataset.slug = b.slug;
   el.setAttribute("aria-label", `${b.t} — story ${i + 1}`);
   el.style.setProperty("--sb", "#0c0c0e");
   el.innerHTML = `
@@ -466,11 +841,11 @@ function buildShort(slug, i){
       </div>
     </div>
     <div class="short-actions">
-      <button class="short-act" data-act="like" aria-label="Like" aria-pressed="false">
+      <button class="short-act" data-act="like" aria-label="Like" aria-pressed="${savedSlugs.has(b.slug)}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24"><path d="M12 20.3 4.9 13.2a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l.6.6.6-.6a4.6 4.6 0 0 1 6.5 0 4.6 4.6 0 0 1 0 6.5L12 20.3Z"/></svg></span>
         Like
       </button>
-      <button class="short-act" data-act="bookmark" aria-label="Save">
+      <button class="short-act" data-act="bookmark" aria-label="Save" aria-pressed="${savedSlugs.has(b.slug)}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4V4Z"/></svg></span>
         Save
       </button>
@@ -484,14 +859,9 @@ function buildShort(slug, i){
       </button>
     </div>`;
 
-  el.querySelector('[data-act="like"]').addEventListener("click", e => {
-    const btn = e.currentTarget;
-    const on = btn.getAttribute("aria-pressed") !== "true";
-    btn.setAttribute("aria-pressed", on);
-    btn.classList.toggle("is-liked", on);
-  });
-  el.querySelector('[data-act="bookmark"]').addEventListener("click", e => {
-    e.currentTarget.classList.toggle("is-liked");
+  el.querySelectorAll('[data-act="like"], [data-act="bookmark"]').forEach(btn => {
+    btn.classList.toggle("is-liked", savedSlugs.has(b.slug));
+    btn.addEventListener("click", () => toggleSaved(b.slug, btn));
   });
   el.querySelector('[data-act="listen"]').addEventListener("click", () => loadBook(b));
   el.querySelector('[data-act="details"]').addEventListener("click", () => openDrawer(b));
@@ -517,6 +887,7 @@ if (shortsFeed){
     }
   }
   shortsFeed.addEventListener("scroll", () => requestAnimationFrame(activateCurrentShort), { passive: true });
+  requestAnimationFrame(activateCurrentShort);
   setTimeout(activateCurrentShort, 60);
 
   document.getElementById("shortsShuffle")?.addEventListener("click", () => {
@@ -524,18 +895,34 @@ if (shortsFeed){
     order.sort(() => Math.random() - 0.5).forEach(s => shortsFeed.appendChild(s));
     shortsFeed.scrollTo({ top: 0 });
     currentShort = null;
-    activateCurrentShort();
+    shortsFeed.querySelectorAll(".short").forEach(s => s.classList.remove("is-active"));
+    requestAnimationFrame(activateCurrentShort);
+  });
+
+  /* keyboard navigation while the feed is open */
+  document.addEventListener("keydown", e => {
+    if (!document.body.classList.contains("shorts-open")) return;
+    if (drawer.classList.contains("open")) return;
+    if (e.target.closest("input, textarea, select")) return;
+    const down = e.key === "ArrowDown" || e.key === "j" || e.key === "J";
+    const up = e.key === "ArrowUp" || e.key === "k" || e.key === "K";
+    if (!down && !up) return;
+    e.preventDefault();
+    const short = currentShort || shortsFeed.querySelector(".short");
+    const target = down ? short?.nextElementSibling : short?.previousElementSibling;
+    if (target) target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   });
 }
 
 /* mobile search shortcut: the field is hidden on small screens, so reveal it first */
 function focusSearch(){
-  setView("home");
+  if (!document.getElementById("viewShorts").classList.contains("is-active")) setView("home");
   const wrap = document.querySelector(".nav-search");
   const input = document.getElementById("searchInput");
   if (!wrap || !input) return;
   wrap.classList.add("is-expanded");
   input.focus();
+  input.select();
   if (!wrap.dataset.boundHide){
     wrap.dataset.boundHide = "1";
     input.addEventListener("blur", () => {
@@ -548,3 +935,6 @@ document.getElementById("dockSearch")?.addEventListener("click", focusSearch);
 
 /* deep link: ?view=shorts (after everything it depends on exists) */
 if (new URLSearchParams(location.search).get("view") === "shorts") setView("shorts");
+
+/* initial dock pill position (was only updated on resize/view change) */
+moveDockPill();

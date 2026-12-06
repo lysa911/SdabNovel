@@ -38,8 +38,11 @@
         <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
         <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
       </button>
-      <button class="nav-avatar" aria-label="Account">SL</button>
+      <button class="nav-avatar" id="accountBtn" aria-label="Account">SL</button>
     </div>
+  </div>
+  <div class="search-panel" id="searchPanel" hidden>
+    <div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div>
   </div>
 </nav>
 
@@ -57,6 +60,10 @@
         <div class="hero-cta">
           <button class="btn btn-primary" id="heroPlay">Listen now</button>
           <button class="btn-link" data-open-book="renegade-immortal">View chapters <span aria-hidden="true">›</span></button>
+        </div>
+        <div class="hero-progress">
+          <div class="bar" aria-hidden="true"><span id="heroBarFill" style="width:62%"></span></div>
+          <p id="heroPct">62% complete</p>
         </div>
       </div>
       <div class="hero-stage" id="heroArt">
@@ -82,14 +89,14 @@
   </section>
 
   <!-- 2 · CONTINUE -->
-  <section class="band band-alt reveal">
+  <section class="band band-alt reveal" id="continue-sec">
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-head-text">
           <p class="sec-eyebrow">Continue</p>
           <h2 class="sec-title">Pick up where you left off</h2>
         </div>
-        <button class="sec-link">View library <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+        <button class="sec-link" data-view-btn="library">View library <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
       </div>
       <button class="continue" data-open-book="remarried-empress">
         <div class="continue-cover"><img src="assets/covers/remarried-empress.webp" alt="Remarried Empress cover" loading="lazy" /></div>
@@ -119,7 +126,7 @@
   </section>
 
   <!-- 3 · TRENDING -->
-  <section class="band reveal">
+  <section class="band reveal" id="trending-sec">
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-head-text">
@@ -127,6 +134,7 @@
           <h2 class="sec-title">What everyone is listening to</h2>
         </div>
       </div>
+      <div class="rail-notice" id="railNotice" hidden></div>
       <div class="rail-wrap">
         <div class="rail stagger" id="trendRail"></div>
         <div class="rail-fade" aria-hidden="true"></div>
@@ -162,21 +170,21 @@
   </section>
 
   <!-- 5 · UPDATES -->
-  <section class="band reveal">
+  <section class="band reveal" id="updates-sec">
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-head-text">
           <p class="sec-eyebrow">Fresh</p>
           <h2 class="sec-title">New chapters, in audio</h2>
         </div>
-        <button class="sec-link">View all <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+        <button class="sec-link" id="updatesToggle" aria-expanded="false" aria-controls="updates">View all <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
       </div>
       <div class="updates stagger" id="updates"></div>
     </div>
   </section>
 
   <!-- 6 · NARRATORS -->
-  <section class="band band-alt reveal">
+  <section class="band band-alt reveal" id="narrators-sec">
     <div class="wrap">
       <div class="sec-head">
         <div class="sec-head-text">
@@ -192,6 +200,39 @@
   </section>
 
 </div><!-- /viewHome -->
+
+<!-- LIBRARY · saved books -->
+<div class="view view-page" id="viewLibrary" data-view="library">
+  <section class="band">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-head-text">
+          <p class="sec-eyebrow">Your library</p>
+          <h2 class="sec-title">Saved for later</h2>
+        </div>
+        <button class="sec-link" data-view-btn="home">Browse books <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      </div>
+      <p class="view-sub">Books you save or like stay here on this device.</p>
+      <div class="library-grid" id="libraryGrid"></div>
+    </div>
+  </section>
+</div>
+
+<!-- COLLECTIONS · books grouped by tag -->
+<div class="view view-page" id="viewCollections" data-view="collections">
+  <section class="band">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-head-text">
+          <p class="sec-eyebrow">Collections</p>
+          <h2 class="sec-title">Find your next listen</h2>
+        </div>
+      </div>
+      <p class="view-sub">Every title, grouped by its first tag.</p>
+      <div class="collections" id="collectionsGrid"></div>
+    </div>
+  </section>
+</div>
 
 <!-- SHORTS · full-screen vertical feed -->
 <div class="view view-shorts" id="viewShorts" data-view="shorts">
@@ -217,10 +258,10 @@
         <p>Stories read aloud, for the long nights and the long roads.</p>
       </div>
       <div class="footer-cols">
-        <div><h4>Listen</h4><a href="#">Discover</a><a href="#">Trending</a><a href="#">Collections</a><a href="#">New audio</a></div>
-        <div><h4>Library</h4><a href="#">Continue</a><a href="#">Downloads</a><a href="#">History</a><a href="#">Bookmarks</a></div>
-        <div><h4>About</h4><a href="#">Our narrators</a><a href="#">How it works</a><a href="#">Support</a><a href="#">Careers</a></div>
-        <div><h4>Account</h4><a href="#">Sign in</a><a href="#">Subscription</a><a href="#">Privacy</a><a href="#">Terms</a></div>
+        <div><h4>Listen</h4><a href="#" data-goto="home">Discover</a><a href="#" data-goto="home" data-scroll="trending-sec">Trending</a><a href="#" data-goto="collections">Collections</a><a href="#" data-goto="home" data-scroll="updates-sec">New audio</a></div>
+        <div><h4>Library</h4><a href="#" data-goto="home" data-scroll="continue-sec">Continue</a><a href="#" data-goto="library">Downloads</a><a href="#" data-goto="library">History</a><a href="#" data-goto="library">Bookmarks</a></div>
+        <div><h4>About</h4><a href="#" data-goto="home" data-scroll="narrators-sec">Our narrators</a><a href="#" data-toast="SdabNovel streams full-length web novels as audio, chapter by chapter.">How it works</a><a href="#" data-toast="Support is not connected in this demo.">Support</a><a href="#" data-toast="Careers are not open in this demo.">Careers</a></div>
+        <div><h4>Account</h4><a href="#" data-toast="Accounts are not enabled in this demo.">Sign in</a><a href="#" data-toast="Subscriptions are not enabled in this demo.">Subscription</a><a href="#" data-toast="This demo stores nothing beyond your theme and saved books on this device.">Privacy</a><a href="#" data-toast="Demo terms: this interface is a design prototype.">Terms</a></div>
       </div>
     </div>
     <div class="footer-bottom">
@@ -262,13 +303,22 @@
     </div>
   </div>
   <div class="player-right">
-    <button class="player-icon" aria-label="Queue"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M18 14v6M15 17h6" stroke-width="1.6"/></svg></button>
-    <div class="player-vol" aria-hidden="true">
-      <svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
-      <span class="vol-track"><span class="vol-fill" id="volFill" style="width:70%"></span></span>
+    <button class="player-icon" id="queueBtn" aria-label="Queue" aria-expanded="false" aria-controls="queuePop"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M18 14v6M15 17h6" stroke-width="1.6"/></svg></button>
+    <div class="player-vol">
+      <button class="vol-mute" id="volMute" aria-label="Mute" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+      </button>
+      <span class="vol-track" id="volTrack" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70">
+        <span class="vol-fill" id="volFill" style="width:70%"></span>
+      </span>
     </div>
   </div>
 </footer>
+
+<div class="queue-pop" id="queuePop" hidden aria-label="Play queue">
+  <div class="queue-head"><strong>Queue</strong><span>From trending</span></div>
+  <div class="queue-list" id="queueList"></div>
+</div>
 
 <!-- liquid glass dock -->
 <nav class="dock" id="dock" aria-label="App">
@@ -287,7 +337,7 @@
       <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span>
       <span class="dock-label">Search</span>
     </button>
-    <button class="dock-item" aria-label="Library" id="dockLibrary">
+    <button class="dock-item" aria-label="Library" id="dockLibrary" data-view-btn="library">
       <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4V4Z"/></svg></span>
       <span class="dock-label">Library</span>
     </button>
