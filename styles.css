@@ -6,9 +6,14 @@
   --r-xl: 22px;
   --r-pill: 980px;
 
-  --font: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
-  --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* One family, the platform font. On Apple hardware -apple-system IS San
+     Francisco; elsewhere it degrades to Segoe UI/Roboto. The previous build used
+     three faces (a serif for titles, a mono for labels, a grotesque for UI) which
+     is an editorial web device — it is why the app never read as iOS, no matter
+     what the sizes were. */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-display: var(--font);
+  --font-mono: var(--font);
 
   --ease: cubic-bezier(.4,0,.2,1);
   --ease-out: cubic-bezier(.16,1,.3,1);
@@ -28,15 +33,17 @@
 .theme-light{
   /* Deeper ground so white cards actually separate: at #edf0f4 a white card was
      only ~3% off the page and the feature card read as dirty white. */
-  --bg: #e8ebf0;
-  --bg-alt: #f6f7fa;
+  /* iOS systemGroupedBackground / secondarySystemGroupedBackground */
+  --bg: #f2f2f7;
+  --bg-alt: #ffffff;
   --surface: #ffffff;
-  --surface-2: #e3e7ed;
-  --ink: #1c2028;
-  --ink-2: #5c6370;
-  --muted: #626a78;
-  --line: #cbd0d8;
-  --line-soft: #e1e5ea;
+  --surface-2: #e5e5ea;
+  /* iOS label / secondaryLabel / systemGray, darkened enough for AA */
+  --ink: #000000;
+  --ink-2: #3c3c43;
+  --muted: #636366;
+  --line: #c6c6c8;
+  --line-soft: #d8d8dc;
   /* Text accent: one step deeper than the fill so it clears 4.5:1 on tinted surfaces. */
   --link: #b23a17;
   --edge: rgba(255,255,255,.88);
@@ -56,7 +63,7 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --page-light: linear-gradient(180deg, color-mix(in oklab, #fff 55%, var(--bg)) 0%, var(--bg) 420px);
   --surface-top: #ffffff;
-  --surface-bottom: #f4f6f9;
+  --surface-bottom: #f2f2f7;
   --hero-top: #edf0f5;
   --hero-bottom: #fbfcfd;
   /* White, like every other card. A 5% accent mix produced #F8F6F5, which sat
@@ -86,15 +93,17 @@
 /* dark — true black, not blue-grey. The ground is #000 so the page reads as
    black; surfaces climb in small, even steps so cards still separate. */
 .theme-dark{
+  /* iOS systemBackground / secondarySystemBackground / tertiarySystemBackground */
   --bg: #000000;
-  --bg-alt: #0a0a0c;
-  --surface: #141417;
-  --surface-2: #1d1e22;
-  --ink: #f5f5f7;
-  --ink-2: #a8a8b0;
-  --muted: #8c8c95;
-  --line: #2e2f34;
-  --line-soft: #1f2024;
+  --bg-alt: #1c1c1e;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  /* iOS label / secondaryLabel, lifted for AA on #1c1c1e */
+  --ink: #ffffff;
+  --ink-2: #a1a1a8;
+  --muted: #8e8e93;
+  --line: #38383a;
+  --line-soft: #2c2c2e;
   --link: #ff6a3d;
   --edge: rgba(255,255,255,.13);
   --glass: rgba(18,18,20,.80);
@@ -112,11 +121,13 @@
   --glass-shadow: 0 1px 1px rgba(0,0,0,.7), 0 3px 8px -2px rgba(0,0,0,.6), 0 20px 40px -18px rgba(0,0,0,.85), 0 48px 88px -40px rgba(0,0,0,.95);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --page-light: linear-gradient(180deg, color-mix(in oklab, #fff 4%, var(--bg)) 0%, var(--bg) 420px);
-  --surface-top: #1d1e22;
-  --surface-bottom: #0d0d0f;
+  --surface-top: #2c2c2e;
+  --surface-bottom: #1c1c1e;
   --hero-top: #141519;
   --hero-bottom: #050506;
-  --tile-tint: color-mix(in oklab, var(--link) 13%, var(--surface));
+  /* Same surface as every other card. The 13% accent mix produced a warm brown
+     that read as a different material from the neutral cards beside it. */
+  --tile-tint: var(--surface);
   --band-dark: #000000;
   --band-dark-ink: #f5f5f7;
   --band-dark-muted: #a8a8b0;
@@ -1849,13 +1860,14 @@ button:disabled{ cursor:not-allowed; }
   display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); align-items:stretch;
   border-radius:var(--r-xl); overflow:hidden;
   background:var(--tile-tint);
-  box-shadow:inset 0 1px 0 var(--edge), 0 34px 60px -44px rgba(25,35,53,.5);
+  box-shadow:none;
 }
 .feature-art{ position:relative; display:block; padding:0; border:0; background:none; border-radius:0; overflow:hidden; min-block-size:320px; transition:transform .45s var(--ease-out); }
 .feature-art img{ position:absolute; inset:0; display:block; inline-size:100%; block-size:100%; object-fit:cover; transition:transform .6s var(--ease-out); }
 .feature-art::after{ content:""; position:absolute; inset:0; pointer-events:none; box-shadow:inset 4px 0 6px rgba(0,0,0,.3), inset 7px 0 2px rgba(255,255,255,.2); }
 .feature-copy{ min-inline-size:0; padding:32px 32px; }
-.eyebrow{ display:block; font-size:11px; letter-spacing:.09em; font-weight:600; text-transform:uppercase; color:var(--muted); }
+/* iOS uses a plain secondary label, not an uppercase tracked kicker. */
+.eyebrow{ display:block; font-size:var(--fs-footnote); letter-spacing:0; font-weight:400; text-transform:none; color:var(--ink-2); }
 /* The eyebrow is a label, not a control, so it stays neutral. The accent now
    only marks things you can act on, which also stops "Browse genres" and
    "Explore story" competing for the same accent in one viewport. */
@@ -1876,10 +1888,7 @@ button:disabled{ cursor:not-allowed; }
   display:grid; grid-template-columns:40px minmax(0,1fr) auto; align-items:center;
   gap:12px; padding:8px 12px 8px 8px; border-radius:16px; text-align:start;
   background:var(--surface);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--line) 60%, transparent),
-    0 1px 2px rgba(25,35,53,.05),
-    0 6px 14px -10px rgba(25,35,53,.24);
+  box-shadow:none;
   transition:background .2s var(--ease), box-shadow .2s var(--ease), transform .2s var(--ease-out);
 }
 /* Rows are cards now, so the old hairline between them would double up. */
@@ -1894,10 +1903,7 @@ button:disabled{ cursor:not-allowed; }
 }
 .theme-dark .quick-pick{
     background:var(--surface);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.04),
-    inset 0 0 0 1px color-mix(in oklab, var(--line) 55%, transparent),
-    0 8px 18px -12px rgba(0,0,0,.8);
+  box-shadow:none;
 }
 .quick-pick > img{ inline-size:40px; block-size:53px; object-fit:cover; flex:none; border-radius:8px; box-shadow:var(--shadow-card); }
 .quick-pick-copy{ min-inline-size:0; }
@@ -2224,7 +2230,7 @@ dialog.drawer .chapter-note, dialog.drawer .drawer-note{ color:var(--muted); fon
 .workspace-footer,
 .drawer-kicker,
 .nav-kbd{ font-family:var(--font-mono); }
-.eyebrow{ font-size:10.5px; letter-spacing:.12em; }
+.eyebrow{ font-size:var(--fs-footnote); letter-spacing:0; }
 .chapter-no, .chapter-dur{ font-size:11px; }
 
 /* ---------- app behaviour ---------- */
@@ -2295,10 +2301,7 @@ input, textarea{ -webkit-user-select:text; user-select:text; }
 /* spotlight: a lit surface that lifts off the page */
 .tile-feature{
   background:var(--tile-tint);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--line) 55%, transparent),
-    var(--shadow-lift),
-    var(--shadow-ambient);
+  box-shadow:none;
 }
 .tile-feature .feature-copy{
   background:linear-gradient(180deg var(--in-oklab), color-mix(in oklab, var(--surface-top) 78%, transparent), transparent 64%);
@@ -2498,3 +2501,25 @@ input, textarea{ -webkit-user-select:text; user-select:text; }
 .tile-genres .tile-head h2{ font-size:var(--fs-body); line-height:var(--lh-body); letter-spacing:-.01em; }
 /* A secondary section also gets less air above it than a primary one. */
 .tile-shelf, .tile-genres{ margin-block-start:-8px; }
+
+/* iOS grouped lists cast no shadow. Depth comes from the ground/surface value
+   step, not from per-card elevation. Only the floating player/dock sheet keeps
+   one, because it genuinely floats above content. */
+.theme-light, .theme-dark{
+  --shadow-card: none;
+  --shadow-lift: none;
+  --shadow-cover: none;
+  --shadow-ambient: none;
+}
+
+/* iOS tab bars tint the selected item; they do not paint an accent-coloured
+   pill behind it. A neutral fill keeps the sliding indicator readable without
+   the peach chip. */
+.dock-pill, .theme-light .dock-pill{
+  background:color-mix(in oklab, var(--ink) 7%, transparent);
+  box-shadow:none;
+}
+.theme-dark .dock-pill{
+  background:color-mix(in oklab, var(--ink) 12%, transparent);
+  box-shadow:none;
+}
