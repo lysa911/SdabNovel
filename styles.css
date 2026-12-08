@@ -2084,7 +2084,9 @@ dialog.drawer .chapter-note, dialog.drawer .drawer-note{ color:var(--muted); fon
   .workspace-actions{ gap:4px; }
   .workspace-bar .nav-search-btn{ display:grid; }
   .workspace-bar .nav-search{ display:none; }
-  .workspace-bar .nav-search.is-expanded{ display:flex; position:absolute; inset:10px 65px 10px 16px; inline-size:auto; block-size:44px; z-index:2; }
+  /* 3px + 44px + 3px = the header is 50px tall; `inset:10px` made the field
+     overhang the strip by 4px. */
+  .workspace-bar .nav-search.is-expanded{ display:flex; position:absolute; inset:3px 65px 3px 16px; inline-size:auto; block-size:44px; z-index:2; }
   .workspace-bar .nav-search input{ font-size:16px; }
   .workspace-bar .nav-kbd{ display:none; }
   .workspace-bar .search-panel{ inset:calc(100% + 4px) 12px auto; inline-size:auto; transform:none; }

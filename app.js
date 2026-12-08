@@ -39,7 +39,6 @@ function persistSaved(){
 
 const trending = ["renegade-immortal","my-vampire-system","remarried-empress","hidden-marriage","damn-reincarnation","the-martial-unity","armipotent","master-of-none"];
 
-const quickPickSlugs = ["my-vampire-system","damn-reincarnation","the-martial-unity","hidden-marriage","armipotent","master-of-none"];
 const synopses = {
   "renegade-immortal": "A boy with mediocre talent claws his way onto the path of immortality.",
   "remarried-empress": "Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling."
@@ -81,21 +80,6 @@ function renderTrendRail(list){
   list.forEach(b => trendRail.appendChild(bookCard(b)));
 }
 renderTrendRail(trending.map(s => bySlug[s]));
-
-/* ---------- render: quick picks ---------- */
-const quickPicks = document.getElementById("quickPicks");
-quickPickSlugs.forEach(slug => {
-  const b = bySlug[slug];
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "quick-pick";
-  btn.innerHTML = `
-    <img src="${C}${b.slug}.webp" alt="" loading="lazy" />
-    <span class="quick-pick-copy"><strong>${b.t}</strong><small>${b.a}</small></span>
-    ${chevronIcon}`;
-  btn.addEventListener("click", () => openDrawer(b));
-  quickPicks?.appendChild(btn);
-});
 
 /* ---------- render: explore the catalogue ---------- */
 const catalogueGrid = document.getElementById("catalogueGrid");
@@ -302,10 +286,6 @@ function paintSelectedChapter(){
     if (now) ch.setAttribute("aria-current", "true"); else ch.removeAttribute("aria-current");
   });
 }
-const playerSegments = document.getElementById("playerSegments");
-const playerChapterNo = document.getElementById("playerChapterNo");
-if (playerSegments) playerSegments.innerHTML = chapters.map(() => "<i></i>").join("");
-
 const nowPlaying = document.getElementById("nowPlaying");
 const nowArt = document.getElementById("nowArt");
 const nowChapters = document.getElementById("nowChapters");
@@ -313,14 +293,6 @@ const nowStatus = document.getElementById("nowStatus");
 nowChapters.innerHTML = chapters.map(() => "<i></i>").join("");
 
 function paintPlayerChapter(){
-  if (playerSegments){
-    const segs = playerSegments.children;
-    for (let i = 0; i < segs.length; i++){
-      segs[i].classList.toggle("is-current", i + 1 === currentChapterNo);
-    }
-    if (playerChapterNo) playerChapterNo.textContent = `Chapter ${currentChapterNo} of ${chapters.length}`;
-    playerSegments.parentElement.style.setProperty("--ch-progress", String(currentChapterNo / chapters.length));
-  }
   const nsegs = nowChapters.children;
   for (let i = 0; i < nsegs.length; i++){
     nsegs[i].classList.toggle("is-current", i + 1 === currentChapterNo);
