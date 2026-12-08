@@ -144,10 +144,6 @@ function openDrawer(b){
   if (!b) return;
   if (currentBook.slug !== b.slug) loadBook(b);
   drawer.dataset.slug = b.slug;
-  // The player bar is not permanent chrome: with no recording connected it only
-  // appears once someone actually picks a title to look at.
-  const bar = document.getElementById("player");
-  if (bar) bar.removeAttribute("hidden");
   const isSaved = savedSlugs.has(b.slug);
   const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
@@ -212,8 +208,6 @@ drawer.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || drawer.open) return;
-  const queue = document.getElementById("queuePop");
-  if (queue && !queue.hidden){ toggleQueue(false); return; }
   if (searchPanel && !searchPanel.hidden) closeSearch();
 });
 
@@ -264,20 +258,12 @@ document.getElementById("themeToggle").addEventListener("click", () => {
   setTheme(!root.classList.contains("theme-dark"));
 });
 
-/* ---------- selected book preview (no recordings connected) ---------- */
+/* ---------- selected book (no recordings connected) ---------- */
 let currentBook = bySlug["renegade-immortal"];
 let currentChapterNo = 1;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-["playerToggle", "playerBack", "playerFwd"].forEach(id => {
-  document.getElementById(id).disabled = true;
-});
 
 function paintSavedButtons(){
-  const on = savedSlugs.has(currentBook.slug);
-  const likeBtn = document.getElementById("playerLike");
-  likeBtn.classList.toggle("is-liked", on);
-  likeBtn.setAttribute("aria-pressed", String(on));
-  likeBtn.setAttribute("aria-label", on ? "Remove from library" : "Save to library");
   const drawerSave = inner.querySelector("#drawerSave");
   if (drawerSave){
     const saved = savedSlugs.has(drawer.dataset.slug);
@@ -309,48 +295,22 @@ function paintSelectedChapter(){
     if (now) ch.setAttribute("aria-current", "true"); else ch.removeAttribute("aria-current");
   });
 }
-const nowPlaying = document.getElementById("nowPlaying");
-const nowArt = document.getElementById("nowArt");
-const nowChapters = document.getElementById("nowChapters");
-const nowStatus = document.getElementById("nowStatus");
-nowChapters.innerHTML = chapters.map(() => "<i></i>").join("");
 
-function paintPlayerChapter(){
-  const nsegs = nowChapters.children;
-  for (let i = 0; i < nsegs.length; i++){
-    nsegs[i].classList.toggle("is-current", i + 1 === currentChapterNo);
-  }
-  nowStatus.textContent = `Chapter ${currentChapterNo} of ${chapters.length} · no recording connected`;
-}
-
-function updatePreview(b, detail){
-  document.getElementById("playerTitle").textContent = b.t;
-  document.getElementById("playerAuthor").textContent = detail;
-  const src = `${C}${b.slug}.webp`;
-  const pc = document.getElementById("playerCover");
-  pc.innerHTML = `<img src="${src}" alt="" />`;
-  pc.classList.remove("swap");
-  void pc.offsetWidth;
-  pc.classList.add("swap");
-  nowArt.innerHTML = `<img src="${src}" alt="${b.t} cover" />`;
-  nowArt.style.setProperty("--now-art", `url("${src}")`);
-  document.getElementById("nowTitle").textContent = b.t;
-  document.getElementById("nowAuthor").textContent = detail;
+function updatePreview(){
   paintSavedButtons();
   paintSelectedChapter();
-  paintPlayerChapter();
 }
 function loadBook(b){
   if (!b) return;
   currentBook = b;
   currentChapterNo = 1;
-  updatePreview(b, b.a);
+  updatePreview();
 }
-function loadChapter(b, no, name){
+function loadChapter(b, no){
   if (!b || !Number.isInteger(no) || no < 1 || no > chapters.length) return;
   currentBook = b;
   currentChapterNo = no;
-  updatePreview(b, `${b.a} · Sample chapter ${no} · ${name}`);
+  updatePreview();
 }
 loadBook(currentBook);
 
@@ -523,51 +483,6 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
 /* rAF is paused in hidden tabs; never leave the hero un-choreographed */
 setTimeout(() => document.documentElement.classList.add("hero-in"), 400);
 
-/* like button: same persisted set as the drawer's save */
-document.getElementById("playerLike").addEventListener("click", () => toggleSaved(currentBook.slug));
-
-/* browse titles: the former queue is a catalogue shortcut, not playback */
-const queuePop = document.getElementById("queuePop");
-const queueBtn = document.getElementById("queueBtn");
-const queueList = document.getElementById("queueList");
-queueBtn.setAttribute("aria-label", "Browse titles");
-queuePop.setAttribute("aria-label", "Browse titles");
-const queueHeading = queuePop.querySelector(".queue-head strong");
-if (queueHeading) queueHeading.textContent = "Browse titles";
-trending.forEach(slug => {
-  const b = bySlug[slug];
-  const row = document.createElement("button");
-  row.className = "queue-row";
-  row.innerHTML = `
-    <span class="queue-thumb"><img src="${C}${b.slug}.webp" alt="" /></span>
-    <span class="queue-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
-    <span class="queue-play" aria-hidden="true">${chevronIcon}</span>`;
-  row.addEventListener("click", () => { openDrawer(b); toggleQueue(false); });
-  queueList.appendChild(row);
-});
-function toggleQueue(open){
-  queuePop.hidden = !open;
-  queueBtn.setAttribute("aria-expanded", String(open));
-}
-queueBtn.addEventListener("click", () => toggleQueue(queuePop.hidden));
-document.addEventListener("click", e => {
-  if (queuePop.hidden) return;
-  if (e.target.closest("#queuePop") || e.target.closest("#queueBtn")) return;
-  toggleQueue(false);
-});
-
-/* now-playing sheet: the expanded player. Same state as the bar, no new data. */
-document.getElementById("playerOpen").addEventListener("click", () => nowPlaying.showModal());
-document.getElementById("nowClose").addEventListener("click", () => nowPlaying.close());
-document.getElementById("nowQueue").addEventListener("click", () => { nowPlaying.close(); toggleQueue(true); });
-document.getElementById("nowOpenBook").addEventListener("click", () => { nowPlaying.close(); openDrawer(currentBook); });
-nowPlaying.addEventListener("click", e => {
-  if (e.target !== nowPlaying) return;
-  const r = nowPlaying.getBoundingClientRect();
-  const inside = e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
-  if (!inside) nowPlaying.close();
-});
-
 /* toast for demo-only links */
 let toastEl = null, toastTimer = null;
 function showToast(msg){
@@ -605,7 +520,6 @@ const viewBtns = document.querySelectorAll("[data-view-btn]");
 function setView(name, opts = {}){
   if (![...views].some(v => v.dataset.view === name)) return;
   closeSearch();
-  toggleQueue(false);
   searchInput.value = "";
   searchInput.closest(".nav-search").classList.remove("is-expanded");
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));

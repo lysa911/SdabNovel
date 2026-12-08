@@ -2784,3 +2784,6 @@ body:has(.player:not([hidden])) .workspace{ padding-block-end:188px; }
 
 /* The tab bar is 56px, so the player strip docks at 56, not 50. */
 .player, .theme-dark .player{ inset:auto 0 calc(56px + var(--safe-bottom)) 0; }
+
+/* The player is gone, so the tab bar is the only bottom chrome. */
+.workspace{ padding-block-end:96px; }
