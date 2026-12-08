@@ -2522,3 +2522,34 @@ input, textarea{ -webkit-user-select:text; user-select:text; }
   background:color-mix(in oklab, var(--ink) 12%, transparent);
   box-shadow:none;
 }
+
+/* ---------- header: bare strip ----------
+   It carried a brand tile, a wordmark and two icons inside a glass card, sitting
+   above a page title that already names the screen. Now there is no header
+   surface at all: no background, no card, no brand — just the two controls, and
+   it scrolls away instead of sticking, so nothing passes behind it. */
+.workspace-bar{
+  position:relative; inset-block-start:auto;
+  display:flex; align-items:center; justify-content:flex-start; gap:8px;
+  min-block-size:0; margin:0; padding:6px 12px 0;
+  background:none; border:0; border-radius:0; box-shadow:none;
+  backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+.workspace-bar::before, .workspace-bar::after{ display:none; }
+
+/* The player is hidden until a book is opened, so the dock sits on the bottom
+   edge by default and only lifts (with matching page padding) once the player
+   actually appears. Previously the dock was permanently offset for a bar that
+   was usually not there. */
+.dock{ bottom:calc(8px + env(safe-area-inset-bottom)); }
+.workspace{ padding-block-end:112px; }
+@media (min-width:761px){
+  .dock{ bottom:calc(16px + env(safe-area-inset-bottom)); }
+  .workspace{ padding-block-end:132px; }
+}
+body:has(.player:not([hidden])) .dock{ bottom:calc(76px + env(safe-area-inset-bottom)); }
+body:has(.player:not([hidden])) .workspace{ padding-block-end:188px; }
+@media (min-width:761px){
+  body:has(.player:not([hidden])) .dock{ bottom:calc(130px + env(safe-area-inset-bottom)); }
+  body:has(.player:not([hidden])) .workspace{ padding-block-end:236px; }
+}
