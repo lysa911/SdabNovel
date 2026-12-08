@@ -1936,16 +1936,18 @@ button:disabled{ cursor:not-allowed; }
 .shelf-arrows{ display:flex; gap:8px; }
 /* Circular, not square: the dock pill and the section links are round, so a
    rounded-square arrow button read as an unrelated shape on the same screen. */
+/* 44px hit area, but a hairline ring instead of a filled disc: next to a 17px
+   secondary heading two solid 44px circles read as two heavy dots. */
 .shelf-arrows .round-btn{
   inline-size:44px; block-size:44px; border-radius:50%; color:var(--ink);
-  background:var(--surface);
-  box-shadow:inset 0 0 0 1px var(--line-soft), 0 1px 2px rgba(25,35,53,.05);
+  background:transparent;
+  box-shadow:inset 0 0 0 1px color-mix(in oklab, var(--line) 75%, transparent);
   transition:box-shadow .18s var(--ease), transform .18s var(--ease-out), background .18s var(--ease);
 }
 .shelf-arrows .round-btn:hover{ background:var(--surface-2); box-shadow:inset 0 0 0 1px var(--line), 0 2px 5px rgba(25,35,53,.09); }
 .shelf-arrows .round-btn:active{ transform:scale(.92); }
 .shelf-arrows .round-btn:disabled{ opacity:.35; box-shadow:inset 0 0 0 1px var(--line-soft); }
-.theme-dark .shelf-arrows .round-btn{ background:var(--surface-2); }
+.theme-dark .shelf-arrows .round-btn{ background:transparent; }
 .story-shelf{ margin-inline:-8px; }
 .story-shelf .rail{ margin:0; padding:4px 8px 20px; gap:20px; scroll-padding-inline:8px; }
 .story-shelf .book{ flex:0 0 154px; inline-size:154px; }
@@ -2487,3 +2489,12 @@ input, textarea{ -webkit-user-select:text; user-select:text; }
   /* Above the dock, which now sits at 130-198 from the bottom. */
   .queue-pop{ inset:auto auto 210px 24px; }
 }
+
+/* Section rhythm: four identical 22px heads made every section look equally
+   important, so none did. The two primary sections keep Title 2; the shelf and
+   the genre rail drop to Body so the page reads in three tiers — page title,
+   primary sections, secondary sections. */
+.tile-shelf .tile-head h2,
+.tile-genres .tile-head h2{ font-size:var(--fs-body); line-height:var(--lh-body); letter-spacing:-.01em; }
+/* A secondary section also gets less air above it than a primary one. */
+.tile-shelf, .tile-genres{ margin-block-start:-8px; }
