@@ -2555,3 +2555,94 @@ body:has(.player:not([hidden])) .workspace{ padding-block-end:188px; }
   body:has(.player:not([hidden])) .dock{ bottom:calc(130px + env(safe-area-inset-bottom)); }
   body:has(.player:not([hidden])) .workspace{ padding-block-end:236px; }
 }
+
+/* ---------- hero: artwork as the layout ----------
+   It was a grey rectangle with the cover glued to the left third and the copy in
+   an empty panel beside it. That is the generic CSS book-card. Here the cover
+   fills the card and the copy sits on a scrim over it, so the artwork is the
+   design rather than an illustration of it. */
+.tile-feature{
+  position:relative; display:block;
+  grid-column:span 12;
+  block-size:auto; aspect-ratio:4/5; max-block-size:440px;
+  border-radius:22px; overflow:hidden;
+  background:var(--surface-2);
+  box-shadow:none;
+}
+.feature-art{
+  position:absolute; inset:0; display:block;
+  padding:0; border:0; border-radius:0; min-block-size:0;
+}
+.feature-art img{ inline-size:100%; block-size:100%; object-fit:cover; }
+.feature-art::after{ display:none; }
+.feature-copy{
+  position:absolute; inset:auto 0 0 0;
+  padding:20px 20px 22px;
+  background:linear-gradient(0deg,
+    rgba(0,0,0,.94) 18%,
+    rgba(0,0,0,.62) 58%,
+    rgba(0,0,0,0) 100%);
+  color:#fff;
+}
+.feature-copy h2{ margin-block:0 8px; font-size:clamp(30px,8.5vw,42px); line-height:1.02; letter-spacing:-.03em; color:#fff; }
+.feature-author{ color:rgba(255,255,255,.85); }
+.feature-author span{ color:rgba(255,255,255,.60); }
+.feature-synopsis{ color:rgba(255,255,255,.80); }
+.tile-feature .btn-primary{ margin-block-start:16px; }
+@media (min-width:761px){
+  .tile-feature{ aspect-ratio:auto; block-size:420px; max-block-size:none; }
+}
+
+/* These covers are posters: they carry their own title lettering and a light
+   background. Filling 4:5 shows that lettering twice and blows the white page out.
+   Cropping to the figure and darkening harder turns the art into atmosphere and
+   lets our own type carry the card. */
+.tile-feature{ aspect-ratio:1/1; max-block-size:none; }
+.feature-art img{ object-position:50% 32%; }
+.feature-copy{
+  padding:20px 20px 22px;
+  background:linear-gradient(0deg,
+    rgba(0,0,0,.94) 30%,
+    rgba(0,0,0,.72) 62%,
+    rgba(0,0,0,.28) 100%);
+}
+
+/* Dim the whole artwork, not just the bottom, so the poster's own lettering
+   becomes texture and our type is the only thing at full brightness. */
+.feature-art img{ filter:brightness(.68) saturate(1.15); }
+
+/* ---------- hero, no card ----------
+   Every previous version put the cover inside a container and then fought the
+   container: a grey panel with the cover glued left, then a full-bleed scrim, then
+   a dimmed scrim. The cover is a poster with its own lettering and a light ground;
+   it does not want to be a background. So there is no card: the art is a portrait
+   thumbnail, the type sits on the page, and the artwork is shown as artwork. */
+.tile-feature{
+  display:flex; flex-direction:row; align-items:flex-start; gap:16px;
+  block-size:auto; aspect-ratio:auto; max-block-size:none;
+  background:none; border-radius:0; overflow:visible;
+}
+.feature-art{
+  position:static; flex:0 0 auto;
+  inline-size:min(44%,170px); aspect-ratio:3/4;
+  border-radius:10px; overflow:hidden; min-block-size:0;
+  box-shadow:0 1px 2px rgba(0,0,0,.28), 0 12px 26px -14px rgba(0,0,0,.6);
+}
+.feature-art img{ inline-size:100%; block-size:100%; object-fit:cover; filter:none; object-position:50% 50%; }
+.feature-copy{
+  position:static; inset:auto;
+  flex:1 1 auto; min-inline-size:0;
+  padding:2px 0 0; background:none;
+  color:var(--ink);
+}
+.feature-copy h2{ color:var(--ink); font-size:clamp(24px,6.4vw,32px); margin-block:0 6px; }
+.feature-author{ color:var(--ink-2); }
+.feature-author span{ color:var(--muted); }
+.feature-synopsis{ color:var(--ink-2); margin-block:10px 16px; }
+.tile-feature .btn-primary{ margin-block-start:4px; }
+
+/* The spotlight block sets `.tile-feature .feature-copy` (0,2,0), so the scrim
+   survived a plain `.feature-copy{ background:none }`. Match its specificity. */
+.tile-feature .feature-copy{
+  position:static; inset:auto; background:none; padding:2px 0 0; color:var(--ink);
+}
