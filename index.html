@@ -20,56 +20,43 @@
 </head>
 <body class="theme-light">
 <a class="skip-link" href="#mainContent">Skip to content</a>
-<header class="workspace-bar">
+<header class="app-bar">
+  <div class="app-bar-row">
+    <h1 id="appTitle">Discover</h1>
+    <div class="app-bar-actions">
+      <button class="glyph-btn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></button>
+      <button class="glyph-btn" id="themeToggle" aria-label="Switch appearance">
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+      </button>
+    </div>
+  </div>
   <label class="nav-search" for="searchInput">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
-    <input id="searchInput" type="search" placeholder="Search stories, authors, genres" aria-label="Search stories, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" />
-    <kbd class="nav-kbd" aria-hidden="true">⌘ K</kbd>
+    <input id="searchInput" type="search" placeholder="Search" aria-label="Search stories, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" />
   </label>
-  <div class="workspace-actions">
-    <button class="nav-icon nav-search-btn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></button>
-    <button class="nav-icon" id="themeToggle" aria-label="Switch appearance">
-      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
-      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
-    </button>
-  </div>
   <div class="search-panel" id="searchPanel" hidden><div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div></div>
 </header>
 
 <main class="workspace" id="mainContent" tabindex="-1">
 <div class="view is-active" id="viewHome" data-view="home">
-  <div class="workspace-heading"><div><h1>Discover</h1></div></div>
-  <div class="mosaic">
-    <section class="tile tile-feature" aria-labelledby="featuredTitle">
-      <button class="feature-art" data-open-book="renegade-immortal" aria-label="Explore Renegade Immortal"><img src="assets/covers/renegade-immortal.webp" alt="Renegade Immortal cover" width="480" height="640" fetchpriority="high" /></button>
-      <div class="feature-copy">
-        <h2 id="featuredTitle">Renegade<br>Immortal</h2>
-        <p class="feature-author"><span class="fa-author">Er Gen<span class="fa-sep" aria-hidden="true"> ·</span></span><span class="fa-tags">Xianxia / Adventure</span></p>
-        <p class="feature-synopsis">A boy with mediocre talent claws his way onto the path of immortality.</p>
-        <button class="btn btn-primary" data-open-book="renegade-immortal">Read</button>
-      </div>
-    </section>
+  <section class="sec" aria-labelledby="railTitle">
+    <h2 id="railTitle">New this week</h2>
+    <div class="cover-rail" id="trendRail"></div>
+  </section>
 
-    <section class="tile tile-shelf" aria-labelledby="shelfTitle">
-      <div class="tile-head"><h2 id="shelfTitle">More to read</h2><div class="shelf-arrows"><button class="round-btn" data-rail="trendRail" data-dir="-1" aria-label="Previous books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button class="round-btn" data-rail="trendRail" data-dir="1" aria-label="Next books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
-      <div class="story-shelf"><div class="rail" id="trendRail"></div></div>
-    </section>
-
-    <section class="tile tile-catalogue" aria-labelledby="catalogueTitle">
-      <div class="tile-head"><h2 id="catalogueTitle">All books</h2><button class="sec-link" id="catalogueToggle" aria-expanded="false" aria-controls="catalogueGrid">View all <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></span></button></div>
-      <div class="cat-grid is-collapsed" id="catalogueGrid"></div>
-    </section>
-  </div>
+  <section class="sec" aria-labelledby="listTitle">
+    <h2 id="listTitle">All books</h2>
+    <div class="inset-list" id="bookList"></div>
+  </section>
 </div>
 
 <div class="view view-page" id="viewLibrary" data-view="library">
-  <div class="workspace-heading"><div><h1>Your library</h1></div><button class="text-action" data-view-btn="home">Discover more <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></button></div>
   <p class="library-note">Saved on this device. Recordings aren't connected yet.</p>
   <div class="library-grid" id="libraryGrid"></div>
 </div>
 
 <div class="view view-page" id="viewCollections" data-view="collections">
-  <div class="workspace-heading"><div><h1>Collections</h1></div></div>
   <div class="collections" id="collectionsGrid"></div>
 </div>
 

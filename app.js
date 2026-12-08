@@ -53,10 +53,39 @@ const chapters = [
 
 const chevronIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg>`;
 
-/* ---------- render: trending rail ---------- */
+/* ---------- render: home ---------- */
 const trendRail = document.getElementById("trendRail");
+const bookList = document.getElementById("bookList");
 
-// One whole-button card, reused by the trending rail, library and collections.
+// A cover card for the horizontal rail: artwork and title only, the way a
+// store shelf reads. The author belongs on the row, not under a thumbnail.
+function coverCard(b){
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "cover-card";
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.innerHTML = `
+    <span class="cover-card-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" width="480" height="640" /></span>
+    <span class="cover-card-title">${b.t}</span>`;
+  el.addEventListener("click", () => openDrawer(b));
+  return el;
+}
+
+// An inset grouped list row: thumbnail, title, author, chevron.
+function listRow(b){
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "row";
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.innerHTML = `
+    <span class="row-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" width="480" height="640" /></span>
+    <span class="row-main"><strong>${b.t}</strong><small>${b.a}</small></span>
+    <span class="row-chev" aria-hidden="true">${chevronIcon}</span>`;
+  el.addEventListener("click", () => openDrawer(b));
+  return el;
+}
+
+// Reused by the library and collections grids.
 function bookCard(b){
   const card = document.createElement("button");
   card.type = "button";
@@ -65,7 +94,6 @@ function bookCard(b){
   card.innerHTML = `
     <div class="book-cover">
       <img src="${C}${b.slug}.webp" alt="${b.t} cover" loading="lazy" width="480" height="640" />
-      <span class="book-hover-play" aria-hidden="true">${chevronIcon}</span>
     </div>
     <div class="book-info">
       <p class="book-title">${b.t}</p>
@@ -75,15 +103,10 @@ function bookCard(b){
   return card;
 }
 
-function renderTrendRail(list){
-  trendRail.innerHTML = "";
-  list.forEach(b => trendRail.appendChild(bookCard(b)));
-}
-renderTrendRail(trending.map(s => bySlug[s]));
-
-/* ---------- render: explore the catalogue ---------- */
-const catalogueGrid = document.getElementById("catalogueGrid");
-books.forEach(b => catalogueGrid.appendChild(bookCard(b)));
+trendRail.innerHTML = "";
+trending.map(s => bySlug[s]).forEach(b => trendRail.appendChild(coverCard(b)));
+bookList.innerHTML = "";
+books.forEach(b => bookList.appendChild(listRow(b)));
 
 /* ---------- render: genre rail ---------- */
 function genreGroups(){
@@ -575,15 +598,6 @@ document.querySelectorAll("[data-goto]").forEach(a => {
   });
 });
 
-/* catalogue: the first rows by default, "View all" reveals the rest */
-const catalogueToggle = document.getElementById("catalogueToggle");
-catalogueToggle.addEventListener("click", () => {
-  const expanded = catalogueGrid.classList.toggle("is-expanded");
-  catalogueGrid.classList.toggle("is-collapsed", !expanded);
-  catalogueToggle.setAttribute("aria-expanded", String(expanded));
-  catalogueToggle.firstChild.textContent = expanded ? "Show less " : "View all ";
-});
-
 /* ---------- views: home, shorts, library, collections ---------- */
 const views = document.querySelectorAll(".view");
 const viewBtns = document.querySelectorAll("[data-view-btn]");
@@ -595,6 +609,10 @@ function setView(name, opts = {}){
   searchInput.value = "";
   searchInput.closest(".nav-search").classList.remove("is-expanded");
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));
+  // One large title for the whole app, like a nav bar: it names the current screen.
+  const titles = { home: "Discover", shorts: "Shorts", library: "Library", collections: "Genres" };
+  const titleEl = document.getElementById("appTitle");
+  if (titleEl && titles[name]) titleEl.textContent = titles[name];
   document.querySelectorAll(".dock-item").forEach(btn => {
     const active = btn.dataset.viewBtn === name;
     btn.classList.toggle("is-active", active);
