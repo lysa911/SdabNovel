@@ -1,364 +1,367 @@
 # SdabNovel design system
 
 Source of truth for visual decisions. Every value here is read from
-`styles.css` / `app.js` in this worktree — if the code and this file disagree,
-the code is wrong or this file is stale.
+`styles.css` / `app.js` — if the code and this file disagree, one of them is
+wrong; fix it.
 
 Scope: static HTML + CSS + vanilla JS. No framework, no build step, no package
-manager. Do not introduce one.
+manager, no test suite. Do not introduce one.
 
-## Colors
+## The idea
 
-Light (`.theme-light`) — the default. Must stay genuinely light.
+**A shelf at night.** The covers are the only artwork the app owns, so the
+interface is built around showing them lit: a true-black ground (light theme is
+the daylight variant), one paged shelf of large covers at the top, and one
+colour — burnt vermilion — reserved for action. Each book carries a **chroma**
+sampled from its own cover; that chroma is the only ambient light in the app.
+Nothing else glows, tints, or decorates.
+
+Three references shaped it, and each contributed one idea:
+
+- **ElevenReader** (App Store iPhone finalist, 2026): oversized tight type, and
+  per-entity colour as identity.
+- **Pocket Casts** (Apple TV finalist, 2026): black canvas, artwork as the hero,
+  chrome that stays out of the way.
+- **Fable**: editorial confidence — a feed of covers is enough, no ornament.
+
+## Colour
+
+Light (`.theme-light`)
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `--bg` | `#edf0f4` | page |
-| `--bg-alt` | `#f6f7fa` | alternate band |
-| `--surface` | `#ffffff` | cards, tiles |
-| `--surface-2` | `#e3e7ed` | recessed fills, hover |
-| `--ink` | `#1c2028` | primary text |
-| `--ink-2` | `#5c6370` | secondary text |
-| `--muted` | `#626a78` | tertiary text, metadata |
-| `--line` | `#cbd0d8` | strong rules |
-| `--line-soft` | `#e1e5ea` | hairlines |
-| `--blue` | `#c8451f` | accent **fill** — carries white text |
-| `--blue-hover` | `#a93715` | accent fill, hover |
-| `--link` | `#b23a17` | accent **text** — one step deeper than the fill |
+| `--bg` | `#f2f2f7` | page |
+| `--bg-2` | `#ffffff` | sheets |
+| `--surface` | `#ffffff` | cards, fields |
+| `--surface-2` | `#e8e8ee` | pressed / highlight |
+| `--ink` | `#000000` | primary text |
+| `--ink-2` | `#3c3c43` | secondary text (blurbs) |
+| `--muted` | `#66666c` | metadata — 5.11:1 on `--bg`, the floor |
+| `--line` | `#d9d9e0` | rules, grabber |
+| `--line-soft` | `#e6e6ec` | hairlines, chip rings |
+| `--accent` | `#c8451f` | accent fill, white on top (4.85:1) |
+| `--link` | `#b23a17` | accent text |
 
-Dark (`.theme-dark`) — **true black**, not blue-grey.
+Dark (`.theme-dark`) — true black.
 
-| Token | Value |
-| --- | --- |
-| `--bg` | `#000000` |
-| `--bg-alt` | `#0a0a0c` |
-| `--surface` | `#141417` |
-| `--surface-2` | `#1d1e22` |
-| `--ink` | `#f5f5f7` |
-| `--ink-2` | `#a8a8b0` |
-| `--muted` | `#8c8c95` |
-| `--line` | `#2e2f34` |
-| `--line-soft` | `#1f2024` |
-| `--link` | `#ff6a3d` |
-
-The neutrals are near-equal RGB (no blue cast) and climb in small even steps —
-`#000` → `#0a0a0c` → `#141417` → `#1d1e22`. That is what keeps cards separable on
-a pure-black ground. Do not re-introduce a tinted dark (the previous `#0b0d11`
-family read as grey-blue and was rejected). `theme-color` is set to `#000000` so
-the OS chrome matches.
-
-`--blue` is deliberately **not** overridden in dark: it is a fill that carries
-white text, and white on `#c8451f` is 4.85:1. The bright `#ff6a3d` is text-only
-(6.64:1 on `--bg`); as a fill under white text it would drop to 2.84:1.
+| Token | Value | Role |
+| --- | --- | --- |
+| `--bg` | `#000000` | page |
+| `--bg-2` | `#0f0f11` | sheets |
+| `--surface` | `#161618` | cards, chapter list |
+| `--surface-2` | `#232326` | highlight |
+| `--ink` | `#f5f5f7` | primary |
+| `--ink-2` | `#a9a9b0` | secondary |
+| `--muted` | `#8e8e93` | metadata — 6.44:1 on black |
+| `--line` | `#2a2a2d` | rules |
+| `--line-soft` | `#1d1d20` | hairlines |
+| `--accent` | `#c8451f` | unchanged — it carries white text |
+| `--link` | `#ff6a3d` | accent text (6.6:1 on black) |
 
 Rules:
 
-- The page must stay darker than `--surface` in light mode, otherwise white
-  cards stop separating from the page. `#edf0f4` vs `#ffffff` is the minimum
-  separation; do not lighten `--bg`.
-- Text on `--bg` must clear 4.5:1. `--muted` is the token that fails most
-  easily — verify it after any change.
-- **In dark mode the chrome must sit lighter than the page.** On a `#000` ground a
-  sheet at `rgba(20,23,29,.82)` is ~9 levels off the page and disappears;
-  `--glass-fill` now starts at `rgba(32,33,37,.92)`. Light mode is the mirror:
-  chrome is lighter than a `#edf0f4` page, which is why the same pattern reads
-  correctly there.
-- **Base rules must precede media queries.** Three separate mobile-chrome rules
-  were silently dead because a base `.player` rule sat at line ~1938, after every
-  media query. Any rule at the end of the file beats a media query earlier in it
-  at equal specificity. When a responsive override "does nothing", check where
-  the base rule lives before debugging the breakpoint.
-- One accent only. Burnt vermilion is the sole brand colour; there is no
-  secondary hue.
-- Never use `--blue` as a text colour on a pale surface. A mid-tone vermilion
-  on a light tint lands around 3.2:1. Accent **text** always uses `--link`;
-  accent **fills** always use `--blue` with white on top.
+- `--accent` is never used as text. Accent **text** is `--link`; accent
+  **fills** are `--accent` with white on top. White on `#c8451f` is 4.85:1 and
+  is the reason the fill is not lightened in dark mode.
+- One accent only. No second hue anywhere, including charts or badges.
+- Chrome text is all `--ink` or `--muted`; hierarchy is size and weight, not a
+  ladder of greys.
+- Every text token clears 4.5:1 in both themes. Do not lighten `--bg` in light
+  mode or the white surfaces stop separating.
+
+## The aura (signature material)
+
+Every book has a chroma, `c`, stored next to its data — sampled offline from
+its cover (dominant hue, lifted to L≈0.30–0.46, S≥0.30 so it reads as light,
+not mud). It is applied as a CSS variable `--aura` and used in exactly three
+places:
+
+1. `.hero::before` — a 460px radial wash behind the shelf, `--aura` at 36%,
+   which cross-fades to the centred book's chroma as the shelf is swiped.
+2. `.hero-card` / `.grid-art` / `.sheet-art` — a coloured drop shadow
+   (`color-mix(--aura, transparent)`), giving each cover a lit edge against
+   black.
+3. `.sheet-hero::before` — the same wash behind the detail art.
+
+In light mode the washes drop to ~33% and the coloured shadows fall back to
+neutral greys; colour at these alphas on `#f2f2f7` reads as dirt, not light.
+
+Nothing else uses `--aura`. No page background, no tinted cards, no gradient
+text. One material, three placements.
+
+## The seal (signature interaction)
+
+Saving is a vermilion disc that carries a bookmark glyph. Unsaved: transparent
+with a 1.5px `--link` ring and `--link` glyph. Saved: solid `--accent`, white
+glyph, plus an inset hairline that reads as a carved rim. On save it stamps —
+scale 1.35 → 0.92 → 1 with a −8° → 2° rotation, 340ms, `--ease-out`. Reduced
+motion skips the stamp.
+
+The seal appears in the details sheet and in Shorts ("Save" → "Saved"), and a
+24px version of it sits on the top-right of any saved cover in the Discover
+grid — never in Library, where every card is saved. The Library holds what it
+stamps. It is the one playful element; everything around it stays quiet.
 
 ## Typography
 
-Three faces, three jobs. Do not add a fourth.
+One family: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI
+Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`.
+Native faces only; no webfonts.
 
-| Role | Face | Used for |
-| --- | --- | --- |
-| Display | Newsreader | titles, book titles, quotes |
-| Body | Schibsted Grotesk | UI, body copy, controls |
-| Utility | JetBrains Mono | eyebrows, chapter numbers, durations, status, footer |
+| Role | Size / line | Weight | Tracking |
+| --- | --- | --- | --- |
+| Header title (`h1`, in the app bar) | 20 / 1.2 | 600 | −.02em |
+| Sheet book title | 24 / 1.15 | 700 | −.02em |
+| Hero book title | clamp(22, 6.4vw, 30) / 1.1 | 700 | −.02em |
+| Section (`h2`) | 20 / 1.25 | 700 | −.015em |
+| Sub-head | 16 | 700 | −.01em |
+| Grid title | 15 / 1.3 | 600 | −.01em |
+| Body / blurb | 15 / 1.45 | 400 | 0 |
+| Chip | 14 | 600 | 0 |
+| Metadata / author | 13 | 400 | 0 |
+| Eyebrow | 12 | 600 | .12em, uppercase |
+| Dock label | 10 | 500 | .01em |
+| Compact bar title | 17 | 600 | −.01em |
 
-**The scale is Apple's iOS ladder at the Large (default) Dynamic Type size**, taken
-from the HIG Typography spec — not invented. Since this is a phone-shaped app, the
-iOS table is the right reference:
+Rules:
 
-| Token | Size | Apple style | Leading | Used for |
-| --- | --- | --- | --- | --- |
-| `--fs-large-title` | 34 | Large Title | 1.21 | page `h1` |
-| `--fs-title2` | 22 | Title 2 | 1.27 | section `h2`, sheet title |
-| `--fs-title3` | 20 | Title 3 | 1.25 | feature title (desktop) |
-| `--fs-body` | 17 | Body | 1.29 | book titles, row titles, drawer copy |
-| `--fs-subhead` | 15 | Subhead | 1.33 | authors, metadata, buttons |
-| `--fs-footnote` | 13 | Footnote | 1.38 | footer, chapter numbers, ranks |
-| `--fs-caption1` | 12 | Caption 1 | 1.18 | mono eyebrows, rail label, status |
-| `--fs-caption2` | 11 | Caption 2 | 1.18 | dock labels only |
+- Nothing below 10px (dock labels only). Body-adjacent text is 15–17px.
+- Headings use weight 700 and negative tracking; do not use a serif — on
+  Windows it degrades to a different, cheaper face and the app stops feeling
+  like an app.
+- No monospace. Numbers use `font-variant-numeric: tabular-nums` where they
+  align (counts, chapter numbers).
+- `text-wrap: balance` on hero and sheet titles; `pretty` on Shorts quotes.
 
-Apple publishes **17pt as the iOS default and 11pt as the minimum**. That is the
-whole rule: 17 is the body size, nothing goes below 11, and 11 is reserved for the
-tab bar. Before this pass the most-used size on the page was 11px × 29 elements and
-54% of all text was under 12px, which is what made it read as a desktop site shrunk
-to phone width. It is now 17px × 28 and 17% under 12px.
+## Spacing and radius
 
-Line heights come from Apple's leadings (`size / leading`), not an arbitrary ratio.
-The old sheet sat at a flat 1.47.
+Spacing: `4 · 8 · 12 · 16 · 20 · 24 · 32 · 48`. Gutter `--gutter` is 20px on
+phones, 32px at ≥760px. Section rhythm is 32px.
 
-Display weights stay at 400–500. Newsreader at 600+ reads as a different, cheaper
-typeface.
+Radius: **14** covers and search thumbs, **16** chapter list and Shorts book
+chip, **20** hero cards, **28** sheet top, **pill** chips and buttons. No other
+values.
 
-Two sizes are deliberately outside the ladder: the search input stays at 16px so
-iOS does not zoom on focus, and the feature title stays on its own clamp.
+## Layout
 
-## Spacing
+Home, top to bottom: page title (34px) → "New this week" eyebrow → a paged
+cover shelf (78% width, 3:4, snap-centre, dot page indicator) → genre chips →
+"All books" 2-column grid with title and author under each cover.
 
-A 9-step scale, normalised from 24 ad-hoc values:
+```
+┌─────────────────────────┐
+│ Discover                │  page h1
+│ NEW THIS WEEK           │
+│ ╭───────────╮┌──┐       │  hero shelf, snap-centred
+│ │  cover    ││  │       │  title+author on scrim
+│ │ Ch  Title ││  │       │
+│ ╰───────────╯└──┘       │
+│ ● ▬ ○ ○ ○ ○             │  dots
+│ (All)(Fantasy)(Action)  │  chips filter the grid below
+│ All books            19 │
+│ ╭────╮ ╭────╮           │  2-up grid
+│ │    │ │    │           │
+│ ╰────╯ ╰────╯           │
+│ Title  Title            │
+│ Author Author           │
+└─────────────────────────┘
+│ ⌂ Home  ▤ Shorts  ⌕  ⛉  │  flush dock, blur
+```
 
-`4 · 8 · 12 · 16 · 20 · 24 · 32 · 48 · 64`
+- The hero is a **focused shelf**: the card nearest the centre sits at scale 1,
+  its neighbours at 0.955 (a `--shrink` value set per frame from scroll
+  distance). Transform only — no opacity dip, no blur. Cards snap-stop so a
+  fast swipe moves exactly one book, and a focused card scrolls itself to the
+  centre. Inside each card the cover drifts up to 12px against the swipe
+  (`scale(1.055)` under the crop), so the shelf reads as depth rather than a
+  strip of images.
+- The app bar is 52px and carries the screen's name as the page's **only**
+  `h1` (20px, ink, always visible). There is no title inside the content — the
+  first thing below the bar is the shelf. The bar is a flat colour at rest and
+  takes the blur plus a hairline after 28px of scroll.
+- Four dock items: Home, Shorts, Search, Library. Search is an action, not a
+  view. Selected item is a solid glyph plus `--ink`; idle items are outlines.
+- The search overlay is a full-screen `<dialog>` with a 44px field and 16px
+  input (no iOS zoom).
+- The details sheet is a bottom `<dialog>`: 28px top corners, 36×4 grabber,
+  88dvh max, art 3:4 at 116px beside the title, a **Play demo** button and the
+  seal, then the blurb and sample-chapter list (48px rows). Tapping a chapter
+  starts demo playback at that chapter.
+- **Home rails are honest.** *Continue* is the first module once demo playback
+  exists: cover, chapter, rail, time left, from `sdabnovel-player`. *Recently
+  opened* lists the last six actually-opened books; *Saved* mirrors the seal.
+  All three are hidden when empty. This is the audiobook-home order (resume →
+  activity → saved → catalogue) with nothing invented beyond the marked demo
+  timeline.
+- **The player** is a 56px bar pinned directly above the dock (2px progress
+  line, 38px art, title plus "Chapter N · demo · h:mm left", 44px play/pause).
+  Tapping it opens the **full-screen player** on a **flat near-black surface** —
+  `linear-gradient(#0d0d10, #060608)`, no blurred artwork and no gradient
+  blobs. The covers carry baked-in title lettering, so blurring them ghosts
+  text and reads as smudge; a glow wash reads as the AI-blob pattern this
+  project bans. The cover is the only colour on screen.
+- The player has **two pages** with no text labels: swipe horizontally, or tap
+  one of the two dots under the pages. The pager follows the finger, resists at
+  the ends, and commits past 44px (or 22% of the width); dots are 26px targets,
+  inactive at 42% white, and the active dot stretches into an 18px pill.
+  *Poster* shows the cover (18px radius, deep two-layer shadow); *Text* is the
+  subtitle page — its eyebrow carries the real chapter identity
+  ("Chapter N · title"), then the book's sample passage at 19px/700 with a
+  **karaoke read-fill** driven by chapter progress, an honest
+  "Sample text · demo sync" note, and the synopsis beneath. Tapping the cover
+  also opens Text. The title block, slider (elapsed / total), transport (plain
+  prev/next + white 70px disc) and the three glass pills (Timer · Speed ·
+  Chapters) stay put across both pages. "Demo" lives as a small outlined tag in
+  the meta line. Tapping **Continue** on Home morphs that cover into the player
+  art (shared element `bookArt`, only from the Poster page); every control
+  compresses to .95 on press.
+- Shorts is a fixed, full-screen vertical snap feed. The app bar is hidden, but
+  the dock stays — tabs remain one tap away, floating over the feed, with the
+  copy and actions raised to clear it (70px / 78px above the safe area). Copy
+  sits bottom-left with the quote at ~27px; actions stack on the right; a pill
+  counter ("03 / 19") replaces the top-bar hint and updates as cards settle;
+  the book card opens details.
+- Search opens on a one-line hint ("Search by title, author, or genre.") and
+  replaces it with results as you type.
 
-Every `margin`, `padding`, `gap`, `row-gap` and `column-gap` in the stylesheet was
-remapped to the nearest step (282 declarations). Values below 2px and above 96px
-were left alone: hairlines and the fixed chrome offsets are not spacing.
+## Responsive
 
-Use these steps and nothing else. A one-off 7px or 18px is how the sheet drifted
-the first time.
+- **< 380px:** pill padding tightens, passage drops to 18px — the player's
+  action row still fits on one line at 320px.
+- **≥ 760px:** gutter 32; catalogue is `auto-fill` (5 columns at 1280); the
+  Continue card caps at 640 and centres; the content column is 1080; dock
+  items cap at 520; details and 目录 sheets cap at 760 / 560. **The player
+  becomes a centred 472px device card** — radius 30, 92dvh max, blurred
+  backdrop — instead of a full-screen page.
+- **Height < 560px:** the player compacts (pager 150px, title 19px, pills
+  36px) rather than opening scrolled.
+- Verified at 320 / 375 / 768 / 1280 in same-origin iframes: zero horizontal
+  overflow at every width.
 
-## Radius
+## Depth
 
-Four values: **8** (covers, chips, small controls), **16** (cards, header),
-**22** (player + dock sheet, feature card), **pill** (`--r-pill`), plus circles
-(50%) and 2px for hairline bars. Collapsed from 11 values.
-
-## Radius
-
-| Token | Value | Used for |
-| --- | --- | --- |
-| `--r-sm` | 8px | inline controls |
-| `--r-md` | 12px | small surfaces |
-| `--r-lg` | 18px | tiles |
-| `--r-xl` | 28px | feature card, drawer |
-| `--r-pill` | 980px | buttons, chips, dock |
-
-## Elevation
-
-Shadows are layered: contact, penumbra, then two ambient layers. A single wide
-low-alpha shadow reads as haze, not depth.
-
-- `--glass-shadow` light: `0 1px 1px rgba(25,35,53,.10), 0 3px 8px -2px rgba(25,35,53,.10), 0 18px 36px -18px rgba(25,35,53,.30), 0 46px 84px -40px rgba(25,35,53,.36)`
-- `--shadow-card`, `--shadow-lift`, `--shadow-cover`, `--shadow-chrome`,
-  `--shadow-ambient` follow the same four-layer construction.
-
-## Glass material
-
-Applies to `.workspace-bar`, `.dock-glass`, `.player`. Three layers, and each
-one has a job:
-
-1. **Frost** — plain CSS `backdrop-filter: blur() saturate() brightness()`.
-   Bar `24px`, dock and player `30px`, saturation `1.7` / `1.8`, brightness
-   `--glass-bright` (`1.04` light, `1.14` dark).
-2. **Fill** — `--glass-fill`, a top-lit gradient. Light `.80 / .76 / .78` white,
-   dark `.82 / .78 / .80` of `rgb(20,23,29)`.
-3. **Rim** — `::after`, 1px ring via `padding:1px` + `mask-composite:exclude`,
-   painted with `--glass-rim` at 150deg. Never fully transparent in the middle;
-   the ring must stay continuous so the edge reads on both themes. On the light
-   theme the bright half is white-on-white, so the ring carries an ink hairline
-   from 44% onward.
-
-The fill can stay translucent because **every piece of text on the chrome is
-`--ink`** — `.dock .dock-item:not([aria-current])`, `.workspace-bar .preview-label`.
-Hierarchy on the chrome comes from size and weight, not from a grey. Do not
-reintroduce `--ink-2` or `--muted` on glass.
-
-**The rim is not a border and not a mask.** A `mask-composite:exclude` ring and a
-1px `border` both rasterise without antialiasing along a large radius — at 1.25
-DPR a 1px border resolves to 0.8 device px and stair-steps, which is the
-"pixelated edge" the user saw. The rim is now three inset shadows themed by
-`--rim-hi` / `--rim-mid` / `--rim-lo`: a lit top edge, a mid ring, and a shadowed
-bottom edge. Inset shadows are antialiased along the curve.
-
-**The player and dock are one stack, not two panels.** A 12px gap between them let
-a quick-pick card's border show through as a hard horizontal line across the
-chrome — the single most "broken glass" artefact on the screen. They now butt
-together: the player rounds `20px 20px 0 0`, the dock rounds `0 0 20px 20px`, and
-the dock carries `box-shadow: 0 9px 0 -1px var(--bg)` to fill the 8px lift so
-nothing shows beneath it while the corners stay round.
-
-**The two planes have different values.** They share a blur but not a fill:
-`--glass-fill` for the player, `--glass-dock` one step darker for the tab bar. An
-identical fill on two adjacent panels merges them into one grey slab.
-
-Hard rules learned the expensive way:
-
-- **Do not build the frost out of an SVG `backdrop-filter` graph.** A
-  `feImage` → `feDisplacementMap` → `feGaussianBlur` → `feColorMatrix` chain was
-  measured in this worktree and the `feGaussianBlur` contributed nothing: at
-  `stdDeviation="30"` the text behind the dock was exactly as legible as with
-  `backdrop-filter: none`. The refraction and saturation stages did render, so
-  the graph looked alive while the frost silently did not. Plain CSS `blur()`
-  has no such failure mode and needs no per-resize canvas repaint.
-- No `feBlend` as the final primitive of a backdrop-filter graph — it silently
-  kills the whole filter. Use `feMerge`.
-- No CSS filter functions after `url()` in `backdrop-filter` — they are dropped.
-  This is the reason the SVG route could never carry its own blur from CSS.
-- No painted speculars (`inset 0 20px 26px -24px` and similar). The rim carries
-  the light.
-
-## Components
-
-- **Player**: a three-zone bar, like a music player — what is playing, the
-  transport, the queue. Hands off to `--ink-2` metadata and a display-face title.
-  There is **no progress bar**, because there is no playback: the centre carries a
-  chapter strip with one 3px segment per chapter, filled only for the chapter
-  that is actually selected. A progress fill would be fabricated playback data.
-  The transport is inert (no recording connected), so the play button is a
-  hairline ring rather than a black disc — a solid disc promises playback the app
-  cannot deliver. On mobile it stays a real player: a two-row grid with a 44px
-  transport and the full strip, not a collapsed title strip. Anything that sits
-  above it (queue popover, toast) is offset to clear 146px, and the workspace's
-  bottom padding grows to 250px.
-- **Now playing sheet**: tapping the track block opens a full-screen `dialog`
-  modelled on a music app — art as the hero, then title, chapter strip, status,
-  transport. The art frame is **3:4**, matching the covers, so the image fills it
-  exactly with `object-fit:cover` and nothing is cropped. A square frame was
-  wrong twice: it cut these portrait covers and it read as a thumbnail rather
-  than a sleeve. Set it with `block-size:100%; inline-size:auto` plus
-  `aspect-ratio` — `flex:1` alone squeezes the ratio to 0.64. It is a *second
-  view of the same state*, not a second player: it reads `currentBook` and
-  `currentChapterNo`, so selecting chapter 5 anywhere moves segment 5 in both the
-  bar and the sheet. Closes on the chevron, on the backdrop, or by handing off to
-  the details drawer.
-- **Button primary**: pill radius, `linear-gradient(in oklab, #cc4820, #c8451f)`,
-  white label. White on the lighter stop is 4.65:1, on `#c8451f` 4.85:1.
-- **Feature card**: art bleeds full-height to the card's left edge and is
-  clipped by the card radius. Copy column carries its own padding **on all four
-  sides** — a zero left padding puts the eyebrow flush against the cover edge
-  and reads as clipped text.
-- **Dock**: five items, pill indicator on the active item, `aria-current="page"`.
-  `.dock-glass` is a sibling of `.dock-items`, not an ancestor — scope dock rules
-  on `.dock`, never on `.dock-glass`. The active pill is a lifted accent-tinted
-  surface: an inset white top light, a 1px accent ring, a 1px contact shadow and
-  a soft accent-cast shadow. A flat tint reads as a hover state, not a selection.
-  The pill is sized by JS from the active item's width, so it overhangs the icon
-  by ~5px each side at every width.
-- **Queue popover**: same type system as the player — display-face title, mono
-  count, mono author line — and a 40px play chip that fills with accent on row
-  hover. Rows use `:active` as well as `:hover`, since the popover is primarily
-  a touch surface.
-- **Saved state**: solid `--blue` fill with a white glyph, not accent-on-tint.
-- **Book tile**: cover with a spine shadow, display-face title, mono metadata.
-- **Quick pick row**: a real card — `--surface` ground, 12px radius, a 1px
-  hairline ring, a contact shadow and a 14px-deep penumbra; lifts 1px on hover.
-  Bare hairlines on the page ground were one of the main reasons the home screen
-  read flat, because a 1px line gives the eye no surface to read a plane from.
-- **Catalogue grid**: an even `repeat(6, 1fr)` on desktop, 2-up on phones. It used
-  to be an 11-track grid where items spanned 2 and every 7th spanned 3 — ragged
-  widths with no rhythm, which read as a broken layout rather than a designed one.
-  Variation is carried by the feature tile and the rails, not by the index.
-- **Empty state**: typographic only — display heading, one sentence naming the
-  real control, one action. No dashed-border box.
-
-## Iconography
-
-One 24×24 grid, drawn as `<path>` with `stroke-linecap:round`,
-`stroke-linejoin:round`. Never a text glyph — the `↗` characters that used to
-sit at 19px next to 11px labels were the single most "unfinished" detail on the
-page, because a character inherits the text font's weight and metrics instead of
-the icon weight.
-
-- **Weight**: 1.7 stroke at 20px, 1.9 for 14–17px, 2.2 for the 14px glyph inside
-  a 32px filled chip. Below 1.6 an outline disappears on the light ground.
-- **Two-state dock icons**: the active item is a *solid silhouette*
-  (`.dock-item[aria-current] svg{ fill:currentColor; stroke-width:0 }`), idle
-  items are outlines. The shape change carries "you are here"; the colour shift
-  alone does not survive a sunlit screen. Search is the exception — a filled
-  magnifier reads as a blob, so it carries `.i-stroke` and stays an outline in
-  both states. Shorts uses an explicit `.d-line` / `.d-fill` pair for the same
-  reason: a filled rounded-rect swallows its play triangle.
-- **The brand mark** is an open book, `currentColor` fill with the spine cut in
-  `var(--blue)`, on a 9px-radius accent tile. A letterform in a circle is a
-  placeholder, not a logo.
-- **Contained controls, not bare glyphs.** Every icon that sits alone —
-  header search/theme, shelf arrows, drawer close, player queue — is a 32–40px
-  rounded-square or pill with `background:var(--surface)` and
-  `inset 0 0 0 1px var(--line-soft)`. A glyph floating on the page background
-  reads as decoration and gives no hit target.
-- **Primary button** carries its depth by graduating *downward* into a deeper
-  vermilion (`--blue` → `#b23a17`) plus an inset bottom shadow. White text pins
-  the accent at its lightest legal value, so a lighter top stop is not available.
-- **Disabled is a state, not a bug.** The drawer's unavailable action is a
-  dashed hairline with an ink-2 label and a leading dot; the Shorts "No audio"
-  action greys out, dashes its glyph and strikes it. Never leave a real
-  `disabled` control looking like a broken primary button.
-
-## Copy rules
-
-The screen is mostly chrome and content; anything that only narrates the UI is
-cut. Removed in the cleanup pass and must not come back:
-
-- Taglines under a page title (`Find your next world.`, `Saved stories, all in
-  one place.`, `Follow a genre into your next story.`) — an `h1` names the page.
-- Right-aligned filler in tile heads (`Find a new favourite`) — a heading is
-  already the label.
-- `Design preview` in the header, and `SdabNovel · Design preview` in the footer —
-  the brand mark is directly above both.
-- `Now previewing` in the sheet and `Story previews` in the queue head.
-- Redundant state: `Sample chapter list · recordings not connected` became
-  `Recordings aren't connected yet.`
-
-**What remains is either a name, a number, or an honest limit.** The
-`recordings aren't connected` / `Audio unavailable` / `No recording connected`
-lines stay — they are the only thing stopping the UI from implying playback it
-cannot do. The cover-art credit stays; it is an attribution, not decoration.
-
-When a subtitle is removed, its spacing must be re-tuned: `#viewHome >
-.workspace-heading` was `margin-block-end: 2px` because a `<p>` used to sit under
-the `h1`. With the subtitle gone the title nearly touched the feature card; it is
-now 16px.
-
-## Mobile app chrome
-
-On a phone the shell is a native app, not a website with floating panels. Below
-760px:
-
-- **One docked composite.** The player and the tab bar are flush — `gap: 0` —
-  inset 10px from each side, both **fully rounded 20px** and lifted 8px off the
-  screen edge, so the pair is a single floating card. The gradient below them is
-  the mobile app pattern. Do not square any corner of the chrome: the header,
-  shelves, section links and dock all use circles or large radii, and a single
-  90° corner anywhere in the chrome was rejected twice. Total height is 149px,
-  down from 226px.
-- **No segmented chapter strip on the mini player.** Sixteen 3px segments at 2px
-  gaps render as a dashed border on a phone. It collapses to one 2px rail with a
-  single accent fill driven by `--ch-progress`. The full segment strip survives
-  only in the now-playing sheet, where there is room for it to read as data.
-- **App bar.** A floating rounded card: 16px radius, inset 10px with a 6px top
-  gap, sticky so content slides under it. Full-bleed with square corners read as a
-  website masthead and was rejected. The band behind it must be asymmetric — a
-  symmetric `0 0 0 24px` spread paints *below* the bar and slices whatever card
-  sits beneath it; use `0 0 0 10px` plus `0 -40px 0 10px` to cover the gutters and
-  the top gap only.
-- **Bottom sheet for details.** The drawer rises to 92dvh over a scrim with a
-  36×4px grab handle and 20px top corners, and slides up 14px on open. A
-  full-height side panel is a desktop pattern.
-- Mini-player transport is inline with the track at 40px hit areas; glyphs shrink
-  to 15px but the targets do not.
+- No card borders as the primary separator. Surfaces separate by value first
+  (`#f2f2f7` page vs `#fff` card; `#000` page vs `#161618` card).
+- Cards use a two-layer shadow — a tight contact plus a wide soft falloff —
+  and in dark mode the wide layer takes the cover's chroma.
+- The dock is the only translucent surface: `--glass-fill` (78% in dark,
+  72% in light) over `blur(24px) saturate(1.8)`, with an inset `.5px` top
+  hairline. No rim gradients, no `mask-composite` rings (they stair-step at
+  fractional DPR).
 
 ## Motion
 
-- Easing: `--ease: cubic-bezier(.4,0,.2,1)`, `--ease-out: cubic-bezier(.16,1,.3,1)`.
-- View transitions via `<meta name="view-transition" content="same-origin">`.
-- `prefers-reduced-motion` disables cover and genre transforms.
-- `prefers-reduced-transparency` replaces glass with a solid `--surface` and
-  removes the rim.
+- `--ease: cubic-bezier(.4,0,.2,1)`, `--ease-out: cubic-bezier(.16,1,.3,1)`.
+- **First paint is one beat.** The shelf and the filter chips rise 16px and
+  fade in on the spring, chips 90ms behind; the app bar title is already there.
+  `boot-in` is added on the second frame (or immediately in a hidden tab, with
+  a 900ms head-script fallback) so the entrance never leaves the page blank.
+- **Every state change moves.** View switches fade up 6px (260ms); search
+  results, sheet chapters and the 目录 rows rise in with a 14ms stagger per row
+  (capped at 10); the grid swaps up when filters change; dock icons pop on
+  selection; covers, chips and controls compress to .95 on press.
+- Sheets rise 28px and fade (420ms spring); the backdrop dims and blurs 8px.
+  When a morph replaces the rise, the suppression class stays for the whole
+  open session — clearing it early flips `animation-name` back and restarts the
+  entrance, which reads as a double pop.
+- Opening without a morph staggers the sheet content in four steps.
+- Hero aura cross-fades 600ms as the shelf settles.
+- Grid covers scale to .98 on press.
+- Theme switch uses a view transition when available.
+- `prefers-reduced-motion` collapses animation and transition durations.
+  `prefers-reduced-transparency` swaps every blur for a solid fill.
+
+## Copy rules
+
+Only a name, a number, or an honest limit appears on screen.
+
+- **Demo audio is marked, not disguised.** The simulated timeline is labelled
+  everywhere it surfaces: a "Demo" chip in the player bar, "Demo audio" on the
+  Continue card, "Simulated playback · demo only" in the Now Playing sheet,
+  "Play demo" on the detail button, "Audio is simulated for this demo." in
+  Library. Durations are deterministic per book (a hash of the slug), not
+  random.
+- Honesty lines stay: "Saved on this device.", "Sample text · not an excerpt".
+- The cover-art credit stays ("Cover art © respective authors · WuxiaClick");
+  it is attribution, not decoration.
+- No taglines under page titles, no "Design preview" labels, no filler
+  subtitles, no empty-state apology copy. An empty Library says what to do
+  ("Open a story and press the seal.").
+- A control's name is used consistently everywhere it appears (Save → Saved).
+
+## Interaction
+
+- **Cover → sheet morph, both ways.** Tapping a hero or grid cover opens the
+  sheet through a shared-element view transition (`bookArt`); closing by the
+  button, the backdrop or Escape morphs it back into the cover. The name moves
+  inside each transition callback, so the two states never carry the same name,
+  and every path is cleaned up on finish and on close. The morph only runs when
+  the source cover is on screen; otherwise the sheet rises and closes plainly.
+  Falls back entirely when the API is missing or reduced motion is set, with a
+  500ms guard that performs the change regardless.
+- **Spring, not a curve.** The sheet rises on a sampled damped spring
+  (ζ .85, ω 30, 0.6% overshoot, 420ms) delivered through CSS `linear()`, with
+  the old cubic-bezier as the `@supports` fallback. When the sheet opens without
+  a morph, its content settles after it in a 4-step stagger (50–160ms delays,
+  8px rise) — the "surrounding elements settle" beat from the reference shots.
+- **Drag the sheet down** by its grabber (34px, `touch-action:none`). The sheet
+  follows the pointer with resistance past 220px and the backdrop dims with
+  `--bd`. Release dismisses at 140px, or past 70px with downward velocity
+  above 0.9px/ms; otherwise it springs back in 300ms. Drag dismissal slides
+  down instead of morphing — the gesture owns the exit. All drag state is
+  removed on close and on reopen.
+- **Theme switch is a circular reveal** from the toggle button: 520ms
+  `clip-path` circle animating `::view-transition-new(root)`, with the default
+  cross-fade disabled. Reduced motion swaps instantly.
+- **Double-tap a Short** to save: the seal stamps a 76px burst at the tap
+  point, the action flips to Saved, and the live region announces it.
+  Single taps do nothing; taps on any control are excluded.
+- **Micro-pops.** Switching tabs pops the incoming dock icon from .82 on the
+  spring; the theme button rotates its icon in (−70°, .7 scale) while the
+  circular reveal runs; a chip change fades the catalogue up 6px; the search
+  sheet scales from .988. All transform/opacity only, all skipped under reduced
+  motion.
+- **Recent searches**: the last five queries persist (`sdabnovel-recent`),
+  render as chips under the search field, refill the query on tap, and can be
+  cleared. All search text is rendered through `textContent` — user input is
+  never interpolated into `innerHTML`.
+- **Focused shelf**: neighbour cards shrink to .955, snap-stop steps one card,
+  a focused card scrolls itself to centre.
+- Any dialog open compensates for the scrollbar (`padding-inline-end`), so the
+  page does not shift when the sheet or search opens.
+
+## Performance
+
+- **Opening a book is one frame of work.** The sheet's DOM is built *before*
+  `startViewTransition`, the snapshot callback only opens the dialog, and the
+  home rails (*Recently opened*) re-sync after `vt.finished` — nothing renders
+  or lays out between the two snapshots. Scrollbar compensation uses a cached
+  width so the callback never forces a synchronous layout. The dimmed
+  backdrop appears in one step: animating its opacity would re-render a
+  blurred, full-screen layer every frame.
+- While any dialog is open, the app bar, dock and player drop their
+  `backdrop-filter` — they sit under the scrim, so the stacked blurs are pure
+  cost.
+- The theme class lives on `<html>` and is applied by an inline head script
+  before first paint, so there is no light flash on a dark system and the
+  overscroll canvas is the right colour.
+- Shorts cards are built on the first visit to the feed, not at boot (0 → 19
+  sections, each `content-visibility: auto` with an intrinsic 100dvh).
+- The hero aura updates once per settled swipe (90ms debounce); only the page
+  dots update per scroll frame.
+- The bar's `backdrop-filter` exists only in the scrolled state. At rest it is
+  a flat colour — no compositing while the page sits still.
+- Only the first hero cover is eager (`fetchpriority="high"`); every other
+  image is lazy, `decoding="async"`, with explicit dimensions. All 19 covers
+  total 456KB.
+- No webfonts, no framework, no build step.
 
 ## Accessibility floor
 
-- Text contrast 4.5:1; large text 3:1.
-- Interactive targets at least 40px tall.
-- Visible `:focus-visible` on every control.
-- Inputs at 16px so iOS does not zoom on focus.
-- No soft-keyboard autofocus when a panel opens.
+- Text 4.5:1 minimum (3:1 for ≥24px or bold ≥18.66px), both themes.
+- Targets ≥ 40px in both dimensions. Chips are 40, chapter rows 48, dock
+  items 56, seal 52, sheet close 40.
+- `:focus-visible` on every control, 2px `--link` ring with 3px offset.
+- Visible labels on every icon-only control (`aria-label`); the app bar's
+  `h1` names the current view and is the only heading above the sections.
+- Inputs at 16px so iOS does not zoom.

@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="theme-light">
 <head>
 <meta charset="utf-8" />
 <meta name="view-transition" content="same-origin" />
 <meta name="color-scheme" content="light dark" />
 <title>SdabNovel — Your next chapter</title>
-<meta name="description" content="Discover web novels, build your library, and explore a new way to listen. SdabNovel design preview; recordings are not yet connected." />
+<meta name="description" content="Discover web novels, build a library, and preview listening. SdabNovel design demo; audio playback is simulated." />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#f5f6f8" id="metaTheme" />
+<meta name="theme-color" content="#f2f2f7" id="metaTheme" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -16,73 +16,192 @@
 <link rel="icon" href="assets/icons/icon-192.png" type="image/png" />
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
 <link rel="stylesheet" href="styles.css" />
-<script>document.documentElement.classList.add("js");</script>
+<script>
+(function () {
+  var d = document.documentElement;
+  d.classList.add("js", "boot");
+  var q = new URLSearchParams(location.search).get("theme");
+  var stored = null;
+  try { stored = localStorage.getItem("sdabnovel-theme"); } catch (e) {}
+  var dark = q === "dark" || q === "light" ? q === "dark" : stored ? stored === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  if (dark) { d.classList.remove("theme-light"); d.classList.add("theme-dark"); }
+  d.style.colorScheme = dark ? "dark" : "light";
+  var m = document.getElementById("metaTheme");
+  if (m) m.content = dark ? "#000000" : "#f2f2f7";
+  // safety net: never leave the entrance state on if boot scripting stalls
+  setTimeout(function () { d.classList.add("boot-in"); }, 900);
+})();
+</script>
 </head>
-<body class="theme-light">
+<body>
 <a class="skip-link" href="#mainContent">Skip to content</a>
-<header class="app-bar">
-  <div class="app-bar-row">
-    <h1 id="appTitle">Discover</h1>
-    <div class="app-bar-actions">
-      <button class="glyph-btn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></button>
-      <button class="glyph-btn" id="themeToggle" aria-label="Switch appearance">
-        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
-        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
-      </button>
-    </div>
+
+<header class="app-bar" id="appBar">
+  <div class="bar-row">
+    <h1 class="bar-title" id="barTitle">Discover</h1>
+    <button class="glyph-btn" id="themeToggle" aria-label="Switch appearance">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+    </button>
   </div>
-  <label class="nav-search" for="searchInput">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
-    <input id="searchInput" type="search" placeholder="Search" aria-label="Search stories, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" />
-  </label>
-  <div class="search-panel" id="searchPanel" hidden><div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div></div>
 </header>
 
 <main class="workspace" id="mainContent" tabindex="-1">
-<div class="view is-active" id="viewHome" data-view="home">
-  <section class="sec" aria-labelledby="railTitle">
-    <h2 id="railTitle">New this week</h2>
-    <div class="cover-rail" id="trendRail"></div>
-  </section>
+  <div class="view is-active" id="viewHome" data-view="home">
 
-  <section class="sec" aria-labelledby="listTitle">
-    <h2 id="listTitle">All books</h2>
-    <div class="inset-list" id="bookList"></div>
-  </section>
-</div>
+    <section class="sec continue-sec" id="continueSec" aria-labelledby="continueTitle" hidden>
+      <div class="sec-head"><h2 id="continueTitle">Continue</h2><span class="demo-tag">Demo audio</span></div>
+      <div class="continue-wrap" id="continueCard"></div>
+    </section>
 
-<div class="view view-page" id="viewLibrary" data-view="library">
-  <p class="library-note">Saved on this device. Recordings aren't connected yet.</p>
-  <div class="library-grid" id="libraryGrid"></div>
-</div>
+    <section class="hero" id="hero" aria-label="New this week">
+      <p class="eyebrow">New this week</p>
+      <div class="hero-track" id="heroTrack"></div>
+      <div class="hero-dots" id="heroDots" aria-hidden="true"></div>
+    </section>
 
-<div class="view view-page" id="viewCollections" data-view="collections">
-  <div class="collections" id="collectionsGrid"></div>
-</div>
+    <section class="sec" id="recentSec" aria-labelledby="recentTitle" hidden>
+      <div class="sec-head"><h2 id="recentTitle">Recently opened</h2></div>
+      <div class="mini-rail" id="recentRow"></div>
+    </section>
 
-<div class="view view-shorts" id="viewShorts" data-view="shorts">
-  <div class="shorts-bar">
-    <button class="shorts-circle" data-view-btn="home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-    <p class="shorts-hint">Scroll for the next</p>
-    <button class="shorts-circle" id="shortsShuffle" aria-label="Shuffle stories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4.5 20 7.5l-3 3"/><path d="M20 7.5h-3.2c-1.4 0-2.7.7-3.5 1.8L8.7 16c-.8 1.1-2.1 1.8-3.5 1.8H4"/><path d="M17 13.5 20 16.5l-3 3"/><path d="M20 16.5h-3.2c-1.4 0-2.7-.7-3.5-1.8l-.9-1.2"/><path d="M4 7.5h1.2c1.4 0 2.7.7 3.5 1.8l.9 1.2"/></svg></button>
+    <section class="sec" id="savedSec" aria-labelledby="savedTitle" hidden>
+      <div class="sec-head"><h2 id="savedTitle">Saved</h2><button class="sec-link" id="savedSeeAll" type="button">See all</button></div>
+      <div class="mini-rail" id="savedRow"></div>
+    </section>
+
+    <section class="sec" aria-label="Filter by genre">
+      <div class="chips" id="genreChips"></div>
+    </section>
+
+    <section class="sec" aria-labelledby="allTitle">
+      <div class="sec-head"><h2 id="allTitle">All books</h2><span class="sec-count" id="gridCount"></span></div>
+      <div class="grid" id="bookGrid"></div>
+    </section>
+
+    <footer class="credit"><span>Cover art © respective authors</span><a href="https://wuxia.click/" target="_blank" rel="noopener">WuxiaClick</a></footer>
   </div>
-  <div class="shorts-feed" id="shortsFeed"></div>
-</div>
-<footer class="workspace-footer"><span>Cover art © respective authors</span><a href="https://wuxia.click/" target="_blank" rel="noopener">via WuxiaClick</a></footer>
+
+  <div class="view view-shorts" id="viewShorts" data-view="shorts">
+    <div class="shorts-bar">
+      <button class="shorts-circle" data-view-btn="home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <p class="shorts-hint" aria-hidden="true"><span id="shortPos">01</span><span class="short-total">/ 19</span></p>
+      <button class="shorts-circle" id="shortsShuffle" aria-label="Shuffle stories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4.5 20 7.5l-3 3"/><path d="M20 7.5h-3.2c-1.4 0-2.7.7-3.5 1.8L8.7 16c-.8 1.1-2.1 1.8-3.5 1.8H4"/><path d="M17 13.5 20 16.5l-3 3"/><path d="M20 16.5h-3.2c-1.4 0-2.7-.7-3.5-1.8l-.9-1.2"/><path d="M4 7.5h1.2c1.4 0 2.7.7 3.5 1.8l.9 1.2"/></svg></button>
+    </div>
+    <div class="shorts-feed" id="shortsFeed"></div>
+  </div>
+
+  <div class="view view-page" id="viewLibrary" data-view="library">
+    <p class="page-note">Saved on this device. Audio is simulated for this demo.</p>
+    <div class="grid" id="libraryGrid"></div>
+  </div>
 </main>
 
-<dialog class="drawer" id="drawer" aria-labelledby="bookDetailTitle"><div class="drawer-inner" id="drawerInner"></div></dialog>
+<div class="player" id="player" hidden>
+  <span class="player-fill" aria-hidden="true"><span id="playerFill"></span></span>
+  <button class="player-track" id="playerOpen" aria-label="Open now playing">
+    <span class="player-art"><img id="pArt" alt="" /></span>
+    <span class="player-meta"><strong id="pTitle"></strong><small id="pSub"></small></span>
+  </button>
+  <button class="player-btn" id="pPlay" aria-label="Play">
+    <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+    <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h2.5v14H8.5zM13 5h2.5v14H13z" fill="currentColor" stroke="none"/></svg>
+  </button>
+</div>
 
 <nav class="dock" id="dock" aria-label="App">
-  <span class="dock-glass" aria-hidden="true"></span><span class="dock-pill" id="dockPill" aria-hidden="true"></span>
+  <span class="dock-glass" aria-hidden="true"></span>
   <div class="dock-items">
     <button class="dock-item is-active" data-view-btn="home" aria-label="Home" aria-current="page"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.1a1.8 1.8 0 0 1 2.2 0l7.3 5.6a1.8 1.8 0 0 1 .6 1.4V19a2 2 0 0 1-2 2h-3.6v-4.9a3.4 3.4 0 0 0-6.8 0V21H5a2 2 0 0 1-2-2v-8.9c0-.54.24-1.05.6-1.4Z"/></svg></span><span class="dock-label">Home</span></button>
     <button class="dock-item" data-view-btn="shorts" aria-label="Shorts"><span class="dock-ic"><svg class="d-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg><svg class="d-fill" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 3.5h7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4Zm1.5 5.7v5.6l5.6-2.8Z"/></svg></span><span class="dock-label">Shorts</span></button>
     <button class="dock-item" aria-label="Search" id="dockSearch"><span class="dock-ic"><svg class="i-stroke" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg></span><span class="dock-label">Search</span></button>
-    <button class="dock-item" data-view-btn="collections" aria-label="Collections"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.6" height="7.6" rx="2.2"/><rect x="13.4" y="3" width="7.6" height="7.6" rx="2.2"/><rect x="3" y="13.4" width="7.6" height="7.6" rx="2.2"/><rect x="13.4" y="13.4" width="7.6" height="7.6" rx="2.2"/></svg></span><span class="dock-label">Genres</span></button>
-    <button class="dock-item" aria-label="Library" id="dockLibrary" data-view-btn="library"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6.4 2.8h11.2A1.4 1.4 0 0 1 19 4.2V20a1 1 0 0 1-1.55.83L12 17.4l-5.45 3.43A1 1 0 0 1 5 20V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span><span class="dock-label">Library</span></button>
+    <button class="dock-item" aria-label="Library" data-view-btn="library"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6.4 2.8h11.2A1.4 1.4 0 0 1 19 4.2V20a1 1 0 0 1-1.55.83L12 17.4l-5.45 3.43A1 1 0 0 1 5 20V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span><span class="dock-label">Library</span></button>
   </div>
 </nav>
+
+<dialog class="search-sheet" id="searchOverlay" aria-label="Search">
+  <div class="search-bar">
+    <label class="search-field" for="searchInput">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
+      <input id="searchInput" type="search" placeholder="Books, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" enterkeyhint="search" />
+    </label>
+    <button class="text-btn" id="searchCancel" type="button">Cancel</button>
+  </div>
+  <div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div>
+</dialog>
+
+<dialog class="sheet" id="drawer" aria-labelledby="bookDetailTitle"><div class="sheet-inner" id="drawerInner"></div></dialog>
+
+<dialog class="np" id="np" aria-labelledby="npTitle">
+  <div class="np-inner" tabindex="-1" autofocus>
+    <div class="np-top">
+      <button class="np-icon" id="npClose" aria-label="Close player">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="np-icon" aria-hidden="true"></span>
+    </div>
+    <div class="np-pages" id="npPages">
+      <div class="np-page" id="pagePoster" aria-label="Poster">
+        <img class="np-art" id="npArt" alt="" />
+      </div>
+      <div class="np-page" id="pageText" aria-label="Text" aria-hidden="true">
+        <p class="np-label" id="npLabel"></p>
+        <p class="np-passage" id="npPassage"></p>
+        <p class="np-note">Sample text · demo sync</p>
+        <p class="np-blurb" id="npBlurb"></p>
+      </div>
+    </div>
+    <div class="np-dots" id="npDots">
+      <button class="np-dot is-on" data-page="0" aria-label="Show poster" aria-pressed="true"></button>
+      <button class="np-dot" data-page="1" aria-label="Show text" aria-pressed="false"></button>
+    </div>
+    <h2 id="npTitle"></h2>
+    <p class="np-author"><span id="npAuthor"></span><span class="np-sep" aria-hidden="true">·</span><span id="npChapter"></span><span class="np-demo-tag">Demo</span></p>
+    <input class="np-range" id="npRange" type="range" min="0" max="100" value="0" step="1" aria-label="Playback position" />
+    <div class="np-times"><span id="npPos">0:00</span><span id="npDur"></span></div>
+    <div class="np-controls">
+      <button class="np-skip" id="npPrevCh" aria-label="Previous chapter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 5.5 9.5 12 19 18.5Z" fill="currentColor"/></svg>
+      </button>
+      <button class="np-main" id="npPlay" aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h2.5v14H8.5zM13 5h2.5v14H13z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="np-skip" id="npNextCh" aria-label="Next chapter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.5 14.5 12 5 18.5Z" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div class="np-actions">
+      <button class="np-pill" id="npTimer" aria-label="Sleep timer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span id="npTimerVal">Timer</span>
+      </button>
+      <button class="np-pill" id="npSpeed" aria-label="Playback speed">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m12 15 3.6-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span id="npSpeedVal">1×</span>
+      </button>
+      <button class="np-pill" id="npToc" aria-haspopup="dialog" aria-label="Chapters">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Chapters</span>
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="sheet toc" id="toc" aria-labelledby="tocTitle">
+  <div class="sheet-inner toc-inner" tabindex="-1" autofocus>
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <button class="sheet-close" id="tocClose" aria-label="Close chapters">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+    <h2 class="toc-title" id="tocTitle">Chapters</h2>
+    <p class="toc-meta" id="tocMeta"></p>
+    <div class="np-list" id="npList" role="list" aria-label="Chapters"></div>
+  </div>
+</dialog>
+
+<p class="sr-only" id="status" role="status"></p>
+
 <script src="app.js"></script>
 </body>
 </html>

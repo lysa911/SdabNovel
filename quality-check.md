@@ -1,252 +1,251 @@
 # Quality check
 
-Verification checklist against `design.md`. Each row states how it was checked.
-Rows marked **unverified** were not measurable in this environment and must not
-be reported as passing.
+Verification against `design.md`. Each row states how it was checked. Rows
+marked **unverified** were not measurable in this environment and must not be
+reported as passing.
 
-Last run: 2026-12-08, viewport 331×596 CSS px, Chromium via the in-app browser.
+Last run: 2026-12-08. Viewport 406×662 CSS px (390px layout width after the
+scrollbar), Chromium via the in-app browser. The browser surface was **hidden**
+(no visible viewport), so this run is measurement-only — no screenshots exist
+for this redesign.
 
-## How to re-run
+## Tooling traps that produce false results — all hit in this project
 
-Contrast, tap targets and accessible names are measured in the page, not read
-from the stylesheet.
-
-**Two tooling traps that produce false failures — both hit in this project:**
-
-1. `getComputedStyle` returns `oklab()` and `color(srgb …)` for `color-mix()`
-   results, and `oklab()` has more than three numbers. Normalise every colour
-   through a 1×1 canvas; do not parse the numeric list as RGB. A regex written
-   with `/[\\d.]+/g` inside a template string matches a literal backslash instead
-   of a digit and returns `null` for every colour, which silently falls back to
-   white — that produced 59 phantom dark-theme failures in one sweep.
-2. Read alpha from `rgba(…, a)` **or** `color-mix`'s `/ a` form. Without alpha
-   compositing, a translucent layer is treated as opaque and the ratio is wrong
-   in the opposite direction.
-
-Current full sweep: 42 text nodes per theme, zero failures, minimum 4.77:1 in
-both. Text over imagery (`.genre`, `.short`) and the gradient primary button are
-excluded from the automated sweep and verified by hand.
-
-Gradient backgrounds are invisible to a `backgroundColor` walk. Two surfaces need
-hand computation:
-
-- `.btn-primary` — `linear-gradient(in oklab, #cc4820, #c8451f)`. White on the
-  lighter stop is 4.65:1, on `#c8451f` 4.85:1.
-- `.feature-copy` — a `color-mix()` gradient over `--tile-tint`. Resolve the
-  tint by hand; an automated walk returns a bogus `rgb(1,0,0)` and reports
-  false failures on the eyebrow, `h2` and author.
-
-Text on the glass chrome is checked against the **worst possible backdrop**
-(pure black in light, pure white in dark), not against the page behind it,
-because the chrome floats over arbitrary cover art.
+1. **A hidden browser page freezes rAF and CSS transitions.** Computed styles
+   read mid-transition return the *start* value (a light-mode dock reported the
+   dark `#f5f5f7` text). Classes toggled inside `requestAnimationFrame`
+   (scroll-driven bar title, Shorts activation) never apply. Timers are also
+   throttled: an awaited 100ms sleep can take ~1s, which falsely failed the
+   double-tap window (320ms). For audits: inject
+   `*{transition:none!important;animation:none!important}`, call the function
+   (`activateCurrentShort()`, `paintHero()`) directly, and fire double taps in
+   the same tick.
+2. **`getComputedStyle` returns `oklab()` / `color(srgb …)` for `color-mix()`.**
+   Normalise every colour through a 1×1 canvas and read alpha from the pixel
+   data; do not parse the numeric list as RGB.
+3. **Text over imagery is invisible to a background walk.** `.hero-copy` and
+   `.short-*` were excluded and are checked by hand against the scrim
+   (white on ≥62% black → ≥12:1).
+4. **Sibling-painted backgrounds are invisible to an ancestor walk.** The dock
+   labels sit on `.dock-glass`, a sibling. Check those against the worst-case
+   composite (glass fill over black) — `#8e8e93` at 78% fill over black is
+   6.3:1.
 
 ## Results
 
-### Colour contrast — light
+### Colour contrast
 
-| Element | Size | Ratio | Need | Result |
-| --- | --- | --- | --- | --- |
-| view `h1` | 26px | 14.28 | 3 | pass |
-| view subtitle | 12px | 4.77 | 4.5 | pass |
-| text action | 11px | 5.23 | 4.5 | pass |
-| feature eyebrow | 10.5px | 5.41 | 4.5 | pass (hand-resolved tint) |
-| feature `h2` | 22px | 14.8 | 4.5 | pass (hand-resolved tint) |
-| feature author | 12px | 5.20 | 4.5 | pass (hand-resolved tint) |
-| tile head `h2` | 18px | 14.28 | 4.5 | pass |
-| quick pick title | 13px | 14.28 | 4.5 | pass |
-| quick pick meta | 11px | 4.77 | 4.5 | pass |
-| book title | 12px | 14.28 | 4.5 | pass |
-| book author | 11px | 4.77 | 4.5 | pass |
-| dock item, inactive | 16px | 5.29 | 4.5 | pass |
-| dock item, active | 16px | 5.18 | 4.5 | pass (on the opaque pill) |
-| player title | 11px | 14.28 | 4.5 | pass |
-| player author | 11px | 14.28 | 4.5 | pass |
-| audio status | 11px | 14.28 | 4.5 | pass |
-| footer | 11px | 4.77 | 4.5 | pass |
-| library note | 12px | 4.77 | 4.5 | pass |
-| primary button | 11px | 4.65 | 4.5 | pass (hand-computed) |
-| logo mark | 18px | 4.85 | 4.5 | pass |
+Automated sweep over every visible text node on Home + the open details sheet.
+Hero copy and Shorts copy were excluded (over imagery) and computed by hand.
 
-### Colour contrast — dark
+| Theme / surface | Nodes | Failures | Minimum |
+| --- | --- | --- | --- |
+| Light, Home | 57 | 0 | 5.11 (`--muted` metadata) |
+| Dark, Home | 57 | 0 | 6.44 (`--muted` metadata) |
+| Light, sheet open | 97 | 0 | 5.11 |
+| Dark, sheet open | 96 | 0 | 5.54 (chapter numbers) |
 
-All sampled elements pass. Lowest is the accent text at 6.59:1
-(`.text-action`, `.dock-item[aria-current]`); body text is 7.02:1 and above.
+Hand-checked: hero title/author on the scrim (white on ≥86% black at the
+baseline); Shorts quote on the shade (≥88% black); seal glyph `--link` on
+`#fff` and `#0f0f11`; white on `--accent` (4.85:1); chip pressed state is
+`--ink` fill with `--bg` label.
 
-### Copy
+### Layout and geometry
 
 | Check | Result |
 | --- | --- |
-| No page subtitles | pass — all three views have an `h1` and nothing under it |
-| No tile-head filler | pass — `Find a new favourite` removed |
-| No duplicate brand | pass — `Design preview` and `SdabNovel · Design preview` removed |
-| Footer is one credit line | pass — both parts adjacent, 8px gap |
-| Honesty labels intact | pass — `Audio unavailable`, `Recordings aren't connected yet.`, `No recording connected` all present |
-| Cover-art attribution intact | pass — "Cover art © respective authors" + WuxiaClick link |
-| Heading spacing re-tuned after subtitle removal | pass — 16px between the h1 and the feature card |
-| Orphaned CSS removed | pass — zero `preview-label`, `now-kicker`, `queue-head span` rules |
-| Contrast after text removal | pass — 40 nodes, zero failures, min 4.77 / 4.73 |
+| Horizontal overflow | pass — `scrollWidth − innerWidth = 0` at 406px; scrollbars are hidden (`scrollbar-width: none` on the root and on sheet/search scrollers) so the layout gets the full width and page scrolling still works (`scrollY` changes) |
+| Hero card | pass — 273×364 (3:4), snap-centre, 78% basis |
+| Hero title | pass — 25.96px at 406px (clamp) |
+| Grid | pass — two 168px columns, 14px gap, 24px row gap |
+| Page title | pass — 34px, weight 700 |
+| App bar | pass — 52px sticky; compact title/rule only when `html.is-scrolled` |
+| Dock | pass — 56px, four items, safe-area padding |
+| Sheet | pass — 88dvh (583px), art 116×155 (3:4), seal 52, close 40, chapter rows 48 |
+| Search overlay | pass — field 296×44, Cancel 60×40, rows 75px |
+| Shorts | pass — feed and card 406×662, chrome hidden (`display:none`) |
+| Grid density | pass — 19 books, no ragged spans |
+
+### Interaction
+
+| Check | Result |
+| --- | --- |
+| Hero card → details sheet | pass — `drawer.open === true`, title "Renegade Immortal" |
+| Seal save | pass — `aria-pressed` false→true, label flips, `is-saved` + `is-stamping`, persisted to `sdabnovel-saved` |
+| Chapter select | pass — chapter 3 gets `is-now` + `aria-current`, chapter 1 clears |
+| Sheet close | pass — `open === false`, `body.has-modal` removed |
+| Search by name | pass — "immortal" → 2 rows, first "Renegade Immortal" |
+| Search keyboard | pass — ArrowDown highlights, Enter opens details and closes overlay |
+| Genre chip filter | pass — "Fantasy" → 4 books, count updates, "All" restores 19 |
+| Library | pass — 2 saved cards, bar title "Library" |
+| Shorts | pass — activates first card (called directly), opens details from the book card |
+| Theme switch | pass — `--bg` #f2f2f7 ↔ #000000, meta theme-color follows, stored choice honoured on reload |
+| Hero aura follows the shelf | pass — scrolling to card 3 sets `--aura` to its chroma `#ae6b31` and moves the dot |
 
 ### Structure and semantics
 
 | Check | Result |
 | --- | --- |
-| Heading order | pass — one `h1`, then `h2`s, no skips |
-| Images without `alt` | pass — none |
-| Interactive elements with no accessible name | pass — none |
-| Horizontal overflow | pass — `scrollWidth - innerWidth` = -15 at 331px |
-| Console errors or warnings | pass — none |
+| Images without `alt` | pass — 0 |
+| Buttons without an accessible name | pass — 0 |
+| SVGs without `viewBox` | pass — 0 |
+| Dialogs labelled | pass — Search (`aria-label`), details (`aria-labelledby`) |
+| Input font size | pass — 16px |
+| Console errors / warnings | pass — none |
 | Failed network requests | pass — none |
+| Targets ≥ 40px | pass — chips 40, chapters 48, dock 56, seal 52, close 40, Cancel 40, Shorts actions 48 |
+| One `h1`, in the app bar, naming the current view | pass — after removing the in-content page title: a single `h1` ("Discover", 20px, opacity 1 at rest) inside `.app-bar`; Library keeps no `h1`; heading flow is `H1 Discover → H2 All books`; the eyebrow starts 6px under the 52px bar |
 
-### Touch
+| Landing entrance (shelf + chips rise on the spring) | `boot-in` present after load, hero and chips at opacity 1 / translate 0; hidden tabs get it immediately, 900ms head-script fallback |
+| Shelf parallax (cover drifts 12px inside the card) | centred card `translate3d(0) scale(1.055)`; first card +2.4px at rest; off-centre card +12px; no horizontal overflow (−16) |
 
-| Check | Result |
+| Dock persists over Shorts (tab-to-tab switching) | dock `display:block`, 56px, z 50 above the feed; app bar hidden; `elementFromPoint` at the dock hits the Home tab; tapping Library switches view and moves `aria-current`; copy/actions raised to 70/78px |
+| Dock contrast over full-bleed covers | fill raised to `--bg-2` at 94% only in Shorts: light reads `oklab(…/0.94)` white — idle `#66666c` ≥ 4.98:1 over any cover, active `#000`; dark idle `#8e8e93` ≥ 5.1:1 |
+
+| Motion coverage | `viewIn` on view switches, `rowIn` with 14ms stagger on search rows / sheet chapters / TOC rows, `gridSwap` on filter changes, press .95 with the spring — verified by computed animation names in a live iframe |
+| Responsive 320×568 | no horizontal overflow; hero 217px; grid 2×133; player full-screen fits; pills 280px, no wrap |
+| Responsive 375×812 | no overflow; Text page renders passage + note + blurb; pills 335px; dots flip aria-hidden |
+| Responsive 768×1024 | grid 3×221; player becomes a centred 472×860 card, radius 30, blurred backdrop; actions bottom-anchored (754/768) |
+| Responsive 1280×800 | content column 1080; continue card 640 centred; dock items 520; grid 5 columns; player card 472×736 at (404,32); no overflow |
+| Short viewports | `max-height:560px` compacts the pager to 150px, title 19px, pills 36px so the player never opens scrolled |
+
+| Bug: sheet "double pop" when opening a novel | two causes: (a) the sheet ran rise + group stagger + new per-row stagger at once — the duplicates were removed; (b) the morph suppression class was cleared when the view transition finished, flipping `animation-name` from `none` back to `sheetUp`, which restarted the entrance. `is-morph` now persists until close. Verified: animationName `none` at 150ms and 950ms, class removed only on close; same for the player's `npIn` |
+| Bug: `openNp` bound directly to a click event | event object passed as morph source and threw; rebound explicitly (found earlier this pass) |
+
+| Smoothness pass (main-thread work out of the transition) | sheet DOM pre-built before `startViewTransition`; recents sync deferred — verified `localStorage` recents null at 100ms, written at ~900ms; one transition call; `is-morph` + `animation:none` still hold |
+| Blur suppression under modals | `dock-glass` `backdrop-filter: none` while `has-modal`, restored to `blur(24px) saturate(1.8)` on close; backdrop fade animation removed so the blurred scrim is rasterised once |
+| Cached scrollbar width | `sbw` measured on load/resize; `openSheet` no longer reads `clientWidth` inside the snapshot callback |
+
+## Demo player (2026-12-09, at the user's direction — simulated, labelled)
+
+| Check | Evidence |
 | --- | --- |
-| Interactive targets ≥ 40px | pass — no element under 40px in either dimension |
-| Inputs ≥ 16px | pass — search input is 16px |
-| Tap highlight suppressed | pass — `-webkit-tap-highlight-color:transparent` on `html` and on `button, a, input` |
+| Start from details sheet | bar appears, `is-playing`, sub "Chapter 1 · 8:08:23 left"; `body.has-player` and 160px workspace padding |
+| Timeline advances | sub decrements across ticks; progress fill follows `pos/total`; state saved to `sdabnovel-player` |
+| Full-screen player (final) | flat `#0d0d10→#060608` surface (no blurred cover, no glow); Poster/Text ARIA tabs; art pane `clamp(212px,36vh,290px)`; slider 366×40; white disc 70px; pills 40px |
+| Poster/Text pages = swipe pager + dots | init 0%/100%; mid-drag follows (−51.9%/48.1%) with `is-dragging`; release past threshold settles to −100%/0%, dot 2 on, aria-hidden flips; a 30px drag stays put; dots 26×26 toggle both ways; art tap opens Text (a drag no longer triggers it, guarded by a 350ms swallow) |
+| Continue → player morph | instrumented `startViewTransition`: 1 call; `np.is-morph` during; art name cleared after (0 named elements); only from the Poster page and an on-screen source |
+| Premium details | active dot renders as an 18px pill; Text eyebrow reads "Chapter 1 · The Boy Who Would Not Die" with the demo note under the passage; press compression (.95, spring) on pills, disc, skips, Continue card, chips, glyph buttons |
+| Bug found and fixed | binding `openNp` directly to the mini-bar click passed the **event** as the morph source — `onScreen` threw and the player never opened; now bound via `() => openNp()` |
+| Text-page contrast | label 5.36, blurb 6.24, author 8.66, demo tag 10.28; passage read white / unread .35 at 19px/700 (large-text 3:1); inactive dot 42% white ≈ 3.2:1 non-text |
+| Backdrop decision | blurred covers ghost their baked-in lettering and gradient glows match the user's banned "AI blob" pattern — the player is flat by design now |
+| Glass action pills | Timer (Off→15m→30m verified), Speed (1×→1.25×), Chapters opens 目录; icons + value on one line; targets 40px |
+| Player contrast | 10 player text nodes measured directly against black (worst possible backdrop): min 6.48:1; pills composite lighter, text > 14:1 |
+| Tooling note | the page-wide walker returns partial counts when two `<dialog>` top layers are stacked; audit the player subtree directly instead |
+| Chapters sheet (目录) | opens over the player, 16 real rows with durations, active row filled and in view; picking row 9 seeks, closes the sheet, and returns to the player at "Chapter 9 of 16" |
+| Screenshot-found bugs fixed | chapter list collapsed to 0px as a flex child (`flex:0 0 auto`); dark-player white text made the chapters sheet white-on-white; auto-focus put a red ring on the close button; the sheet scrolled itself instead of its list |
+| Contrast with player / chapters open | 86 and 136 text nodes, 0 failures, min 4.67 |
+| Demo labelling | "demo" in the mini subtitle, "DEMO AUDIO" pill on the player, "Demo audio" on Continue, "Play demo" on the sheet button, Library note "Audio is simulated for this demo." |
+| Speed | chip cycles 1× → 1.25× (0.75/1/1.25/1.5/2), persisted |
+| Segment seek | tapping segment 5 seeks to chapter 5 ("Chapter 5 of 16", segment 4 active) |
+| Pause | clears `is-playing` on both bar and sheet |
+| Continue card | visible on Home: "Chapter 5 · demo audio", 5:56:20 left, rail 27.04% |
+| Persistence | reload restores the paused bar, sub and Continue card |
+| Shorts | player `display:none`, dock stays, "Listen" starts demo for that book |
+| Demo labelling | "demo" inside the mini subtitle ("Chapter 7 · demo · 4:54:15 left"), "Demo audio" on the Continue section, "Simulated playback · demo only" in Now Playing, "16 chapters · demo" in the foot, "Play demo" on the sheet button, Library note "Audio is simulated for this demo." |
+| Contrast with player + rails | 75 text nodes, 0 failures, min 4.53:1 (light and dark) |
+| Targets | play 44×44, player bar 56, track ≥44, Now Playing: main 60, skip 48×44, speed 40 |
 
-### Focus
+## Home rails are honest (activity, not playback)
+| Home rails update from the seal | `toggleSaved` re-renders the rows; same data source as Library (`sdabnovel-saved`) |
 
-`:focus-visible` rules present, including a global one. **unverified** visually
-— no screenshot of a focus ring has been captured.
+## 60fps.design benchmark (2026-12-09)
 
-### Glass material
+Reference shots studied: *Plasma Duo Style Bottom Sheet Open* (card → sheet,
+spring, background blur, shared element) and *Peaks Card Scale Morph* (detail
+→ card morph with the surroundings settling).
 
-| Check | Result |
+| Gap found | Fix | Evidence |
+| --- | --- | --- |
+| Exit was a plain close; the reference pattern morphs back to the card | Reverse shared-element morph on button, backdrop and Escape | instrumented `startViewTransition`: 1 call on open, 1 on close; source off screen → plain close; no names left (`named: 0`) |
+| Sheet used a cubic-bezier, not spring physics | `--spring` = sampled damped spring (ζ .85, ω 30) via `linear()`, cubic-bezier fallback | token resolves to `linear(0.000, 0.094, …)`; sheet `animation-timing-function` matches |
+| Content arrived with the sheet in one block | 4-step stagger (0.05–0.16s delays) when opening without a morph | delays read 0.05s / 0.16s; `is-entering` removed after 700ms |
+| Backdrop blur 4px | 8px | computed on `::backdrop` |
+| No guard against morphing from/to an off-screen cover | `onScreen()` required both ways | off-screen close took the plain path (0 transition calls); on-screen took the morph |
+| No state-change feedback on chrome (reference: Apple Books menu pop, tab pops) | Dock icon pops from .82 on the spring; theme icon rotates in; chip changes fade the grid up 6px; search scales from .988 | classes present then cleared (460/320ms); computed animation names `dockPop`, `iconSwap`, `gridSwap`, `searchIn`; boot adds no pop (`prev === name` guard) |
+
+Deliberately not adopted, because the screen does not exist honestly: the 3D
+page flip (no reader view), splash/mascot/onboarding intros, confetti, counters
+and tickers. The shared-element corpus (91 shots) confirmed the cover ↔ sheet
+morph as the right pattern for this app.
+
+All existing checks re-run after the change: drag spring/dismiss, double-tap,
+recent searches, sheet targets, console — no regressions, no console errors.
+
+## Interaction pass (2026-12-09) — "serious interactive"
+
+All checked with synthetic pointer/mouse events in the page; no screenshots
+exist, so every *appearance* claim below is logic-only.
+
+| Interaction | Evidence |
 | --- | --- |
-| Frost mechanism | pass — plain CSS `blur()`, no SVG graph |
-| Worst case over a black backdrop, light | pass — `--ink` at 0.76 fill is 9.14:1 |
-| Worst case over a white backdrop, dark | pass — `--ink` at 0.78 fill is 8.31:1 |
-| Chrome text is all `--ink` | pass — inactive dock items, player author, audio status, preview label |
-| Rim continuous on both themes | **unverified** — needs a visible browser |
-| Reduced-transparency fallback | present in source, **unverified** by toggling the media feature |
+| Drag 60px then release | sheet followed to `--drag: 60px`, backdrop `--bd .857`; release → `is-springing`, sheet open; vars cleared after 320ms |
+| Drag 200px with waits | followed (`--bd .524`); release → `is-closing`, closed after 240ms; classes and vars clean |
+| Drag velocity guard | a 60px jump in one frame no longer dismisses (velocity clamped to a 16ms window; needs 70px + 0.9px/ms, or 140px) |
+| Cover morph | sheet open 60ms after tap; `is-morph` during; source name cleared in the swap; sheet art name cleared by 960ms; zero elements left with a transition name; no console errors |
+| Morph fallback path | search-result open (no source image) renders and opens without `is-morph` |
+| Double-tap save | single tap: no save, no burst; double tap: saved, `aria-pressed=true`, label "Saved", burst placed at tap coords and removed < 720ms, live region "Saved to library" |
+| Tap-through guard | clicks on any `button` inside a Short are excluded from the double-tap detector |
+| Recent searches | pick → `["immortal"]` stored; reopen → chip rendered; chip tap → input "immortal", 2 rows; empty state hint present |
+| XSS in search | `x<img src=x onerror=…>` renders as literal text (`window.__pwned` undefined); no-match message built with `textContent` |
+| Theme reveal | dark ↔ light within 60ms, `metaTheme` and storage follow, no console errors (circle animation itself unverified visually) |
+| Scrollbar compensation | body `padding-inline-end: 16px` while any dialog is open |
+| Sheet targets | close 40×40, seal 52×52, chapter row 350×48, grab zone 350×34 (gesture surface, not a control) |
+| Contrast with sheet open | 96 text nodes, 0 failures, min 5.11:1 (light) |
+| Console across all of the above | none |
 
-### Iconography and controls
+## Optimization pass (2026-12-08, after the redesign)
 
-| Check | Result |
+| Change | Verified by |
 | --- | --- |
-| No text glyphs used as icons | pass — zero `↗` characters left in the rendered page |
-| Every SVG has a `viewBox` | pass — 162 of 162 |
-| Dock active state is a fill change, not colour only | pass — active `fill: rgb(178,58,23)`, idle `fill: none` + `stroke: rgb(28,32,40)` |
-| Search stays an outline in both states | pass — carries `.i-stroke`, `fill: none` |
-| Contained controls have an inset hairline | pass — header icons 11px radius + `inset 0 0 0 1px`, shelf arrows 10px, drawer close 11px, queue chip 10px |
-| Brand mark is drawn, not a letterform | pass — open-book path present in `.nav-mark` |
-| Rank marker contrast (light / dark) | pass — 5.29:1 / 9.9:1 at 10.5px |
-| Header icon contrast (light / dark) | pass — 16.32:1 / 13.06:1 |
-| Disabled drawer action is visually distinct | pass — dashed `--line` border, `--ink-2` label, `not-allowed`, no accent fill |
-| Disabled Shorts audio action is visually distinct | pass — 62% white, faded chip, single diagonal strike |
-| All targets ≥ 40px after the icon pass | pass — the 36px "Browse genres" grew to 40px via `min-block-size` |
-| Console errors or warnings | pass — none |
-| Failed requests | pass — none |
+| Theme applied before first paint (inline head script, class on `<html>`) | `html.className === "theme-light js"` and meta `#f2f2f7` immediately after load; stored dark → `theme-dark` + `#000000` |
+| Overscroll canvas matches theme | `html` background now `var(--bg)`; previously hard-coded `#000` and wrong in light mode |
+| Dock selection no longer uses a JS-sized pill | `#dockPill` absent from DOM; no `moveDockPill` references |
+| Bar blur only in the scrolled state | computed `backdropFilter: none` at rest, `blur(20px) saturate(1.6)` with `is-scrolled` |
+| Shorts built lazily on first visit | feed children = 0 at boot, 19 after opening Shorts; activation still lands on the first card |
+| Shorts paint containment | `contentVisibility: auto`, card height 662, section offsets 0 / 662 / 1325 |
+| Aura repaints once per settled swipe | aura still `#3a6c50` 90ms after the swipe, `#ca4f21` after 150ms; dot index updates immediately |
+| Image hints | first hero cover eager + high priority, all others lazy + `decoding="async"` with explicit 480×640 |
+| Cover edge hairline added (0.5px inset, themed) | rule present; visually unverified |
+| Re-audit after the changes | light 57 nodes 0 fails min 5.11; dark 57 nodes 0 fails min 6.44 — unchanged |
+| Console after all optimization interaction | none |
 
-### Player
+Image budget: 19 covers = 456KB; shell HTML+CSS+JS = 57KB; icons not loaded on the page.
 
-| Check | Result |
+## Enhancement pass (2026-12-08, after optimization)
+
+| Change | Verified by |
 | --- | --- |
-| No fabricated playback position | pass — the `width:62%` slider fill is gone; segments default to `is-current` only for chapter 1 |
-| Chapter strip reflects the real selection | pass — selecting chapter 8 moves `is-current` to index 7 and relabels "Chapter 8 of 16" |
-| Transport visible at mobile | pass — a stray unconditional `.player-center{display:none}` was removed; it had hidden the controls at every width |
-| Player vs dock overlap | pass — player 146px tall ending at y=502, dock starting at y=514 |
-| Player text contrast (light) | pass — title/author 14.28:1, chapter label 5.29:1, state 4.77:1 |
-| Decorative segment fill | pass — 14% of `--ink` at 3px; the current segment is the only accent |
-| All player targets ≥ 40px | pass — prev/next 40, play 44, queue 40 |
+| Focused shelf: neighbour cards at scale .955, centred card at 1 | first card `--shrink` .104 → matrix .995; second .669; computed transform matches |
+| Snap-stop on shelf cards and Shorts | `scroll-snap-stop: always` present; exact-one-card stepping is a gesture behaviour, **unverified by hand** |
+| Saved covers carry a 24px seal mark | 2 saved slots render `.save-mark.is-on` inside `.grid-art`; aria-label gains ", saved" |
+| Grid count is "19 books" | `getElementById('gridCount').textContent === "19 books"` |
+| Shorts counter pill 01 / 19 | opens at "01", after one card "02"; total set from data (`/ 19`); pill 67×31, white on rgba(0,0,0,.42) ≥ 9:1 worst case |
+| Search opening hint | `Search by title, author, or genre.` present when the field is empty |
+| Hover states (image scale, rows, chips, dock) | rules scoped with `:not([aria-current])` / `:not([aria-pressed])`; **unverified** — no pointer in this surface |
+| Press states on chapter and search rows | rules present; **unverified visually** |
+| Contrast after the pass | light 57 nodes 0 fails min 5.11; dark 57 nodes 0 fails min 6.44 |
 
-### Dock and queue
+## Open issues — unverified or unbuilt
 
-| Check | Result |
-| --- | --- |
-| Active pill contrast, light | pass — 5.26:1 against the pill fill |
-| Active pill contrast, dark | pass — 4.69:1 against the pill fill |
-| Pill tracks the active item | pass — sized from `item.offsetWidth` in `moveDockPill`, 64px pill against a 54px item |
-| Queue popover clears the player | pass — queue bottom y=350, player top y=356 |
-| Queue play chip meets the touch floor | pass — grown 28px → 40px |
-| Queue uses the display/mono split | pass — title Newsreader, count and author JetBrains Mono |
-
-### Now playing sheet
-
-| Check | Result |
-| --- | --- |
-| Opens from the player track block | pass — `showModal()`, `dialog.open === true` |
-| Closes by chevron | pass — `open === false` |
-| Hands off to the details drawer | pass — sheet closes, `drawer.open === true` |
-| Chapter state is shared with the bar | pass — select chapter 5, sheet shows "Chapter 5 of 16" and `is-current` at index 4 |
-| Art is square and never overflows | pass — 233×233 in a 278px sheet |
-| Sheet content overflows | pass — `scrollHeight - clientHeight = 0` |
-| Every sheet target ≥ 40px | pass — 40, 40, 44, 44, 44, 44 |
-| Console errors after open/close cycle | pass — none |
-| Cover art is not cropped | pass — 3:4 frame (0.750), `object-fit:cover`, 225×299, full artwork |
-
-### Depth and flatness
-
-| Check | Result |
-| --- | --- |
-| Quick-pick rows have their own surface | pass — `--surface` ground, 12px radius, ring + 2-layer shadow, 8px separation |
-| Dark chrome sits above the page value | pass — player gradient starts `rgb(46,48,54)`, dock `rgb(38,40,45)`, page `rgb(0,0,0)` |
-| No mask-composite or border rim | pass — zero `mask-composite` and no `--glass-rim`; rim is three themed inset shadows |
-| Player and dock are continuous | pass — gap 0, player `20 20 0 0`, dock `0 0 20 20`, same width and x |
-| Nothing leaks under the dock | pass — `0 9px 0 -1px var(--bg)` fills the 8px lift |
-| Player and dock have distinct values | pass — `--glass-fill` vs `--glass-dock` |
-| Dark ground is true black | pass — `--bg: #000000`, neutrals near-equal RGB, `theme-color` `#000000` |
-| Mobile chrome keeps its glass | pass — `blur(30px) saturate(1.8)` on both player and dock glass at 331px |
-| Catalogue grid has even rhythm | pass — `repeat(6,1fr)` at desktop, `repeat(2,1fr)` at mobile, no span variance |
-| Desktop player is a full-width bar | pass — the stray 380px floating-card rule was removed |
-| Contrast after the darker ground | pass — 41 nodes, min 4.77:1, zero failures |
-
-### Mobile app chrome (≤760px)
-
-| Check | Result |
-| --- | --- |
-| Player and dock form one block | pass — gap 0, both 370px at a 10px inset, complementary corners |
-| Nothing square in the chrome | pass — player 20px, dock 20px, header 16px, shelf and section arrows 50%, sheet art 3:4 (0.750) |
-| Bottom chrome height | pass — 79px player + 68px dock = 149px (was 226px) |
-| Mini-player segment strip | pass — 16 segments hidden, one 2px rail with `--ch-progress` = 0.0625 at chapter 1 |
-| App bar | pass — 16px radius, floating at a 10px inset, sticky at y=6 while scrolled 220px |
-| No square corners in the chrome | pass — header 16px, player 20px, dock 20px, shelf arrows 50%, section-link arrow 50% |
-| Opaque band behind the floating bar | pass — `0 0 0 10px` + `0 -40px 0 10px`, no downward paint onto the card below |
-| Drawer is a bottom sheet | pass — 92dvh, 20px top radius, 36×4px handle, no internal scroll needed |
-| Mini-player transport targets | pass — 40px each (36px glyph version was caught and fixed) |
-| Section headings scale for phone | pass — h1 28px, collections h3 21px, collections gap 32px |
-| All views at 331px | pass — home, library, collections all measured, no overflow |
-
-### Performance
-
-**unverified.** No Lighthouse run, no FCP/TTI/CLS measurement. The page is
-static with no build step and no render-blocking script, so the risk is low, but
-that is an inference, not a measurement.
-
-## Open issues
-
-1. **No spacing scale.** 22 distinct spacing values appear in the stylesheet
-   with no system behind them. This is the largest structural gap and the
-   reason future edits keep drifting.
-2. **The new type and accent have not been seen at desktop width.** Only 331px
-   was measured, and only by computed style for the last two changes.
-   Schibsted Grotesk is wider than Inter at the same nominal size, so the
-   mosaic and rail wrapping must be checked by eye at 1200px.
-3. **Dark theme is unverified at desktop width.**
-4. **Focus rings unverified.** See above.
-5. **The hairline rule above the catalogue is unverified by eye.** Its computed
-   style is correct (`rgb(44,51,62)`, 1px, 284px wide, 32px above the tile).
-6. **The icon pass is verified numerically, not visually, except for the header
-   and dock.** Those two were screenshotted and iterated on (the Home icon was
-   redrawn after the first attempt filled into a blob). The shelf arrows,
-   quick-pick ranks, drawer states and Shorts disabled state were confirmed by
-   computed style only — the browser surface closed again before they could be
-   seen. The rank numbers in particular are worth a look: they sit in a 20px
-   column between the row edge and the 40px cover, and whether that reads as a
-   deliberate index or as clutter is a judgement only the picture can settle.
-7. **The rebuilt player has never been seen.** It is verified by geometry
-   (146px tall, two rows, 44px transport, 16 segments, 12px clearance above the
-   dock) and by the selection test, but the browser surface has been unavailable
-   for this entire change. Two unknowns only a picture settles: whether 16
-   three-pixel segments at 3px gaps read as a chapter strip or as noise at a
-   268px rail width, and whether the two-row mobile bar feels heavy next to the
-   dock below it.
-8. **The now-playing sheet has never been seen.** Geometry, interaction and
-   shared state are all verified (opens, closes, hands off to details, chapter 5
-   lands on segment 5, square frame, zero overflow, all targets ≥ 40px). The art
-   crop is now solved structurally — `object-fit:contain` over a blurred copy of
-   the same image, so the full cover survives. What remains unverified is the
-   composition: whether a 26px blur at `brightness(.82)` behind the cover reads as
-   a deliberate sleeve or as a smudge, and whether 8px of padding around a 233px
-   frame is the right breathing room.
+1. **No screenshot exists for this redesign.** Every claim above is a computed
+   style, a geometry measurement, or a scripted interaction. Whether the cover
+   shelf, the aura wash, and the seal actually *look* good is unverified. This
+   is the largest risk and must be closed before the design is called done.
+2. **Desktop (≥760px) is unverified.** The 1080px container, 4-up grid,
+   `340px` hero basis and centered 760px sheet are written but never measured;
+   the automation viewport could not be resized.
+3. **Scroll-driven bar title is rule-verified, not event-verified.** Forcing
+   `html.is-scrolled` produces opacity 1 on the title (with transitions off);
+   the scroll listener path could not run in a hidden page.
+4. **Focus rings are unverified visually** — rules exist globally and on
+   `.skip-link`.
+5. **`prefers-reduced-motion` and `prefers-reduced-transparency`** are present
+   in source and were not toggled at runtime (cannot emulate media features in
+   this surface).
+6. **Real iOS safe areas, rubber-band scroll, and dialog behaviour on Safari**
+   are unverified — Chromium only.
+7. **Light mode coloured shadows** fall back to neutral greys by design; that
+   choice is unverified by eye.
+8. **Performance is unmeasured.** Static files, no framework, images lazy below
+   the hero — inference, not a measurement.
