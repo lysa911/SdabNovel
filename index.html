@@ -2,348 +2,165 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="view-transition" content="same-origin" />
-<title>SdabNovel — Audiobooks for long nights</title>
-<meta name="description" content="SdabNovel — a calm audiobook app for web-novel readers." />
+<meta name="color-scheme" content="light dark" />
+<title>SdabNovel — Your next chapter</title>
+<meta name="description" content="Discover web novels, build your library, and explore a new way to listen. SdabNovel design preview; recordings are not yet connected." />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#f5f6f8" id="metaTheme" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="SdabNovel" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="assets/icons/icon-192.png" type="image/png" />
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@1,6..72,300..500&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..500&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="styles.css" />
 <script>document.documentElement.classList.add("js");</script>
 </head>
 <body class="theme-light">
-
-<nav class="nav">
-  <div class="nav-inner">
-    <a class="nav-brand" href="#" aria-label="SdabNovel home" data-goto="home">
-      <span class="nav-mark">S</span><span class="nav-name">SdabNovel</span>
-    </a>
-    <div class="nav-links">
-      <button class="nav-link is-active" data-view-btn="home">Discover</button>
-      <button class="nav-link" data-view-btn="shorts">Shorts</button>
-      <button class="nav-link" data-view-btn="library">Library</button>
-      <button class="nav-link" data-view-btn="collections">Collections</button>
-    </div>
-    <div class="nav-right">
-      <label class="nav-search" for="searchInput">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
-        <input id="searchInput" type="search" placeholder="Search" autocomplete="off" />
-        <kbd class="nav-kbd" aria-hidden="true">⌘K</kbd>
-      </label>
-      <button class="nav-icon nav-search-btn" id="searchBtn" aria-label="Search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
-      </button>
-      <button class="nav-icon" id="themeToggle" aria-label="Switch appearance">
-        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
-        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
-      </button>
-      <button class="nav-avatar" id="accountBtn" aria-label="Account">SL</button>
-    </div>
+<a class="skip-link" href="#mainContent">Skip to content</a>
+<header class="workspace-bar">
+  <a class="workspace-brand nav-brand" href="#" aria-label="SdabNovel home" data-goto="home"><span class="nav-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.1C10 5.6 7.2 5 4.4 5.4a1 1 0 0 0-.9 1v10.2a1 1 0 0 0 1.1 1c2.6-.35 5.3.2 7.2 1.6.1.08.27.08.4 0 1.9-1.4 4.6-1.95 7.2-1.6a1 1 0 0 0 1.1-1V6.4a1 1 0 0 0-.9-1c-2.8-.4-5.6.2-7.6 1.7Z" fill="currentColor"/><path d="M12 7.1v11.9" stroke="var(--blue)" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="nav-name">SdabNovel</span></a>
+  <label class="nav-search" for="searchInput">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
+    <input id="searchInput" type="search" placeholder="Search stories, authors, genres" aria-label="Search stories, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" />
+    <kbd class="nav-kbd" aria-hidden="true">⌘ K</kbd>
+  </label>
+  <div class="workspace-actions">
+    <button class="nav-icon nav-search-btn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></button>
+    <button class="nav-icon" id="themeToggle" aria-label="Switch appearance">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+    </button>
   </div>
-  <div class="search-panel" id="searchPanel" hidden>
-    <div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div>
-  </div>
-</nav>
+  <div class="search-panel" id="searchPanel" hidden><div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div></div>
+</header>
 
-<main>
-
+<main class="workspace" id="mainContent" tabindex="-1">
 <div class="view is-active" id="viewHome" data-view="home">
-
-  <!-- 1 · HERO -->
-  <section class="hero">
-    <div class="wrap hero-grid">
-      <div class="hero-copy">
-        <p class="hero-eyebrow">Featured this week</p>
-        <h1 class="hero-title">Renegade<br><span>Immortal</span></h1>
-        <p class="hero-sub">A boy with mediocre talent claws his way onto the path of immortality.</p>
-        <div class="hero-cta">
-          <button class="btn btn-primary" id="heroPlay">Listen now</button>
-          <button class="btn-link" data-open-book="renegade-immortal">View chapters <span aria-hidden="true">›</span></button>
-        </div>
-        <div class="hero-progress">
-          <div class="bar" aria-hidden="true"><span id="heroBarFill" style="width:62%"></span></div>
-          <p id="heroPct">62% complete</p>
-        </div>
-      </div>
-      <div class="hero-stage" id="heroArt">
-        <figure class="hero-cover">
-          <img src="assets/covers/renegade-immortal.webp" alt="Renegade Immortal cover" />
-        </figure>
-      </div>
-    </div>
-    <div class="wrap">
-      <dl class="hero-stats">
-        <div><dt>Chapters</dt><dd><span data-count="2095">2,095</span></dd></div>
-        <div><dt>Listening</dt><dd>34h 12m</dd></div>
-        <div><dt>Rating</dt><dd><span data-count="4.1" data-dec="1">4.1</span> <span class="star">★</span></dd></div>
-        <div><dt>Narrator</dt><dd>Lin Wei</dd></div>
-        <div class="hero-week" aria-hidden="true">
-          <span class="week-bars">
-            <i style="--v:.42;--i:0"></i><i style="--v:.68;--i:1"></i><i style="--v:.5;--i:2"></i><i style="--v:.9;--i:3"></i><i style="--v:.6;--i:4"></i><i style="--v:.78;--i:5"></i><i style="--v:1;--i:6"></i>
-          </span>
-          <span class="week-label">This week</span>
-        </div>
-      </dl>
-    </div>
-  </section>
-
-  <!-- 2 · CONTINUE -->
-  <section class="band band-alt reveal" id="continue-sec">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-head-text">
-          <p class="sec-eyebrow">Continue</p>
-          <h2 class="sec-title">Pick up where you left off</h2>
-        </div>
-        <button class="sec-link" data-view-btn="library">View library <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
-      </div>
-      <button class="continue" data-open-book="remarried-empress">
-        <div class="continue-cover"><img src="assets/covers/remarried-empress.webp" alt="Remarried Empress cover" loading="lazy" /></div>
-        <div class="continue-body">
-          <p class="continue-eyebrow">Chapter 471 · Unexpected (1)</p>
-          <h3 class="continue-title">Remarried Empress</h3>
-          <p class="continue-meta">Alpha Tart · Narrated by Sora Elin</p>
-          <p class="continue-blurb">Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling.</p>
-          <div class="continue-progress">
-            <div class="bar"><span style="width:41%"></span></div>
-            <p>41% · 3 h 02 min left</p>
-          </div>
-        </div>
-        <div class="continue-side">
-          <p class="continue-side-label">Up next</p>
-          <ul class="continue-next">
-            <li><span>472</span>A Promise, Kept</li>
-            <li><span>473</span>The Empty Throne</li>
-            <li><span>474</span>Letters From the North</li>
-          </ul>
-          <span class="continue-play" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-          </span>
-        </div>
-      </button>
-    </div>
-  </section>
-
-  <!-- 3 · TRENDING -->
-  <section class="band reveal" id="trending-sec">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-head-text">
-          <p class="sec-eyebrow">Trending</p>
-          <h2 class="sec-title">What everyone is listening to</h2>
-        </div>
-      </div>
-      <div class="rail-notice" id="railNotice" hidden></div>
-      <div class="rail-wrap">
-        <div class="rail stagger" id="trendRail"></div>
-        <div class="rail-fade" aria-hidden="true"></div>
-      </div>
-      <div class="rail-foot">
-        <button class="round-btn" data-rail="trendRail" data-dir="-1" aria-label="Scroll left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-        <button class="round-btn" data-rail="trendRail" data-dir="1" aria-label="Scroll right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 4 · FEATURE MOMENT on the dark band -->
-  <section class="band band-dark reveal">
-    <div class="wrap feature">
-      <div class="feature-cover">
-        <img src="assets/covers/alchemy-emperor-of-the-divine-dao.webp" alt="Alchemy Emperor of the Divine Dao cover" loading="lazy" />
-      </div>
+  <div class="workspace-heading"><div><h1>Discover</h1></div><button class="text-action" data-view-btn="collections">Browse genres <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></button></div>
+  <div class="mosaic">
+    <section class="tile tile-feature" aria-labelledby="featuredTitle">
+      <button class="feature-art" data-open-book="renegade-immortal" aria-label="Explore Renegade Immortal"><img src="assets/covers/renegade-immortal.webp" alt="Renegade Immortal cover" width="480" height="640" fetchpriority="high" /></button>
       <div class="feature-copy">
-        <p class="feature-kicker">Staff pick · 80 hours</p>
-        <h2 class="feature-title">Alchemy Emperor of the Divine Dao</h2>
-        <p class="feature-blurb">Four thousand nine hundred chapters. One voice, start to finish. The longest listen on SdabNovel, and the one people finish twice.</p>
-        <div class="feature-cta">
-          <button class="btn btn-primary" data-play-book="alchemy-emperor-of-the-divine-dao">Start listening</button>
-          <button class="btn-link dark" data-open-book="alchemy-emperor-of-the-divine-dao">See the chapters <span aria-hidden="true">›</span></button>
-        </div>
-        <dl class="feature-stats">
-          <div><dt>Chapters</dt><dd>4,932</dd></div>
-          <div><dt>Narrated by</dt><dd>Lin Wei</dd></div>
-          <div><dt>Language</dt><dd>English</dd></div>
-        </dl>
+        <p class="eyebrow">In the spotlight</p>
+        <h2 id="featuredTitle">Renegade<br>Immortal</h2>
+        <p class="feature-author"><span class="fa-author">Er Gen<span class="fa-sep" aria-hidden="true"> ·</span></span><span class="fa-tags">Xianxia / Adventure</span></p>
+        <p class="feature-synopsis">A boy with mediocre talent claws his way onto the path of immortality.</p>
+        <button class="btn btn-primary" data-open-book="renegade-immortal">Explore story <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- 5 · UPDATES -->
-  <section class="band reveal" id="updates-sec">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-head-text">
-          <p class="sec-eyebrow">Fresh</p>
-          <h2 class="sec-title">New chapters, in audio</h2>
-        </div>
-        <button class="sec-link" id="updatesToggle" aria-expanded="false" aria-controls="updates">View all <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
-      </div>
-      <div class="updates stagger" id="updates"></div>
-    </div>
-  </section>
+    <section class="tile tile-picks" aria-labelledby="quickTitle">
+      <div class="tile-head"><h2 id="quickTitle">Quick picks</h2></div>
+      <div class="picks" id="quickPicks"></div>
+    </section>
 
-  <!-- 6 · NARRATORS -->
-  <section class="band band-alt reveal" id="narrators-sec">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-head-text">
-          <p class="sec-eyebrow">Voices</p>
-          <h2 class="sec-title">Narrators you love</h2>
-        </div>
-      </div>
-      <div class="narrators-wrap">
-        <div class="narrators stagger" id="narrators"></div>
-        <div class="narrators-fade" aria-hidden="true"></div>
-      </div>
-    </div>
-  </section>
+    <section class="tile tile-shelf" aria-labelledby="shelfTitle">
+      <div class="tile-head"><h2 id="shelfTitle">Get lost in a story</h2><div class="shelf-arrows"><button class="round-btn" data-rail="trendRail" data-dir="-1" aria-label="Previous books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button class="round-btn" data-rail="trendRail" data-dir="1" aria-label="Next books"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
+      <div class="story-shelf"><div class="rail" id="trendRail"></div></div>
+    </section>
 
-</div><!-- /viewHome -->
+    <section class="tile tile-genres" aria-labelledby="genreTitle">
+      <div class="tile-head"><h2 id="genreTitle">Browse by genre</h2><span id="genreCount"></span></div>
+      <div class="genre-rail" id="genreRail"></div>
+    </section>
 
-<!-- LIBRARY · saved books -->
+    <section class="tile tile-catalogue" aria-labelledby="catalogueTitle">
+      <div class="tile-head"><h2 id="catalogueTitle">Explore the catalogue</h2><button class="sec-link" id="catalogueToggle" aria-expanded="false" aria-controls="catalogueGrid">View all <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></svg></span></button></div>
+      <div class="cat-grid is-collapsed" id="catalogueGrid"></div>
+    </section>
+  </div>
+</div>
+
 <div class="view view-page" id="viewLibrary" data-view="library">
-  <section class="band">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-head-text">
-          <p class="sec-eyebrow">Your library</p>
-          <h2 class="sec-title">Saved for later</h2>
-        </div>
-        <button class="sec-link" data-view-btn="home">Browse books <span class="sec-link-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
-      </div>
-      <p class="view-sub">Books you save or like stay here on this device.</p>
-      <div class="library-grid" id="libraryGrid"></div>
-    </div>
-  </section>
+  <div class="workspace-heading"><div><h1>Your library</h1></div><button class="text-action" data-view-btn="home">Discover more <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></button></div>
+  <p class="library-note">Saved on this device. Recordings aren't connected yet.</p>
+  <div class="library-grid" id="libraryGrid"></div>
 </div>
 
-<!-- COLLECTIONS · books grouped by tag -->
 <div class="view view-page" id="viewCollections" data-view="collections">
-  <section class="band">
-    <div class="wrap">
-      <div class="sec-head">
-        <div class="sec-head-text">
-          <p class="sec-eyebrow">Collections</p>
-          <h2 class="sec-title">Find your next listen</h2>
-        </div>
-      </div>
-      <p class="view-sub">Every title, grouped by its first tag.</p>
-      <div class="collections" id="collectionsGrid"></div>
-    </div>
-  </section>
+  <div class="workspace-heading"><div><h1>Collections</h1></div></div>
+  <div class="collections" id="collectionsGrid"></div>
 </div>
 
-<!-- SHORTS · full-screen vertical feed -->
 <div class="view view-shorts" id="viewShorts" data-view="shorts">
   <div class="shorts-bar">
-    <button class="shorts-circle" data-view-btn="home" aria-label="Back to home">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-    </button>
-    <p class="shorts-hint">For you · scroll for the next story</p>
-    <button class="shorts-circle" id="shortsShuffle" aria-label="Shuffle stories">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
-    </button>
+    <button class="shorts-circle" data-view-btn="home" aria-label="Back to home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <p class="shorts-hint">Scroll for the next</p>
+    <button class="shorts-circle" id="shortsShuffle" aria-label="Shuffle stories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 4.5 20 7.5l-3 3"/><path d="M20 7.5h-3.2c-1.4 0-2.7.7-3.5 1.8L8.7 16c-.8 1.1-2.1 1.8-3.5 1.8H4"/><path d="M17 13.5 20 16.5l-3 3"/><path d="M20 16.5h-3.2c-1.4 0-2.7-.7-3.5-1.8l-.9-1.2"/><path d="M4 7.5h1.2c1.4 0 2.7.7 3.5 1.8l.9 1.2"/></svg></button>
   </div>
   <div class="shorts-feed" id="shortsFeed"></div>
 </div>
-
+<footer class="workspace-footer"><span>Cover art © respective authors</span><a href="https://wuxia.click/" target="_blank" rel="noopener">via WuxiaClick</a></footer>
 </main>
 
-<footer class="footer">
-  <div class="wrap">
-    <div class="footer-top">
-      <div class="footer-brand">
-        <a class="nav-brand" href="#"><span class="nav-mark">S</span><span class="nav-name">SdabNovel</span></a>
-        <p>Stories read aloud, for the long nights and the long roads.</p>
-      </div>
-      <div class="footer-cols">
-        <div><h4>Listen</h4><a href="#" data-goto="home">Discover</a><a href="#" data-goto="home" data-scroll="trending-sec">Trending</a><a href="#" data-goto="collections">Collections</a><a href="#" data-goto="home" data-scroll="updates-sec">New audio</a></div>
-        <div><h4>Library</h4><a href="#" data-goto="home" data-scroll="continue-sec">Continue</a><a href="#" data-goto="library">Downloads</a><a href="#" data-goto="library">History</a><a href="#" data-goto="library">Bookmarks</a></div>
-        <div><h4>About</h4><a href="#" data-goto="home" data-scroll="narrators-sec">Our narrators</a><a href="#" data-toast="SdabNovel streams full-length web novels as audio, chapter by chapter.">How it works</a><a href="#" data-toast="Support is not connected in this demo.">Support</a><a href="#" data-toast="Careers are not open in this demo.">Careers</a></div>
-        <div><h4>Account</h4><a href="#" data-toast="Accounts are not enabled in this demo.">Sign in</a><a href="#" data-toast="Subscriptions are not enabled in this demo.">Subscription</a><a href="#" data-toast="This demo stores nothing beyond your theme and saved books on this device.">Privacy</a><a href="#" data-toast="Demo terms: this interface is a design prototype.">Terms</a></div>
-      </div>
-    </div>
-    <div class="footer-bottom">
-      <span>Copyright © 2026 SdabNovel.com. A demo interface.</span>
-      <span>Cover art © respective authors · <a href="https://wuxia.click/" target="_blank" rel="noopener">via WuxiaClick</a></span>
-    </div>
-  </div>
-</footer>
+<dialog class="drawer" id="drawer" aria-labelledby="bookDetailTitle"><div class="drawer-inner" id="drawerInner"></div></dialog>
 
-<div class="drawer-scrim" id="drawerScrim" hidden></div>
-<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Book details">
-  <div class="drawer-inner" id="drawerInner"></div>
-</aside>
-
-<footer class="player" id="player" aria-label="Now playing">
+<footer class="player" id="player" aria-label="Book preview — audio unavailable">
   <div class="player-now">
-    <div class="player-cover" id="playerCover"></div>
-    <div class="player-meta"><strong id="playerTitle">Renegade Immortal</strong><span id="playerAuthor">Er Gen · Lin Wei</span></div>
-    <button class="player-like" id="playerLike" aria-label="Save to library" aria-pressed="false">
-      <svg viewBox="0 0 24 24"><path d="M12 20.3 4.9 13.2a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l.6.6.6-.6a4.6 4.6 0 0 1 6.5 0 4.6 4.6 0 0 1 0 6.5L12 20.3Z"/></svg>
+    <button class="player-open" id="playerOpen" aria-label="Open now playing" aria-haspopup="dialog">
+      <span class="player-cover" id="playerCover"></span>
+      <span class="player-meta">
+        <strong id="playerTitle">Renegade Immortal</strong>
+        <span id="playerAuthor">Er Gen</span>
+      </span>
     </button>
+    <button class="player-like" id="playerLike" aria-label="Save to library" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.9 13.2a4.6 4.6 0 0 1 0-6.5 4.6 4.6 0 0 1 6.5 0l.6.6.6-.6a4.6 4.6 0 0 1 6.5 0 4.6 4.6 0 0 1 0 6.5L12 20.3Z"/></svg></button>
   </div>
   <div class="player-center">
     <div class="player-controls">
-      <button class="round-btn" id="playerBack" aria-label="Previous chapter"><svg viewBox="0 0 24 24"><path d="M6 5v14" /><path d="M18 5.5v13l-9.5-6.5 9.5-6.5Z" fill="currentColor" stroke="none"/></svg></button>
-      <button class="player-toggle" id="playerToggle" aria-label="Play">
-        <svg class="ic-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-        <svg class="ic-pause" viewBox="0 0 24 24"><rect x="7" y="5.5" width="3.6" height="13" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.4" y="5.5" width="3.6" height="13" rx="1.4" fill="currentColor" stroke="none"/></svg>
-      </button>
-      <button class="round-btn" id="playerFwd" aria-label="Next chapter"><svg viewBox="0 0 24 24"><path d="M18 5v14" /><path d="M6 5.5v13l9.5-6.5L6 5.5Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="round-btn" id="playerBack" aria-label="Previous chapter unavailable" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14"/><path d="M18 5.5v13l-9.5-6.5Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="player-toggle" id="playerToggle" aria-label="Audio unavailable — no recording connected" disabled><svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.2v11.6L19 12Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="round-btn" id="playerFwd" aria-label="Next chapter unavailable" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14"/><path d="M6 5.5v13l9.5-6.5Z" fill="currentColor" stroke="none"/></svg></button>
     </div>
-    <div class="player-progress">
-      <span id="playerElapsed" class="tabnum">21:12</span>
-      <div class="player-slider" id="playerSlider" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62">
-        <span class="player-slider-fill" id="playerSliderFill"></span>
-        <span class="player-slider-knob" id="playerSliderKnob"></span>
-      </div>
-      <span id="playerTotal" class="tabnum">34:12</span>
+    <div class="player-rail" aria-hidden="true">
+      <p class="player-rail-label"><span id="playerChapterNo">Chapter 1</span><span class="player-rail-state">No recording connected</span></p>
+      <div class="player-segments" id="playerSegments"></div>
     </div>
   </div>
   <div class="player-right">
-    <button class="player-icon" id="queueBtn" aria-label="Queue" aria-expanded="false" aria-controls="queuePop"><svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h11M4 17h7"/><path d="M18 14v6M15 17h6" stroke-width="1.6"/></svg></button>
-    <div class="player-vol">
-      <button class="vol-mute" id="volMute" aria-label="Mute" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
-      </button>
-      <span class="vol-track" id="volTrack" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70">
-        <span class="vol-fill" id="volFill" style="width:70%"></span>
-      </span>
-    </div>
+    <button class="player-icon" id="queueBtn" aria-label="Browse titles" aria-expanded="false" aria-controls="queuePop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/></svg></button>
   </div>
 </footer>
+<div class="queue-pop" id="queuePop" hidden aria-label="Browse titles"><div class="queue-head"><strong>Browse titles</strong></div><div class="queue-list" id="queueList"></div></div>
 
-<div class="queue-pop" id="queuePop" hidden aria-label="Play queue">
-  <div class="queue-head"><strong>Queue</strong><span>From trending</span></div>
-  <div class="queue-list" id="queueList"></div>
-</div>
+<dialog class="now" id="nowPlaying" aria-labelledby="nowTitle">
+  <div class="now-inner">
+    <div class="now-top">
+      <button class="icon-btn" id="nowClose" aria-label="Close now playing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/></svg></button>
+      <button class="icon-btn" id="nowQueue" aria-label="Browse titles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h13"/></svg></button>
+    </div>
+    <div class="now-art" id="nowArt"></div>
+    <div class="now-info">
+      <h2 id="nowTitle">Renegade Immortal</h2>
+      <p id="nowAuthor">Er Gen</p>
+    </div>
+    <div class="now-chapters" id="nowChapters" aria-hidden="true"></div>
+    <p class="now-status" id="nowStatus">Chapter 1 of 16 · no recording connected</p>
+    <div class="now-controls">
+      <button class="round-btn" id="nowBack" aria-label="Previous chapter unavailable" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14"/><path d="M18 5.5v13l-9.5-6.5Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="player-toggle now-toggle" id="nowToggle" aria-label="Audio unavailable — no recording connected" disabled><svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.2v11.6L19 12Z" fill="currentColor" stroke="none"/></svg></button>
+      <button class="round-btn" id="nowFwd" aria-label="Next chapter unavailable" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14"/><path d="M6 5.5v13l9.5-6.5Z" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+    <button class="now-open-book" id="nowOpenBook">View story details <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+</dialog>
 
-<!-- liquid glass dock -->
 <nav class="dock" id="dock" aria-label="App">
-  <span class="dock-glass" aria-hidden="true"></span>
-  <span class="dock-pill" id="dockPill" aria-hidden="true"></span>
+  <span class="dock-glass" aria-hidden="true"></span><span class="dock-pill" id="dockPill" aria-hidden="true"></span>
   <div class="dock-items">
-    <button class="dock-item is-active" data-view-btn="home" aria-label="Home">
-      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4Z"/></svg></span>
-      <span class="dock-label">Home</span>
-    </button>
-    <button class="dock-item" data-view-btn="shorts" aria-label="Shorts">
-      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg></span>
-      <span class="dock-label">Shorts</span>
-    </button>
-    <button class="dock-item" aria-label="Search" id="dockSearch">
-      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span>
-      <span class="dock-label">Search</span>
-    </button>
-    <button class="dock-item" aria-label="Library" id="dockLibrary" data-view-btn="library">
-      <span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4V4Z"/></svg></span>
-      <span class="dock-label">Library</span>
-    </button>
+    <button class="dock-item is-active" data-view-btn="home" aria-label="Home" aria-current="page"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.1a1.8 1.8 0 0 1 2.2 0l7.3 5.6a1.8 1.8 0 0 1 .6 1.4V19a2 2 0 0 1-2 2h-3.6v-4.9a3.4 3.4 0 0 0-6.8 0V21H5a2 2 0 0 1-2-2v-8.9c0-.54.24-1.05.6-1.4Z"/></svg></span><span class="dock-label">Home</span></button>
+    <button class="dock-item" data-view-btn="shorts" aria-label="Shorts"><span class="dock-ic"><svg class="d-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg><svg class="d-fill" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 3.5h7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4Zm1.5 5.7v5.6l5.6-2.8Z"/></svg></span><span class="dock-label">Shorts</span></button>
+    <button class="dock-item" aria-label="Search" id="dockSearch"><span class="dock-ic"><svg class="i-stroke" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg></span><span class="dock-label">Search</span></button>
+    <button class="dock-item" data-view-btn="collections" aria-label="Collections"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.6" height="7.6" rx="2.2"/><rect x="13.4" y="3" width="7.6" height="7.6" rx="2.2"/><rect x="3" y="13.4" width="7.6" height="7.6" rx="2.2"/><rect x="13.4" y="13.4" width="7.6" height="7.6" rx="2.2"/></svg></span><span class="dock-label">Genres</span></button>
+    <button class="dock-item" aria-label="Library" id="dockLibrary" data-view-btn="library"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6.4 2.8h11.2A1.4 1.4 0 0 1 19 4.2V20a1 1 0 0 1-1.55.83L12 17.4l-5.45 3.43A1 1 0 0 1 5 20V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span><span class="dock-label">Library</span></button>
   </div>
 </nav>
-
 <script src="app.js"></script>
 </body>
 </html>
