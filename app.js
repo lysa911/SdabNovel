@@ -114,8 +114,9 @@ function genreGroups(){
 const genreRail = document.getElementById("genreRail");
 const genreCount = document.getElementById("genreCount");
 const genres = genreGroups();
-genreCount.textContent = `${genres.length} genres`;
+if (genreCount) genreCount.textContent = `${genres.length} genres`;
 genres.forEach(([tag, list]) => {
+  if (!genreRail) return;
   const b = list[0];
   const btn = document.createElement("button");
   btn.type = "button";
@@ -136,6 +137,10 @@ function openDrawer(b){
   if (!b) return;
   if (currentBook.slug !== b.slug) loadBook(b);
   drawer.dataset.slug = b.slug;
+  // The player bar is not permanent chrome: with no recording connected it only
+  // appears once someone actually picks a title to look at.
+  const bar = document.getElementById("player");
+  if (bar) bar.removeAttribute("hidden");
   const isSaved = savedSlugs.has(b.slug);
   const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
@@ -299,7 +304,7 @@ function paintSelectedChapter(){
 }
 const playerSegments = document.getElementById("playerSegments");
 const playerChapterNo = document.getElementById("playerChapterNo");
-playerSegments.innerHTML = chapters.map(() => "<i></i>").join("");
+if (playerSegments) playerSegments.innerHTML = chapters.map(() => "<i></i>").join("");
 
 const nowPlaying = document.getElementById("nowPlaying");
 const nowArt = document.getElementById("nowArt");
@@ -308,12 +313,14 @@ const nowStatus = document.getElementById("nowStatus");
 nowChapters.innerHTML = chapters.map(() => "<i></i>").join("");
 
 function paintPlayerChapter(){
-  const segs = playerSegments.children;
-  for (let i = 0; i < segs.length; i++){
-    segs[i].classList.toggle("is-current", i + 1 === currentChapterNo);
+  if (playerSegments){
+    const segs = playerSegments.children;
+    for (let i = 0; i < segs.length; i++){
+      segs[i].classList.toggle("is-current", i + 1 === currentChapterNo);
+    }
+    if (playerChapterNo) playerChapterNo.textContent = `Chapter ${currentChapterNo} of ${chapters.length}`;
+    playerSegments.parentElement.style.setProperty("--ch-progress", String(currentChapterNo / chapters.length));
   }
-  playerChapterNo.textContent = `Chapter ${currentChapterNo} of ${chapters.length}`;
-  playerSegments.parentElement.style.setProperty("--ch-progress", String(currentChapterNo / chapters.length));
   const nsegs = nowChapters.children;
   for (let i = 0; i < nsegs.length; i++){
     nsegs[i].classList.toggle("is-current", i + 1 === currentChapterNo);
