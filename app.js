@@ -52,7 +52,12 @@ const chapters = [
   "The Heavens Look Away","The Long Way Home","Two Kinds of Mercy","A Debt Repaid"
 ];
 
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MOTION_KEY = "sdabnovel-motion";
+function readMotionPref(){
+  try { return localStorage.getItem(MOTION_KEY) === "reduce"; } catch { return false; }
+}
+const systemReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let reduceMotion = systemReduce || readMotionPref();
 
 /* ---------- saved library (localStorage) ---------- */
 const SAVED_KEY = "sdabnovel-saved";
@@ -493,7 +498,7 @@ function buildBanner(){
   syncBannerDots();
   if (!reduceMotion){
     bannerTimerId = setInterval(() => {
-      if (bannerStopped || document.hidden || document.querySelector("dialog[open]")) return;
+      if (bannerStopped || reduceMotion || document.hidden || document.querySelector("dialog[open]")) return;
       goBanner(bannerIdx + 1, true);
     }, 5200);
   }
@@ -600,6 +605,7 @@ document.getElementById("setList").addEventListener("click", e => {
   if (key === "progress"){
     localStorage.removeItem("sdabnovel-player");
     stopEngine();
+    keepAwake(false);
     player = null;
     playerEl.hidden = true;
     root.classList.remove("has-player");
@@ -996,6 +1002,20 @@ async function copyBookLink(slug){
     showToast("Copy failed");
   }
 }
+function bookmarkChapterAt(slug, no){
+  const meta = metaFor(slug);
+  const ch = meta.chapters[no - 1];
+  if (!ch) return;
+  const map = readBookmarks();
+  const list = map[slug] || [];
+  if (list.some(x => x.pos === ch.start)){
+    showToast("Already bookmarked");
+    return;
+  }
+  map[slug] = [{ pos: ch.start, ch: no, at: Date.now() }, ...list].slice(0, 20);
+  writeBookmarks(map);
+  showToast(`Chapter ${no} bookmarked`);
+}
 
 function paintSeal(el, saved){
   el.classList.toggle("is-saved", saved);
@@ -1317,8 +1337,27 @@ function setPlaying(on){
   savePlayer();
   paintPlayer();
   if (on) startEngine(); else stopEngine();
+  keepAwake(on);
 }
 function togglePlay(){ if (player) setPlaying(!player.playing); }
+
+/* keep the screen awake while the demo "plays", like a real audiobook app */
+let wakeLock = null;
+async function keepAwake(on){
+  if (!("wakeLock" in navigator)) return;
+  try {
+    if (on && !wakeLock){
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!on && wakeLock){
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch { wakeLock = null; }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && player && player.playing && !wakeLock) keepAwake(true);
+});
 function seek(pos, light){
   if (!player) return;
   const meta = metaFor(player.slug);
@@ -1457,11 +1496,15 @@ function paintClock(){
 
 function openNp(){
   if (!player) return;
+  np.style.removeProperty("--npdrag");
+  np.style.removeProperty("--npprog");
   openSheet(np);
   paintPlayer();
 }
 
 np.addEventListener("close", () => {
+  np.style.removeProperty("--npdrag");
+  np.style.removeProperty("--npprog");
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
@@ -1510,6 +1553,7 @@ npTop.addEventListener("pointermove", e => {
   d.lastT = now;
   d.dy = total < 180 ? total : 180 + (total - 180) * .35;
   np.style.setProperty("--npdrag", d.dy.toFixed(1) + "px");
+  np.style.setProperty("--npprog", Math.min(1, d.dy / 240).toFixed(3));
 });
 function endNpDrag(e){
   const d = npDrag;
@@ -1527,6 +1571,7 @@ function endNpDrag(e){
     }, 260);
   } else {
     np.style.removeProperty("--npdrag");
+    np.style.removeProperty("--npprog");
   }
 }
 npTop.addEventListener("pointerup", endNpDrag);
@@ -1721,8 +1766,8 @@ function renderSheet(b){
       <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
       </button>
-      <button class="sheet-copy" id="drawerCopy" aria-label="Copy link">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 1 0-7l1.5-1.5a5 5 0 0 1 7 7L17 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 10a5 5 0 0 1 0 7l-1.5 1.5a5 5 0 0 1-7-7L7 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <button class="sheet-copy" id="drawerShare" aria-label="Share">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m8 7 4-3.5L16 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 11H5.3A1.8 1.8 0 0 0 3.5 12.8v6.4a1.8 1.8 0 0 0 1.8 1.8h13.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
     </div>
     <p class="demo-note">Simulated playback · sample figures · no real recording</p>
@@ -1736,10 +1781,13 @@ function renderSheet(b){
         const no = i + 1;
         const now = currentBook.slug === b.slug && currentChapterNo === no;
         return `
-        <button class="chapter ${now ? "is-now" : ""}" data-chapter="${no}" data-chapter-name="${c}" aria-label="Select sample chapter ${no}: ${c}" ${now ? 'aria-current="true"' : ""}>
-          <span class="chapter-no">${no}</span>
-          <span class="chapter-name">${c}</span>
-        </button>`;
+        <div class="chapter-wrap">
+          <span class="chapter-bm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>
+          <button class="chapter ${now ? "is-now" : ""}" data-chapter="${no}" data-chapter-name="${c}" aria-label="Select sample chapter ${no}: ${c}. Swipe left to bookmark" ${now ? 'aria-current="true"' : ""}>
+            <span class="chapter-no">${no}</span>
+            <span class="chapter-name">${c}</span>
+          </button>
+        </div>`;
       }).join("")}
     </div>`;
 
@@ -1759,9 +1807,58 @@ function renderSheet(b){
       seal.classList.add("is-stamping");
     }
   });
-  inner.querySelector("#drawerCopy").addEventListener("click", () => copyBookLink(b.slug));
+  inner.querySelector("#drawerShare").addEventListener("click", async () => {
+    const url = location.origin + location.pathname + "?book=" + encodeURIComponent(b.slug);
+    if (navigator.share){
+      try {
+        await navigator.share({ title: b.t, text: `${b.t} by ${b.a}`, url });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    copyBookLink(b.slug);
+  });
+  /* swipe a chapter row left to bookmark that chapter's position */
+  let chapterSwiped = false;
+  inner.querySelectorAll(".chapter-wrap").forEach(wrap => {
+    const btn = wrap.querySelector(".chapter");
+    let sw = null;
+    wrap.addEventListener("pointerdown", e => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      sw = { pid: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, active: false };
+    });
+    wrap.addEventListener("pointermove", e => {
+      if (!sw || e.pointerId !== sw.pid) return;
+      const dx = e.clientX - sw.x;
+      if (!sw.active){
+        if (dx > -8 || Math.abs(dx) <= Math.abs(e.clientY - sw.y)) return;
+        sw.active = true;
+        wrap.classList.add("is-swiping");
+      }
+      e.preventDefault();
+      sw.dx = Math.max(-88, dx);
+      btn.style.transform = `translateX(${sw.dx}px)`;
+    });
+    const end = e => {
+      if (!sw || e.pointerId !== sw.pid) return;
+      const done = sw;
+      sw = null;
+      wrap.classList.remove("is-swiping");
+      btn.style.transform = "";
+      if (!done.active) return;
+      if (done.dx <= -64){
+        chapterSwiped = true;
+        navigator.vibrate?.(10);
+        bookmarkChapterAt(b.slug, +btn.dataset.chapter);
+      }
+    };
+    wrap.addEventListener("pointerup", end);
+    wrap.addEventListener("pointercancel", end);
+  });
   inner.querySelectorAll(".chapter").forEach(ch => {
     ch.addEventListener("click", () => {
+      if (chapterSwiped){ chapterSwiped = false; return; }
       currentBook = b;
       currentChapterNo = +ch.dataset.chapter;
       inner.querySelectorAll(".chapter").forEach(row => {
@@ -2127,6 +2224,49 @@ document.addEventListener("keydown", e => {
   const target = down ? short?.nextElementSibling : short?.previousElementSibling;
   if (target) target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 });
+
+/* ---------- install app ---------- */
+const installSheet = document.getElementById("installSheet");
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  installEvt = e;
+});
+window.addEventListener("appinstalled", () => { installEvt = null; });
+document.getElementById("installApp").addEventListener("click", async () => {
+  if (installEvt){
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch {}
+    installEvt = null;
+    return;
+  }
+  openSheet(installSheet);
+});
+document.getElementById("installClose").addEventListener("click", () => animateClose(installSheet));
+installSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(installSheet); });
+installSheet.addEventListener("click", e => { if (e.target === installSheet) animateClose(installSheet); });
+
+window.addEventListener("offline", () => showToast("You're offline — the app shell still works"));
+window.addEventListener("online", () => showToast("Back online"));
+
+/* ---------- reduce motion (system + in-app toggle) ---------- */
+const motionRow = document.getElementById("motionToggle");
+function paintMotion(){
+  const on = systemReduce || readMotionPref();
+  motionRow.setAttribute("aria-pressed", String(on));
+  document.documentElement.classList.toggle("reduce-motion", on);
+}
+motionRow.addEventListener("click", () => {
+  if (systemReduce){
+    showToast("Your system already reduces motion");
+    return;
+  }
+  try { localStorage.setItem(MOTION_KEY, readMotionPref() ? "full" : "reduce"); } catch {}
+  reduceMotion = readMotionPref();
+  paintMotion();
+  navigator.vibrate?.(6);
+});
+paintMotion();
 
 /* ---------- boot ---------- */
 watchImages();

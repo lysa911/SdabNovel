@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#f2f2f7" id="metaTheme" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="SdabNovel" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
@@ -163,6 +163,7 @@
       <button class="np-icon" id="npClose" aria-label="Close player">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+      <span class="np-grab" aria-hidden="true"></span>
       <span class="np-icon" aria-hidden="true"></span>
     </div>
     <div class="np-pages" id="npPages">
@@ -255,6 +256,12 @@
       <button type="button" data-theme-mode="light">Light</button>
       <button type="button" data-theme-mode="dark">Dark</button>
     </div>
+    <div class="set-list motion-list">
+      <button class="set-row" type="button" id="motionToggle" aria-pressed="false">
+        <span>Reduce motion</span>
+        <span class="switch" aria-hidden="true"><span></span></span>
+      </button>
+    </div>
 
     <h3 class="sub-head">Data</h3>
     <div class="set-list" id="setList">
@@ -271,7 +278,28 @@
       <div class="set-row"><span>Search</span><small>⌘K / Ctrl K</small></div>
     </div>
 
+    <h3 class="sub-head">App</h3>
+    <div class="set-list">
+      <button class="set-row" type="button" id="installApp"><span>Install app</span></button>
+    </div>
+
     <p class="settings-note">Demo audio is simulated. No recordings are connected.</p>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="installSheet" aria-labelledby="installTitle">
+  <div class="sheet-inner">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <button class="sheet-close" id="installClose" aria-label="Close install instructions">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+    <h2 class="toc-title" id="installTitle">Install SdabNovel</h2>
+    <p class="page-note">Runs standalone, full screen, and works offline once opened.</p>
+    <ol class="install-steps">
+      <li>Tap the <strong>Share</strong> button in your browser.</li>
+      <li>Choose <strong>Add to Home Screen</strong>.</li>
+      <li>Open it from the Home Screen — the demo shells, covers and your library are all local.</li>
+    </ol>
   </div>
 </dialog>
 

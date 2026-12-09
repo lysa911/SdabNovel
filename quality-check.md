@@ -643,3 +643,24 @@ Kept from the attempt (quiet, no restructure):
 | Search suggestions | "fan" → Categories [Fantasy] chip → jump Home filtered to Fantasy (4 books); "er gen" → Authors [Er Gen] chip → sets the query, 1 row |
 | Title crossfade | bar title now fades/translates/blurs 2px via class-driven CSS transitions (scroll-frame verification is frozen in the hidden tab; rule confirmed, visual check deferred to the visible browser) |
 | Console | empty |
+
+## Mobile app pass — Phase 3 — 2026-12-10
+
+| Feature | Result |
+| --- | --- |
+| Share | the details sheet's round button is now Share (`navigator.share` with the `?book=` link); falls back to copying the link where the API is absent — verified the fallback path ran with no console errors; the long-press menu still offers explicit Copy link |
+| Wake lock | `wakeLock.request("screen")` on play, released on pause/close/clear, re-acquired on visibility return; failures swallowed (requests reject in the hidden tab — verified silent) |
+| Install | Settings → App → Install app captures `beforeinstallprompt` or opens the 3-step Add-to-Home-Screen sheet (opened/closed in the test); status bar meta switched to `black-translucent` |
+| Offline | SW v7 precaches the shell + 19 covers + 6 icons (`allSettled`, so one miss can't kill install); offline/online toasts verified ("You're offline — the app shell still works" / "Back online") |
+| Theme colour | meta sync verified — `#f2f2f7` light, `#000000` dark |
+| Console | empty |
+
+## Mobile app pass — Phase 4 — 2026-12-10
+
+| Feature | Result |
+| --- | --- |
+| NP collapse | during a 120px drag the panel sits at `--npprog .5`, matrix scale .9825 + translate 120, opacity .8; release past the threshold closes to the pill; drag vars are also cleared in `openNp`, so the hidden-tab close-event quirk can't leave the next open dimmed |
+| Chapter swipe | row translated −80px during the swipe; release → "Chapter 1 bookmarked", bookmark map updated, and the following click swallowed (the `is-now` chapter stayed put) |
+| Reduce motion | switch on → aria-pressed, `html.reduce-motion`, pref "reduce"; off → all cleared; banner interval now also stands down while reduced; OS-reduce shows the row on with a toast on attempted change |
+| Grabber | 36×4 pill centred in the player's top bar |
+| Console | empty |

@@ -446,7 +446,18 @@ Only a name, a number, or an honest limit appears on screen.
   is removed on close and on reopen.
 - **The player's top bar drags down to minimize** — same distance/velocity
   math; releasing past 120px (or a fast 60px fling) slides the panel away and
-  leaves the pill playing.
+  leaves the pill playing. A 36px grabber in the bar makes the gesture
+  discoverable, and while dragging the panel scales to .965 and dims toward
+  60%, so the collapse reads as depth.
+- **Swipe a chapter left to bookmark it**: the row follows the finger to
+  −88px over a vermilion bookmark field; releasing past −64px saves that
+  chapter's start into the same bookmark map the 目录 sheet lists (with a
+  haptic and toast), otherwise it springs back. The click after a swipe is
+  swallowed.
+- **Reduce motion is a setting.** Appearance gains a switch (persisted as
+  `sdabnovel-motion`) that mirrors the media query through a
+  `reduce-motion` class — durations collapse, banner autoplay stands down —
+  and shows as on when the OS already reduces motion.
 - **Long-press a cover** — grid card, banner, chart row or mini card — opens
   an iOS action sheet after 430ms: Open details / Save to library / Copy
   link / Cancel, with `vibrate(12)` where supported and the native callout
@@ -457,6 +468,20 @@ Only a name, a number, or an honest limit appears on screen.
   and toasts "Up to date" (honest — there is nothing to fetch).
 - **Swipe right on Shorts** returns Home; the feed is a covered page, so it
   gets the only back-swipe in the app.
+- **Share uses the OS sheet.** The details sheet's round button calls
+  `navigator.share` (title, text, `?book=` link); without the API — or when
+  the sheet is dismissed — it falls back to copying the link. The long-press
+  menu keeps an explicit Copy link.
+- **The screen stays awake while "playing".** `navigator.wakeLock` is
+  requested on play, released on pause / close / clearing progress, and
+  re-acquired when the tab returns; failures are silent.
+- **Install flow.** Settings → App → Install app: uses the captured
+  `beforeinstallprompt` where the browser provides one, otherwise opens a
+  three-step Add-to-Home-Screen sheet. The app bar status style is
+  `black-translucent` so standalone runs edge-to-edge.
+- **Offline works cold.** The service worker precaches the shell plus all 19
+  covers and 6 icons (cache v7), so an offline boot renders real art;
+  offline/online transitions toast honestly.
 - **Theme switch is a circular reveal** from the toggle button: 520ms
   `clip-path` circle animating `::view-transition-new(root)`, with the default
   cross-fade disabled. Reduced motion swaps instantly.
