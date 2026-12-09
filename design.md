@@ -55,15 +55,19 @@ Dark (`.theme-dark`) — true black.
 | `--muted` | `#8e8e93` | metadata — 6.44:1 on black |
 | `--line` | `#2a2a2d` | rules |
 | `--line-soft` | `#1d1d20` | hairlines |
-| `--accent` | `#c8451f` | unchanged — it carries white text |
+| `--accent` | `#e04a1c` | fill, luminous over black — white on top (4.6:1) |
 | `--link` | `#ff6a3d` | accent text (6.6:1 on black) |
 
 Rules:
 
 - `--accent` is never used as text. Accent **text** is `--link`; accent
-  **fills** are `--accent` with white on top. White on `#c8451f` is 4.85:1 and
-  is the reason the fill is not lightened in dark mode.
-- One accent only. No second hue anywhere, including charts or badges.
+  **fills** are the vermilion gradient with white on top. The dark fill is
+  the brighter vermilion (`#e04a1c`, 4.6:1 with white) — the light-theme
+  `#c8451f` (4.85:1) turns to brick over black, and the palette was called
+  lifeless because of it.
+- Rating stars and chart ranks 1–3 take `--link`, not `--accent`: small
+  color events in otherwise grey metadata lines.
+- One accent family only. No second hue anywhere, including charts or badges.
 - Chrome text is all `--ink` or `--muted`; hierarchy is size and weight, not a
   ladder of greys.
 - Every text token clears 4.5:1 in both themes. Do not lighten `--bg` in light
@@ -73,15 +77,17 @@ Rules:
 
 Every book has a chroma, `c`, stored next to its data — sampled offline from
 its cover (dominant hue, lifted to L≈0.30–0.46, S≥0.30 so it reads as light,
-not mud). It is applied as a CSS variable `--aura` and used in exactly three
+not mud). It is applied as a CSS variable `--aura` and used in exactly four
 places:
 
 1. `.pick-card::before` — a soft radial wash behind the featured book on
    Today's pick, `--aura` at 30%.
-2. `.grid-art` / `.mini-art` / `.sheet-art` — a coloured drop shadow
+2. `.banner-card::before` — a whisper of the book's chroma (10–12% into the
+   surface) behind the banner copy; the ambient plum below is constant.
+3. `.grid-art` / `.mini-art` / `.sheet-art` — a coloured drop shadow
    (`color-mix(--aura, transparent)`), giving each cover a lit edge against
    black.
-3. `.sheet-hero::before` — the same wash behind the detail art.
+4. `.sheet-hero::before` — the same wash behind the detail art.
 
 In light mode the washes drop to ~33% and the coloured shadows fall back to
 neutral greys; colour at these alphas on `#f2f2f7` reads as dirt, not light.
@@ -91,9 +97,10 @@ text. One material, three placements.
 
 ## The seal (signature interaction)
 
-Saving is a vermilion disc that carries a bookmark glyph. Unsaved: transparent
-with a 1.5px `--link` ring and `--link` glyph. Saved: solid `--accent`, white
-glyph, plus an inset hairline that reads as a carved rim. On save it stamps —
+Saving is a vermilion disc that carries a bookmark glyph. Unsaved: a 50px
+tinted button — `--link` at 16% fill with a `--link` glyph, no outline ring.
+Saved: solid `--accent`, white glyph, and the same physical rim as the filled
+CTAs (light top edge, shaded bottom edge). On save it stamps —
 scale 1.35 → 0.92 → 1 with a −8° → 2° rotation, 340ms, `--ease-out`. Reduced
 motion skips the stamp.
 
@@ -173,7 +180,7 @@ catalogue section — the panel *is* the catalogue.
 │ Top this week  By listens│
 │ ╭─────────────────────╮ │  one chart card, hairline rows
 │ │ 1 ▮ The Martial U…  │ │  rank, 44×58 thumb, listens
-│ │ 2 ▮ The Knight's M… │ │  ranks 1–3 take the accent
+│ │ 2 ▮ The Knight's M… │ │  ranks 1–3 in the link accent
 │ ╰─────────────────────╯ │
 │ Browse by genre    19 › │
 │ ╭─────────────────────╮ │  grouped panel, r28, hairline ring
@@ -189,7 +196,8 @@ catalogue section — the panel *is* the catalogue.
 ```
 
 - **Home opens on a rotating banner; the search lives in the bar.** On home
-  the sticky bar holds a 40px search field (radius 12, `--surface-2`,
+  the sticky bar holds a 40px glass search field (radius 13, blur + hairline
+  rim,
   magnifier + "Search titles, authors, genres") in place of the inline title —
   it is a button, not an input, and opens the Search overlay. Other views
   swap it back for their title. Below the bar, the featured banner pages
@@ -207,7 +215,9 @@ catalogue section — the panel *is* the catalogue.
   and blurb clamped to two lines, `rating ★ · listens` meta; the whole card
   opens the sheet. *Top this week* is one surface card of six 68px rows —
   rank, 44×58 thumb, title plus `author · tag`, listens right-aligned —
-  divided by hairlines, ranks 1–3 in the accent.
+  divided by hairlines, ranks 1–3 in the link accent. Rating stars in the
+  banner and pick metas take `--link` too, and the active dock tab sits on a
+  12% `--link` tinted pill.
 - The app bar is 52px and starts empty except for the tinted settings glyph.
   Each scrollable view opens with an **iOS large title** (34px/700, the page's
   `h1`) in its content; once the title scrolls under the bar, the 17px inline
@@ -217,10 +227,18 @@ catalogue section — the panel *is* the catalogue.
 - Four dock items: Home, Shorts, Search, Library — icons only, no visible
   labels; the names live in each button's `aria-label`. Search is an action,
   not a view. The dock is a **floating glass capsule** (12px inset, 460px cap,
-  radius 30, soft shadow). Selected item takes the `--link` tint on its solid
-  glyph; idle items are outlines in `--muted`. Tabs remember their scroll
+  radius 30, soft shadow). The selected item rides a **glossy gradient orb**
+  (warm orange → accent → deep vermilion at 140°, light top rim, accent
+  under-glow) with a white solid glyph; idle items are outlines in `--muted`.
+  Tabs remember their scroll
   position while you switch (instant restore, never smooth); re-tapping the
   active tab returns to the top, as on iOS.
+- **The page carries ambient light.** A fixed plum wash (radial, 40% mix,
+  46vh tall) sits behind the content at the top of the viewport in both
+  themes — constant identity, so the top of the page glows instead of
+  sitting on flat black. The home search and the settings button are glass
+  squircles (blur 16px, hairline rim, inner top highlight); the chart rows
+  are individual glass cards (radius 14, 6px gaps) with a whisper top edge.
 - The search overlay is a full-screen `<dialog>` with a 44px field and 16px
   input (no iOS zoom).
 - The details sheet is a bottom `<dialog>`: 28px top corners, 36×4 grabber,
@@ -527,12 +545,20 @@ Only a name, a number, or an honest limit appears on screen.
 - **Home lost its large title on request.** The view's heading is a
   screen-reader-only h1; on non-home views the bar shows the inline title as
   before, and on home the bar holds the search field instead.
-- **Buttons and icons follow the iOS grammar.** Icon-only buttons (bar
-  glyph, sheet close, copy, player close, Shorts circles) are 40–44px
-  circular targets with no border: flat or tinted (`--surface-2`) at rest, on
+- **Buttons and icons follow the iOS grammar.** One size ladder: 50px
+  primary (Play demo, the seal) with a 16px label, 40px in-card CTA (banner
+  Listen, 14px), 40–44px discs. Filled CTAs are a vertical gradient —
+  `#ff9a5c` at the top edge falling through `#ea5623`/`#d94516` to `#b1360f` —
+  with a white `.5px` top rim at 45%, a `−1px` dark base, a `.5px` dark ring
+  and an accent under-glow (80%, 24px). The pale amber lives only in the top
+  24% where no label sits, so the text zone stays ≥4.5:1 while the top edge
+  catches light. Icon-only
+  buttons (bar glyph, sheet close, copy, player close, Shorts circles) are
+  40–44px circular targets with no border: flat or tinted at one tone above
+  the sheet, on
   touch they flash one fill step darker and compress to .94 (the bar glyph
-  also shrinks its glyph to .9). Filled CTAs — Play demo, banner Listen, the
-  white play disc — compress to .95 on the spring and dim 10%. Text buttons
+  also shrinks its glyph to .9). Filled CTAs compress to .95 on the spring
+  and dim 10%. Text buttons
   fade to .6. Every press animates transform, filter or background only,
   never layout. Page dots are the modern iOS control on both the banner and
   the player: 6px idle circles, the active one stretches into an 18px pill.

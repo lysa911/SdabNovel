@@ -55,7 +55,9 @@
   --muted: #8e8e93;
   --line: #2a2a2d;
   --line-soft: #1d1d20;
-  --accent: #c8451f;
+  /* the fill accent needs to be luminous over black — the light-theme
+     vermilion turns to brick down here; white text stays at 4.6:1 */
+  --accent: #e04a1c;
   --link: #ff6a3d;
   --edge: rgba(255,255,255,.1);
   /* no var() here: the chroma glow is composed at the card, where --aura lives */
@@ -225,9 +227,17 @@ html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; }
 .glyph-btn{
   display: grid;
   place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-  border-radius: 50%;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 13px;
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 0 0 .5px var(--glass-line),
+    inset 0 .5px 0 rgba(255,255,255,.22),
+    inset 0 -0.5px 0 rgba(0,0,0,.2),
+    0 2px 8px -4px rgba(0,0,0,.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
   color: var(--link);
   transition: background var(--d-1) var(--ease), transform var(--d-2) var(--spring);
 }
@@ -248,7 +258,22 @@ html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; }
 }
 
 /* ---------- workspace ---------- */
+/* the page breathes: a fixed plum wash at the top, like an app's ambient
+   light — constant identity, while each book's chroma stays in its card */
+body::before{
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  block-size: 46vh;
+  z-index: 0;
+  background: radial-gradient(120% 100% at 50% 0%, color-mix(in oklab, var(--ambient, #4a2f6b) 40%, transparent), transparent 66%);
+  pointer-events: none;
+}
+.theme-light body::before{ opacity: .45; }
+
 .workspace{
+  position: relative;
+  z-index: 1;
   max-inline-size: 1080px;
   margin-inline: auto;
   padding-block-end: calc(96px + var(--safe-bottom));
@@ -301,13 +326,21 @@ html.boot:not(.boot-in) .genre-sec{
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-block-size: 44px;
-  padding: 0 20px;
+  min-block-size: 50px;
+  padding: 0 22px;
   border-radius: var(--r-pill);
-  background: var(--accent);
+  /* reference-grade material: light catches the top of the curve and the
+     colour falls away into deep vermilion at the base */
+  background: linear-gradient(180deg, #ff9a5c 0%, #ea5623 24%, #d94516 58%, #b1360f 100%);
   color: #fff;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
+  letter-spacing: -.01em;
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.45),
+    inset 0 -1px 0 rgba(0,0,0,.35),
+    inset 0 0 0 .5px rgba(0,0,0,.18),
+    0 10px 24px -12px color-mix(in oklab, var(--accent) 80%, transparent);
 }
 .btn-demo svg{ inline-size: 16px; block-size: 16px; }
 
@@ -555,12 +588,9 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
   list-style: none;
   margin: 0 var(--gutter);
   padding: 0;
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: 0 0 0 .5px var(--edge);
-  overflow: hidden;
+  display: grid;
+  gap: 6px;
 }
-.chart-list li + li{ border-block-start: .5px solid var(--line-soft); }
 .chart-row{
   display: grid;
   grid-template-columns: 22px 44px minmax(0, 1fr) auto;
@@ -569,6 +599,9 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
   inline-size: 100%;
   min-block-size: 68px;
   padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--edge), inset 0 .5px 0 rgba(255,255,255,.06);
   text-align: start;
   transition: background var(--d-1) var(--ease);
 }
@@ -580,7 +613,7 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
   color: var(--muted);
   text-align: center;
 }
-.chart-rank.is-top{ color: var(--accent); }
+.chart-rank.is-top{ color: var(--link); }
 .chart-thumb{
   inline-size: 44px;
   block-size: 58px;
@@ -638,8 +671,14 @@ body.view-home .home-search{
   min-inline-size: 0;
   block-size: 40px;
   padding-inline: 12px;
-  border-radius: 12px;
-  background: var(--surface-2);
+  border-radius: 13px;
+  background: var(--glass-fill);
+  box-shadow:
+    inset 0 0 0 .5px var(--glass-line),
+    inset 0 .5px 0 rgba(255,255,255,.16),
+    inset 0 -0.5px 0 rgba(0,0,0,.16);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
   color: var(--muted);
   font-size: 15px;
   text-align: start;
@@ -679,15 +718,15 @@ body.view-home .bar-title{ display: none; }
   scroll-snap-align: center;
   text-align: start;
 }
-/* flat chroma panel behind the copy — colour as a field, not a glow */
+/* flat panel, a whisper of the book's chroma — colour as a field, not a glow */
 .banner-card::before{
   content: "";
   position: absolute;
   inset: 0 140px 0 0;
-  background: color-mix(in oklab, var(--aura) 16%, var(--surface));
+  background: color-mix(in oklab, var(--aura) 12%, var(--surface));
   pointer-events: none;
 }
-.theme-dark .banner-card::before{ background: color-mix(in oklab, var(--aura) 26%, var(--surface)); }
+.theme-dark .banner-card::before{ background: color-mix(in oklab, var(--aura) 10%, var(--surface)); }
 .banner-art{
   position: absolute;
   inset: 14px 14px 14px auto;
@@ -741,25 +780,33 @@ body.view-home .bar-title{ display: none; }
   text-overflow: ellipsis;
   max-inline-size: 100%;
 }
+/* ratings carry the bright accent — a small color event in a grey line */
+.star{ color: var(--link); }
 .banner-play{
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-block-size: 36px;
+  gap: 7px;
+  min-block-size: 40px;
   margin-block-start: 8px;
-  padding: 0 14px;
+  padding: 0 16px;
   border-radius: var(--r-pill);
-  background: var(--accent);
+  background: linear-gradient(180deg, #ff9a5c 0%, #ea5623 24%, #d94516 58%, #b1360f 100%);
   color: #fff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: -.01em;
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.45),
+    inset 0 -1px 0 rgba(0,0,0,.35),
+    inset 0 0 0 .5px rgba(0,0,0,.18),
+    0 10px 24px -12px color-mix(in oklab, var(--accent) 80%, transparent);
   pointer-events: auto;
   position: relative;
   z-index: 2;
   transition: transform var(--d-2) var(--spring);
 }
 .banner-play:active{ transform: scale(.95); }
-.banner-play svg{ inline-size: 12px; block-size: 12px; }
+.banner-play svg{ inline-size: 13px; block-size: 13px; }
 .banner-hit{
   position: absolute;
   inset: 0;
@@ -991,7 +1038,20 @@ body.view-home .bar-title{ display: none; }
   color: var(--muted);
   transition: color var(--d-1) var(--ease);
 }
-.dock-item[aria-current]{ color: var(--link); }
+.dock-item[aria-current]{ color: #fff; }
+/* the active tab is a glossy gradient orb — the reference's signature */
+.dock-item .dock-ic{
+  padding: 5px 16px;
+  border-radius: var(--r-pill);
+  transition: background var(--d-2) var(--ease), box-shadow var(--d-2) var(--ease);
+}
+.dock-item[aria-current] .dock-ic{
+  background: linear-gradient(140deg, #ff9a5c, var(--accent) 55%, #a82f0e);
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.45),
+    inset 0 -1px 0 rgba(0,0,0,.28),
+    0 8px 20px -10px color-mix(in oklab, var(--accent) 85%, transparent);
+}
 .dock-ic{ display: grid; place-items: center; }
 .dock-ic svg{
   inline-size: 25px;
@@ -1229,12 +1289,14 @@ body.view-home .bar-title{ display: none; }
   inline-size: 40px;
   block-size: 40px;
   border-radius: 50%;
-  background: var(--surface-2);
+  /* one tone above the sheet so it reads as a raised disc, not a hole */
+  background: color-mix(in oklab, var(--ink) 10%, var(--surface));
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.10);
   color: var(--ink-2);
   transition: background var(--d-1) var(--ease), transform var(--d-2) var(--spring);
 }
 .sheet-close:active{
-  background: color-mix(in oklab, var(--ink) 12%, var(--surface-2));
+  background: color-mix(in oklab, var(--ink) 16%, var(--surface));
   transform: scale(.94);
 }
 .sheet-close svg{
@@ -1336,11 +1398,12 @@ body.view-home .bar-title{ display: none; }
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  inline-size: 52px;
-  block-size: 52px;
+  inline-size: 50px;
+  block-size: 50px;
   border-radius: 50%;
+  /* tinted button, not an outlined one: the glyph carries the accent */
+  background: color-mix(in oklab, var(--link) 16%, transparent);
   color: var(--link);
-  box-shadow: inset 0 0 0 1.5px currentColor;
   transition: background var(--d-2) var(--ease), color var(--d-2) var(--ease), box-shadow var(--d-2) var(--ease), transform var(--d-2) var(--spring);
 }
 .seal svg{
@@ -1352,9 +1415,13 @@ body.view-home .bar-title{ display: none; }
   stroke-linejoin: round;
 }
 .seal.is-saved{
-  background: var(--accent);
+  background: linear-gradient(180deg, #ff9a5c 0%, #ea5623 24%, #d94516 58%, #b1360f 100%);
   color: #fff;
-  box-shadow: inset 0 0 0 2px rgba(255,255,255,.18), 0 6px 16px -8px var(--accent);
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.45),
+    inset 0 -1px 0 rgba(0,0,0,.35),
+    inset 0 0 0 .5px rgba(0,0,0,.18),
+    0 10px 24px -12px color-mix(in oklab, var(--accent) 80%, transparent);
 }
 .seal.is-saved svg{ fill: currentColor; stroke: none; }
 .seal.is-stamping svg{ animation: stamp var(--d-4) var(--ease-out); }
@@ -2262,6 +2329,8 @@ html.theme-vt::view-transition-new(root){
 /* chrome behind a modal loses its blur: it is covered by the scrim and the
    stacked backdrop-filters are pure cost while a sheet is open */
 body.has-modal .app-bar,
+body.has-modal .home-search,
+body.has-modal .glyph-btn,
 body.has-modal .dock-glass,
 body.has-modal .player{
   -webkit-backdrop-filter: none;
@@ -2270,6 +2339,8 @@ body.has-modal .player{
 
 @media (prefers-reduced-transparency: reduce){
   .app-bar,
+  .home-search,
+  .glyph-btn,
   .dock-glass,
   .player,
   .search-sheet,
@@ -2281,6 +2352,8 @@ body.has-modal .player{
     backdrop-filter: none;
   }
   .app-bar{ background: var(--bg); }
+  .home-search{ background: var(--surface-2); }
+  .glyph-btn{ background: var(--surface-2); }
   .dock-glass{ background: var(--bg-2); }
   .player{ background: var(--bg-2); }
   .search-sheet{ background: var(--bg); }
@@ -2303,12 +2376,13 @@ body.has-modal .player{
   inline-size: 44px;
   block-size: 44px;
   border-radius: 50%;
-  background: var(--surface-2);
+  background: color-mix(in oklab, var(--ink) 10%, var(--surface));
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.10);
   color: var(--ink-2);
   transition: background var(--d-1) var(--ease), transform var(--d-2) var(--spring);
 }
 .sheet-copy:active{
-  background: color-mix(in oklab, var(--ink) 12%, var(--surface-2));
+  background: color-mix(in oklab, var(--ink) 16%, var(--surface));
   transform: scale(.94);
 }
 .sheet-copy svg{ inline-size: 18px; block-size: 18px; }

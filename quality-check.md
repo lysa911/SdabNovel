@@ -547,3 +547,44 @@ Kept from the attempt (quiet, no restructure):
 | Console | clean in the live preview; 0 horizontal overflow |
 | Repo | 5 modified files (+1152/−625 vs HEAD), nothing committed or pushed; `dist/` stale (rebuild at publish); `.qoder.site` generated, untracked by design; `.research/` and `polish-plan.md` are scratch |
 | Accepted exceptions | page dots are 24px hits (iOS page-control anatomy); `title-inline` still toggles on home although the bar title is hidden there (harmless) |
+
+## Buttons — material pass — 2026-12-09 ("not premium yet, low quality")
+
+| Check | Result |
+| --- | --- |
+| Ladder | Play demo 44 → 50px at 16px/600; banner Listen 36 → 40px at 14px; seal 52 → 50px (aligned with Play demo); discs 40–44px — measured in the live DOM |
+| Material | filled CTAs and the saved seal carry the physical rim: `inset 0 .5px rgba(255,255,255,.22)`, `inset 0 −1px rgba(0,0,0,.22)`, `1px` contact shadow — no gradients |
+| Seal | the 1.5px outline ring is gone; unsaved is a tinted disc (`--link` 16% fill, `--link` glyph), saved fills solid accent with the same rim; stamp animation untouched |
+| Discs | sheet close / copy lifted from `--surface-2` to `--ink 10% over --surface`, presses deepen to 16% — reads as a raised disc, not a hole |
+| Console | clean; verified by eye from headless dark captures of home and the open sheet |
+
+## Palette — "lifeless and dull" — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Diagnosis | the dark theme reused the light-theme fill accent `#c8451f` on pure black — a burnt brick tone — while only the small `--link` vermilion icons looked alive; the shell had no other color events |
+| Dark fill | `.theme-dark --accent` → `#e04a1c`; white text stays at 4.6:1; buttons, saved seal, rank chip and their under-glows brighten with it (verified computed `rgb(224, 74, 28)`) |
+| Color events | rating stars in banner + pick metas and chart ranks 1–3 take `--link`; the active dock tab gains a 12% `--link` pill (57×35 behind the icon) |
+| Banner | dark chroma panel 26% → 32% aura mix |
+| Light theme | unchanged fill (`#c8451f`); stars/ranks inherit its `--link` |
+| Console / overflow | clean; 0 overflow; both themes checked in headless captures |
+
+## Ambient + glass — matching the supplied reference — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Ambient | fixed plum radial (`#4a2f6b` at 40% mix, 46vh) behind the content in both themes (light at 45% opacity); per-book chroma stays inside the banner (10–12% whisper) and Today's pick |
+| Glass chrome | home search and settings glyph are glass squircles: `--glass-fill` + blur(16px) + hairline rim + inner top highlight; both join the has-modal and reduced-transparency no-blur lists (fallback `--surface-2`) |
+| Dock orb | active tab rides a 140° gradient orb (#ff9a5c → accent → #a82f0e) with a light top rim, dark bottom edge and accent glow; idle glyphs stay muted outlines; measured gradient + shadow in the live DOM |
+| Chart rows | converted from one hairline card to individual glass rows (radius 14, 6px gaps, whisper top edge) — the reference's list rhythm |
+| Console / overflow | clean; 0 overflow |
+
+## Button material — the reference's gradient gloss — 2026-12-09 ("the button in the ref is more premium")
+
+| Check | Result |
+| --- | --- |
+| Diagnosis | the reference's pills are gradient + gloss; ours were flat single-tone fills with rim only |
+| Gradient | Listen / Play demo / saved seal share a 180° gradient `#ff9a5c → #ea5623 24% → #d94516 58% → #b1360f`, white `.5px` top rim at 45%, dark `−1px` base, `.5px` dark ring, accent under-glow at 80% |
+| Contrast | the pale amber occupies only the top 24% (no label); the label zone stays at `#d94516`-or-deeper → white ≥4.5:1 |
+| Glass + orb | glyph/search rims raised to `.22`/`.16` with a dark bottom edge; dock orb glint `.38 → .45` |
+| Console / overflow | clean; 0 overflow; dark + light captures at 2–3× |

@@ -397,7 +397,7 @@ function buildBanner(){
       <span class="banner-copy">
         <span class="banner-kicker">${b.tags[0]} · ${b.a}</span>
         <strong class="banner-title">${b.t}</strong>
-        <span class="banner-meta">${s.rating} ★ · ${s.listens} listens</span>
+        <span class="banner-meta">${s.rating} <span class="star">★</span> · ${s.listens} listens</span>
         <button class="banner-play" type="button" aria-label="Play demo audio for ${b.t}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
           Listen
@@ -671,7 +671,7 @@ function buildDiscovery(){
         <span class="pick-kicker">${pick.tags[0]} · ${pick.a}</span>
         <strong class="pick-title">${pick.t}</strong>
         <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} web novel by ${pick.a}.`}</span>
-        <span class="pick-meta">${ps.rating} ★ · ${ps.listens} listens</span>
+        <span class="pick-meta">${ps.rating} <span class="star">★</span> · ${ps.listens} listens</span>
       </span>
     </button>`;
   pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
