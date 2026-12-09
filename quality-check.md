@@ -588,3 +588,58 @@ Kept from the attempt (quiet, no restructure):
 | Contrast | the pale amber occupies only the top 24% (no label); the label zone stays at `#d94516`-or-deeper → white ≥4.5:1 |
 | Glass + orb | glyph/search rims raised to `.22`/`.16` with a dark bottom edge; dock orb glint `.38 → .45` |
 | Console / overflow | clean; 0 overflow; dark + light captures at 2–3× |
+
+## Fix loop — full sweep — 2026-12-09 ("fix every mistake")
+
+| Found | Fixed |
+| --- | --- |
+| Search overlay had no `cancel` handler — Escape closed it without the 180ms fade (every other dialog animates out) | `cancel` → `preventDefault` + `closeSearch()` |
+| Banner ignored the 640 cap at ≥760 (grew to 720/960/1016px vs pick/chart at 640) | `.banner-track`/`.banner-dots` cap at 704 (640 card + 2×32 gutters), verified at 768/1024/1280 |
+| Chromium focuses scroll containers, so sheets showed a 2px `--link` ring around the whole panel | `:is(.sheet-inner,.np-inner,.toc-inner,.search-results,.shorts-feed):focus-visible` + `dialog` outlines suppressed |
+| Search placeholder ("Books, authors, genres") didn't match the bar's copy | unified to "Search titles, authors, genres" |
+| Library empty-state "Browse books" still used the pre-gradient flat `.btn` | same gradient, rim, glow and press as the other CTAs |
+
+| Swept clean | Result |
+| --- | --- |
+| Search, genres strip + sheet (21 rows, animated close), drawer (save/stamp, chapters, play), NP (TOC, bookmark, close), settings (light/dark/auto, clears), library + empty state, shorts (19 cards, save, info drawer, shuffle, back) | all pass |
+| Deep link | `?book=` opens the sheet; the strip runs on the dialog `close` event (hidden-tab close events are suppressed by the in-app browser — an environment quirk, verified by dispatching `close`) |
+| Keyboard | Space toggles playback, → seeks +15s |
+| Widths 320 / 390 / 768 / 1024 / 1280 | zero overflow; banner 640-capped; step math intact |
+| Console | empty through the whole sweep |
+
+## Brand mark — SVG logo in the bar — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Source | the supplied `ruub_symbol_transparent.svg` (one calligraphic path, 720×782 viewBox) — copied to `assets/icons/brand.svg` with `fill="currentColor"` and inlined into the bar |
+| Placement | 23×25 in the bar's left gutter on every view, ink-coloured in both themes; home keeps the glass search after it (209px wide at 320, zero overflow) |
+| Favicon | `assets/icons/favicon.svg` (vermilion `#e04a1c`) added as the first icon link; PNG icon/apple-touch links unchanged |
+| Console | clean |
+
+## Mini player — progress track removed — 2026-12-09 (annotation "remove this")
+
+| Check | Result |
+| --- | --- |
+| Removed | the 2px `.player-fill` track on the pill's top edge — HTML span, `.player-fill` CSS, `playerFill` const and both paint writes gone; the NP slider remains the progress surface |
+| Verified | pill stays 60px, paints on play (title/sub), swaps books without error (Hidden Marriage), no leftover references (`grep` clean), console empty |
+
+## Mobile gestures — Phase 1 — 2026-12-10
+
+| Gesture | Result |
+| --- | --- |
+| Pull to refresh | touch pull translates the workspace (66px shown at resistance) and raises the ring spinner (`--ptr-o` 1.0); release → discovery + grid re-render, "Up to date" toast, transform cleared. Home-only, skipped while a dialog is open |
+| Long-press menu | 430ms hold on a grid card opens the action sheet (Renegade Immortal header); Save toggles to "Remove from library"; Cancel closes. Bug found in the first pass — the click-suppressor swallowed the menu's own Save tap; fixed by scoping suppression to the pressed card only |
+| NP drag-minimize | dragging the player's top bar (`--npdrag` 160px during) and releasing past the threshold closes NP and leaves the pill playing |
+| Drawer detents | grabber pull lands on the half detent (221px at this viewport, backdrop .575, `is-half`), pulling back up returns to full (0px), closing resets state |
+| Shorts back-swipe | right swipe (dx 120 > dy·1.3) returns Home |
+| Console | empty across all five tests |
+
+## Mobile app pass — Phase 2 — 2026-12-10
+
+| Feature | Result |
+| --- | --- |
+| Library segments | Saved / History track with the white thumb; History reads the progress map newest-first — verified 2 entries with "Chapter 1 of 16" under the cover; empty states for both tabs; tab change hums 6 |
+| Saving from the new flow | a previously-unsaved card saves and appears in Saved with no cover mark (Library stays mark-free) |
+| Search suggestions | "fan" → Categories [Fantasy] chip → jump Home filtered to Fantasy (4 books); "er gen" → Authors [Er Gen] chip → sets the query, 1 row |
+| Title crossfade | bar title now fades/translates/blurs 2px via class-driven CSS transitions (scroll-frame verification is frozen in the hidden tab; rule confirmed, visual check deferred to the visible browser) |
+| Console | empty |

@@ -163,6 +163,7 @@ function setView(name){
     const active = btn.dataset.viewBtn === name;
     btn.classList.toggle("is-active", active);
     if (active) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
+    if (active && prev !== name) navigator.vibrate?.(8);
     if (active && prev !== name && !reduceMotion){
       btn.classList.remove("is-popping");
       void btn.offsetWidth;
@@ -181,11 +182,69 @@ function setView(name){
 document.querySelectorAll("[data-view-btn]").forEach(b => b.addEventListener("click", () => {
   // tapping the active tab again returns to the top, as on iOS
   if (b.dataset.viewBtn === currentView){
+    navigator.vibrate?.(6);
     window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
     return;
   }
   setView(b.dataset.viewBtn);
 }));
+
+/* ---------- pull to refresh (home) ---------- */
+const workspace = document.querySelector(".workspace");
+const ptrEl = document.getElementById("ptr");
+const PTR_MAX = 96;
+const PTR_TRIGGER = 68;
+let ptrPull = null;
+
+function ptrClear(){
+  ptrPull = null;
+  workspace.classList.remove("is-pulling");
+  workspace.style.transform = "";
+  ptrEl.style.removeProperty("--ptr-o");
+  ptrEl.style.removeProperty("--ptr-r");
+  ptrEl.classList.remove("is-refreshing");
+}
+document.getElementById("mainContent").addEventListener("touchstart", e => {
+  if (currentView !== "home" || window.scrollY > 0 || e.touches.length !== 1) return;
+  if (document.querySelector("dialog[open]")) return;
+  ptrPull = { y: e.touches[0].clientY, dy: 0 };
+}, { passive: true });
+window.addEventListener("touchmove", e => {
+  if (!ptrPull) return;
+  const dy = e.touches[0].clientY - ptrPull.y;
+  if (dy <= 0){ if (!ptrPull.dy) ptrPull = null; return; }
+  ptrPull.dy = dy;
+  const pull = Math.min(PTR_MAX, dy * .55);
+  workspace.classList.add("is-pulling");
+  workspace.style.transform = `translateY(${pull.toFixed(1)}px)`;
+  ptrEl.style.setProperty("--ptr-o", Math.min(1, dy / 70).toFixed(2));
+  ptrEl.style.setProperty("--ptr-r", Math.min(180, dy * 2.4).toFixed(0));
+}, { passive: true });
+window.addEventListener("touchend", () => {
+  if (!ptrPull) return;
+  const dy = ptrPull.dy;
+  ptrPull = null;
+  workspace.classList.remove("is-pulling");
+  if (dy >= PTR_TRIGGER){
+    ptrEl.classList.add("is-refreshing");
+    workspace.style.transform = "translateY(58px)";
+    const wait = reduceMotion ? 80 : 650;
+    setTimeout(() => {
+      buildDiscovery();
+      renderGrid();
+      showToast("Up to date");
+      workspace.style.transform = "";
+      setTimeout(() => {
+        ptrEl.classList.remove("is-refreshing");
+        ptrEl.style.removeProperty("--ptr-o");
+        ptrEl.style.removeProperty("--ptr-r");
+      }, 380);
+    }, wait);
+  } else {
+    ptrClear();
+  }
+}, { passive: true });
+window.addEventListener("touchcancel", () => { if (ptrPull) ptrClear(); }, { passive: true });
 
 /* the bar title takes over once the large title scrolls under the bar */
 const appBar = document.getElementById("appBar");
@@ -392,6 +451,7 @@ function buildBanner(){
     const card = document.createElement("article");
     card.className = "banner-card";
     card.style.setProperty("--aura", b.c);
+    card.dataset.slug = b.slug;
     card.innerHTML = `
       <span class="banner-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
       <span class="banner-copy">
@@ -439,21 +499,22 @@ function buildBanner(){
   }
 }
 
-function gridCard(b, mark = false){
+function gridCard(b, mark = false, resume = ""){
   const el = document.createElement("button");
   el.type = "button";
   el.className = "grid-card";
   el.dataset.slug = b.slug;
   if (mark) el.dataset.mark = "1";
   el.style.setProperty("--aura", b.c);
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details${savedSlugs.has(b.slug) ? ", saved" : ""}`);
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details${savedSlugs.has(b.slug) ? ", saved" : ""}${resume ? ", " + resume : ""}`);
   el.innerHTML = `
     <span class="grid-art">
       <img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
       ${mark ? `<span class="save-mark${savedSlugs.has(b.slug) ? " is-on" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>` : ""}
     </span>
     <span class="grid-title">${b.t}</span>
-    <span class="grid-author">${b.a}</span>`;
+    <span class="grid-author">${b.a}</span>
+    ${resume ? `<span class="grid-resume">${resume}</span>` : ""}`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -599,22 +660,55 @@ genresSheet.addEventListener("click", e => { if (e.target === genresSheet) anima
 genresSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(genresSheet); });
 
 /* ---------- library ---------- */
+let libTab = "saved";
 function renderLibrary(){
   const grid = document.getElementById("libraryGrid");
-  const list = books.filter(b => savedSlugs.has(b.slug));
   grid.innerHTML = "";
-  if (!list.length){
+  let entries = [];
+  if (libTab === "history"){
+    const prog = readProgress();
+    entries = Object.entries(prog)
+      .filter(([slug, v]) => bySlug[slug] && v && Number.isFinite(v.pos))
+      .sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0))
+      .map(([slug, v]) => ({ b: bySlug[slug], v }));
+  } else {
+    entries = books.filter(b => savedSlugs.has(b.slug)).map(b => ({ b }));
+  }
+  if (!entries.length){
+    const savedTab = libTab === "saved";
     grid.innerHTML = `
       <div class="empty">
-        <p class="empty-title">Nothing saved yet</p>
-        <p class="empty-copy">Open a story and press the seal. Everything you save waits here.</p>
+        <p class="empty-title">${savedTab ? "Nothing saved yet" : "No listening history yet"}</p>
+        <p class="empty-copy">${savedTab ? "Open a story and press the seal. Everything you save waits here." : "Start any demo player and it appears here with the chapter you left off."}</p>
         <button class="btn" data-empty-home>Browse books</button>
       </div>`;
     grid.querySelector("[data-empty-home]").addEventListener("click", () => setView("home"));
+    paintLibSeg();
     return;
   }
-  list.forEach(b => grid.appendChild(gridCard(b)));
+  entries.forEach(({ b, v }) => {
+    let resume = "";
+    if (v){
+      const meta = metaFor(b.slug);
+      const ch = chapterAt(meta, v.pos);
+      resume = `Chapter ${ch.no} of ${meta.chapters.length}`;
+    }
+    grid.appendChild(gridCard(b, false, resume));
+  });
+  paintLibSeg();
 }
+function paintLibSeg(){
+  document.querySelectorAll("#libSeg [data-lib]").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.lib === libTab));
+  });
+}
+document.querySelectorAll("#libSeg [data-lib]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    libTab = btn.dataset.lib;
+    navigator.vibrate?.(6);
+    renderLibrary();
+  });
+});
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
 function readRecentBooks(){
@@ -727,32 +821,52 @@ function renderSearch(){
   searchHl = -1;
   searchInput.setAttribute("aria-expanded", String(!!q.trim()));
   if (!q.trim()){ renderSearchEmpty(); return; }
-  if (!searchHits.length){
-    const p = document.createElement("p");
-    p.className = "search-empty";
-    p.setAttribute("role", "status");
-    p.textContent = `No books match “${q.trim()}”.`;
-    searchResults.innerHTML = "";
-    searchResults.appendChild(p);
-    return;
-  }
-  const query = searchInput.value.trim();
+  const query = q.trim();
   const hi = text => {
     const i = text.toLowerCase().indexOf(query.toLowerCase());
     if (i < 0) return text;
     return text.slice(0, i) + "<mark>" + text.slice(i, i + query.length) + "</mark>" + text.slice(i + query.length);
   };
-  searchResults.innerHTML = searchHits.map((b, i) => `
+  /* suggestions: matching genres and authors as chips above the book rows */
+  const ql = query.toLowerCase();
+  const tagSet = new Set();
+  books.forEach(b => b.tags.forEach(t => tagSet.add(t)));
+  const tagHits = [...tagSet].filter(t => t.toLowerCase().includes(ql)).slice(0, 4);
+  const authorHits = [...new Set(books.map(b => b.a))].filter(a => a.toLowerCase().includes(ql)).slice(0, 2);
+  const sugHTML = (tagHits.length || authorHits.length) ? `
+    <div class="search-sug">
+      ${tagHits.length ? `<div class="sug-row"><span class="sug-label">Categories</span>${tagHits.map(t => `<button type="button" class="chip sug-chip" data-sug-tag="${t}">${t}</button>`).join("")}</div>` : ""}
+      ${authorHits.length ? `<div class="sug-row"><span class="sug-label">Authors</span>${authorHits.map(a => `<button type="button" class="chip sug-chip" data-sug-author="${a}">${a}</button>`).join("")}</div>` : ""}
+    </div>` : "";
+  const rowsHTML = searchHits.map((b, i) => `
     <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 8)}">
       <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
       <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(", ")}</small></span>
     </button>`).join("");
+  searchResults.innerHTML = sugHTML + (searchHits.length
+    ? rowsHTML
+    : `<p class="search-empty" role="status">No books match “${query}”.</p>`);
   searchResults.querySelectorAll("[data-search]").forEach(row => {
     row.addEventListener("click", () => {
       const b = bySlug[row.dataset.search];
       rememberQuery(searchInput.value);
       closeSearch();
       openDrawer(b);
+    });
+  });
+  searchResults.querySelectorAll("[data-sug-tag]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      setGenre(btn.dataset.sugTag);
+      closeSearch();
+      setView("home");
+      document.querySelector(".genre-sec").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    });
+  });
+  searchResults.querySelectorAll("[data-sug-author]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      searchInput.value = btn.dataset.sugAuthor;
+      renderSearch();
+      searchInput.focus();
     });
   });
 }
@@ -841,6 +955,7 @@ document.getElementById("dockSearch").addEventListener("click", openSearch);
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"){ e.preventDefault(); openSearch(); }
 });
+searchOverlay.addEventListener("cancel", e => { e.preventDefault(); closeSearch(); });
 searchOverlay.addEventListener("close", () => {
   searchInput.value = "";
   searchResults.innerHTML = "";
@@ -871,6 +986,15 @@ function showToast(msg){
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+}
+async function copyBookLink(slug){
+  const url = location.origin + location.pathname + "?book=" + encodeURIComponent(slug);
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast("Link copied");
+  } catch {
+    showToast("Copy failed");
+  }
 }
 
 function paintSeal(el, saved){
@@ -1073,7 +1197,6 @@ const pArt = document.getElementById("pArt");
 const pTitle = document.getElementById("pTitle");
 const pSub = document.getElementById("pSub");
 const pPlay = document.getElementById("pPlay");
-const playerFill = document.getElementById("playerFill");
 const np = document.getElementById("np");
 const npArt = document.getElementById("npArt");
 const npTitle = document.getElementById("npTitle");
@@ -1225,7 +1348,6 @@ function paintPlayer(){
   pArt.src = `${C}${b.slug}.webp`;
   pTitle.textContent = b.t;
   pSub.textContent = `Chapter ${ch.no} · demo · ${fmt(meta.total - player.pos)} left`;
-  playerFill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
   playerEl.classList.toggle("is-playing", player.playing);
   pPlay.setAttribute("aria-label", player.playing ? "Pause demo playback" : "Play demo");
   npPlay.setAttribute("aria-label", player.playing ? "Pause demo playback" : "Play demo");
@@ -1309,7 +1431,6 @@ function paintProgress(){
   if (!player) return;
   const meta = metaFor(player.slug);
   const pct = meta.total ? player.pos / meta.total : 0;
-  playerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
   if (np.open){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
@@ -1363,6 +1484,53 @@ document.getElementById("tocClose").addEventListener("click", () => animateClose
 
 document.getElementById("playerOpen").addEventListener("click", () => openNp());
 document.getElementById("npClose").addEventListener("click", () => animateClose(np));
+
+/* drag the player's top bar down to minimize it, like a sheet */
+let npDrag = null;
+const npTop = np.querySelector(".np-top");
+npTop.addEventListener("pointerdown", e => {
+  if (e.target.closest("button")) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  npDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), dy: 0, v: 0, active: false };
+  try { npTop.setPointerCapture(e.pointerId); } catch {}
+});
+npTop.addEventListener("pointermove", e => {
+  const d = npDrag;
+  if (!d || e.pointerId !== d.pid) return;
+  const total = e.clientY - d.y;
+  if (!d.active){
+    if (total < 6 || total <= Math.abs(e.clientX - d.x)) return;
+    d.active = true;
+    np.classList.add("is-npdrag");
+  }
+  e.preventDefault();
+  const now = performance.now();
+  d.v = (e.clientY - d.lastY) / Math.max(16, now - d.lastT);
+  d.lastY = e.clientY;
+  d.lastT = now;
+  d.dy = total < 180 ? total : 180 + (total - 180) * .35;
+  np.style.setProperty("--npdrag", d.dy.toFixed(1) + "px");
+});
+function endNpDrag(e){
+  const d = npDrag;
+  if (!d || e.pointerId !== d.pid) return;
+  npDrag = null;
+  if (!d.active) return;
+  np.classList.remove("is-npdrag");
+  const dismiss = d.dy > 120 || (d.dy > 60 && d.v > .9);
+  if (dismiss){
+    np.classList.add("is-closing");
+    np.style.removeProperty("--npdrag");
+    setTimeout(() => {
+      closeSheet(np);
+      np.classList.remove("is-closing");
+    }, 260);
+  } else {
+    np.style.removeProperty("--npdrag");
+  }
+}
+npTop.addEventListener("pointerup", endNpDrag);
+npTop.addEventListener("pointercancel", endNpDrag);
 pPlay.addEventListener("click", togglePlay);
 npPlay.addEventListener("click", togglePlay);
 
@@ -1591,15 +1759,7 @@ function renderSheet(b){
       seal.classList.add("is-stamping");
     }
   });
-  inner.querySelector("#drawerCopy").addEventListener("click", async () => {
-    const url = location.origin + location.pathname + "?book=" + encodeURIComponent(b.slug);
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast("Link copied");
-    } catch {
-      showToast("Copy failed");
-    }
-  });
+  inner.querySelector("#drawerCopy").addEventListener("click", () => copyBookLink(b.slug));
   inner.querySelectorAll(".chapter").forEach(ch => {
     ch.addEventListener("click", () => {
       currentBook = b;
@@ -1638,6 +1798,7 @@ function openDrawer(b){
   drawer.style.removeProperty("--bd");
   renderSheet(b);
   openSheet(drawer);
+  resetSheetOffset();
   rememberOpened(b.slug);
   renderHomeRows();
   inner.querySelector("#drawerClose").focus({ preventScroll: true });
@@ -1657,9 +1818,8 @@ drawer.addEventListener("close", () => {
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
-  drawer.classList.remove("is-dragging", "is-springing", "is-closing");
-  drawer.style.removeProperty("--drag");
-  drawer.style.removeProperty("--bd");
+  drawer.classList.remove("is-dragging", "is-closing");
+  resetSheetOffset();
   if (new URLSearchParams(location.search).has("book")){
     const u = new URL(location.href);
     u.searchParams.delete("book");
@@ -1670,13 +1830,29 @@ drawer.addEventListener("click", e => {
   if (e.target === drawer) requestCloseDrawer();
 });
 
-/* Drag the grabber down to dismiss; release past 120px or with downward
-   velocity, otherwise spring back. */
+/* Drag the grabber: two detents (full ↔ half) with a spring snap; a long
+   downward pull (or a downward fling past the half point) dismisses. */
 let sheetDrag = null;
+let sheetOffset = 0;
+function sheetHalfPx(){ return Math.round(Math.min(window.innerHeight * .34, 320)); }
+function applySheetOffset(px, animate){
+  sheetOffset = Math.max(0, px);
+  drawer.classList.toggle("is-half", sheetOffset > sheetHalfPx() * .5);
+  drawer.classList.toggle("is-springing", !!animate);
+  drawer.style.setProperty("--drag", sheetOffset.toFixed(1) + "px");
+  drawer.style.setProperty("--bd", Math.max(.25, 1 - sheetOffset / (window.innerHeight * .8)).toFixed(3));
+  if (animate) setTimeout(() => drawer.classList.remove("is-springing"), 360);
+}
+function resetSheetOffset(){
+  sheetOffset = 0;
+  drawer.classList.remove("is-half", "is-springing");
+  drawer.style.removeProperty("--drag");
+  drawer.style.setProperty("--bd", "1");
+}
 inner.addEventListener("pointerdown", e => {
   if (!e.target.closest(".sheet-grab")) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
-  sheetDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), dy: 0, v: 0, active: false };
+  sheetDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), start: sheetOffset, dy: 0, v: 0, active: false };
   try { e.target.setPointerCapture(e.pointerId); } catch {}
 });
 inner.addEventListener("pointermove", e => {
@@ -1685,7 +1861,6 @@ inner.addEventListener("pointermove", e => {
   const total = e.clientY - d.y;
   if (!d.active){
     if (Math.abs(total) < 6 || Math.abs(total) <= Math.abs(e.clientX - d.x)) return;
-    if (total <= 0) return;
     d.active = true;
     drawer.classList.remove("is-springing", "is-closing");
     drawer.classList.add("is-dragging");
@@ -1695,17 +1870,23 @@ inner.addEventListener("pointermove", e => {
   d.v = (e.clientY - d.lastY) / Math.max(16, now - d.lastT);
   d.lastY = e.clientY;
   d.lastT = now;
-  d.dy = total < 220 ? total : 220 + (total - 220) * .4;
-  drawer.style.setProperty("--drag", d.dy + "px");
+  let px = d.start + total;
+  const half = sheetHalfPx();
+  if (px < 0) px *= .35;
+  if (px > half + 120) px = half + 120 + (px - half - 120) * .35;
+  d.dy = px;
+  drawer.style.setProperty("--drag", px.toFixed(1) + "px");
+  drawer.style.setProperty("--bd", Math.max(.15, 1 - px / (window.innerHeight * .8)).toFixed(3));
 });
 function endSheetDrag(e){
   const d = sheetDrag;
   if (!d || e.pointerId !== d.pid) return;
   sheetDrag = null;
   if (!d.active) return;
-  const dismiss = d.dy > 140 || (d.dy > 70 && d.v > .9);
+  drawer.classList.remove("is-dragging");
+  const half = sheetHalfPx();
+  const dismiss = d.dy > half + 120 || (d.dy > half + 60 && d.v > .9);
   if (dismiss && !reduceMotion){
-    drawer.classList.remove("is-dragging");
     drawer.classList.add("is-closing");
     drawer.style.setProperty("--drag", (inner.offsetHeight + 24) + "px");
     drawer.style.setProperty("--bd", "0");
@@ -1713,19 +1894,81 @@ function endSheetDrag(e){
   } else if (dismiss){
     closeSheet(drawer);
   } else {
-    drawer.classList.remove("is-dragging");
-    drawer.classList.add("is-springing");
-    drawer.style.setProperty("--drag", "0px");
-    drawer.style.setProperty("--bd", "1");
-    setTimeout(() => {
-      drawer.classList.remove("is-springing");
-      drawer.style.removeProperty("--drag");
-      drawer.style.removeProperty("--bd");
-    }, 320);
+    let target;
+    if (d.v < -.35) target = 0;
+    else if (d.v > .35) target = half;
+    else target = d.dy > half / 2 ? half : 0;
+    applySheetOffset(target, !reduceMotion);
   }
 }
 inner.addEventListener("pointerup", endSheetDrag);
 inner.addEventListener("pointercancel", endSheetDrag);
+
+/* ---------- long-press context menu (iOS action sheet) ---------- */
+const ctxMenu = document.getElementById("ctxMenu");
+let ctxSlug = null;
+let lpTimer = 0, lpStart = null, lpSuppressClick = false;
+const LP_TARGETS = ".grid-card, .banner-card, .chart-row, .mini-card";
+
+function openCtx(slug){
+  const b = bySlug[slug];
+  if (!b) return;
+  ctxSlug = slug;
+  const art = document.getElementById("ctxArt");
+  art.src = `${C}${b.slug}.webp`;
+  document.getElementById("ctxTitle").textContent = b.t;
+  document.getElementById("ctxAuthor").textContent = b.a;
+  ctxMenu.querySelector('[data-ctx="save"]').textContent = savedSlugs.has(slug) ? "Remove from library" : "Save to library";
+  openSheet(ctxMenu);
+}
+function closeCtx(){ closeSheet(ctxMenu); }
+ctxMenu.addEventListener("cancel", e => { e.preventDefault(); closeCtx(); });
+ctxMenu.addEventListener("click", e => {
+  const act = e.target.closest("[data-ctx]")?.dataset.ctx;
+  if (!act){ if (e.target === ctxMenu) closeCtx(); return; }
+  const slug = ctxSlug;
+  closeCtx();
+  if (!slug || act === "cancel") return;
+  if (act === "open") openDrawer(bySlug[slug]);
+  if (act === "save") toggleSaved(slug);
+  if (act === "copy") copyBookLink(slug);
+});
+function cancelLp(){
+  clearTimeout(lpTimer);
+  lpStart = null;
+}
+document.addEventListener("pointerdown", e => {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  const hit = e.target.closest(LP_TARGETS);
+  if (!hit || document.querySelector("dialog[open]")) return;
+  const slug = hit.dataset.slug || hit.closest("[data-slug]")?.dataset.slug;
+  if (!slug) return;
+  cancelLp();
+  lpStart = { x: e.clientX, y: e.clientY };
+  lpTimer = setTimeout(() => {
+    lpStart = null;
+    lpSuppressClick = true;
+    navigator.vibrate?.(12);
+    openCtx(slug);
+    setTimeout(() => { lpSuppressClick = false; }, 700);
+  }, 430);
+}, { passive: true });
+document.addEventListener("pointermove", e => {
+  if (!lpStart) return;
+  if (Math.abs(e.clientX - lpStart.x) > 9 || Math.abs(e.clientY - lpStart.y) > 9) cancelLp();
+}, { passive: true });
+document.addEventListener("pointerup", cancelLp, { passive: true });
+document.addEventListener("pointercancel", cancelLp, { passive: true });
+document.addEventListener("click", e => {
+  if (!lpSuppressClick) return;
+  // only the synthetic click on the long-pressed card is swallowed —
+  // taps on the action sheet must pass through
+  if (!e.target.closest(LP_TARGETS)) return;
+  lpSuppressClick = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
 /* ---------- shorts feed ---------- */
 const shortsQuotes = [
   "He had nothing but a name, and even that the mountain tried to take.",
@@ -1813,6 +2056,20 @@ function buildShorts(){
   shortsBuilt = true;
   shortSlugs.forEach((s, i) => shortsFeed.appendChild(buildShort(s, i)));
   shortsFeed.addEventListener("scroll", () => requestAnimationFrame(activateCurrentShort), { passive: true });
+  /* swipe right anywhere in the feed to go home */
+  let homeSwipe = null;
+  shortsFeed.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    homeSwipe = { pid: e.pointerId, x: e.clientX, y: e.clientY };
+  }, { passive: true });
+  shortsFeed.addEventListener("pointerup", e => {
+    if (!homeSwipe || e.pointerId !== homeSwipe.pid) return;
+    const dx = e.clientX - homeSwipe.x;
+    const dy = e.clientY - homeSwipe.y;
+    homeSwipe = null;
+    if (dx > 72 && Math.abs(dx) > Math.abs(dy) * 1.3) setView("home");
+  }, { passive: true });
+  shortsFeed.addEventListener("pointercancel", () => { homeSwipe = null; }, { passive: true });
   const total = document.querySelector(".short-total");
   if (total) total.textContent = "/ " + shortSlugs.length;
 }

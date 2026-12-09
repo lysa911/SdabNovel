@@ -218,7 +218,10 @@ catalogue section — the panel *is* the catalogue.
   divided by hairlines, ranks 1–3 in the link accent. Rating stars in the
   banner and pick metas take `--link` too, and the active dock tab sits on a
   12% `--link` tinted pill.
-- The app bar is 52px and starts empty except for the tinted settings glyph.
+- The app bar is 52px: it leads with the **calligraphic brand mark** (23×25,
+  ink in both themes, `currentColor`), then the glass search field (home) or
+  the inline view title, and the settings glass squircle at the end. An SVG
+  favicon of the same mark (vermilion fill) sits first in the icon links.
   Each scrollable view opens with an **iOS large title** (34px/700, the page's
   `h1`) in its content; once the title scrolls under the bar, the 17px inline
   bar title fades in (`html.title-inline`, toggled from the scroll frame). The
@@ -240,7 +243,13 @@ catalogue section — the panel *is* the catalogue.
   squircles (blur 16px, hairline rim, inner top highlight); the chart rows
   are individual glass cards (radius 14, 6px gaps) with a whisper top edge.
 - The search overlay is a full-screen `<dialog>` with a 44px field and 16px
-  input (no iOS zoom).
+  input (no iOS zoom). Typing shows **suggestions above the rows**: matching
+  genres as chips (tap → filters the panel and jumps Home) and matching
+  authors as chips (tap → sets the query), then the highlighted book rows.
+- **Library has two sections** — a Saved / History segmented control in the
+  same track-and-thumb language as Appearance. History is real: it reads the
+  progress map, newest first, and prints "Chapter N of M" under each cover;
+  both tabs carry honest empty states.
 - The details sheet is a bottom `<dialog>`: 28px top corners, 36×4 grabber,
   88dvh max, art 3:4 at 116px beside the title, a **Play demo** button and the
   seal, then the blurb and sample-chapter list (48px rows). Tapping a chapter
@@ -259,7 +268,7 @@ catalogue section — the panel *is* the catalogue.
   living in the floating mini player instead of a home card, and nothing
   invented beyond the marked demo timeline.
 - **The player** is a 60px floating glass pill (12px inset, 460px cap, radius
-  22) sitting 8px above the dock capsule (2px progress line, 38px art, title
+  22) sitting 8px above the dock capsule (38px art, title
   plus "Chapter N · demo · h:mm left", 44px play/pause).
   Tapping it opens the **full-screen player** on a **flat near-black surface** —
   `linear-gradient(#0d0d10, #060608)`, no blurred artwork and no gradient
@@ -429,12 +438,25 @@ Only a name, a number, or an honest limit appears on screen.
 - **Spring, not a curve.** The sheet rises on a sampled damped spring
   (ζ .85, ω 30, 0.6% overshoot, 420ms) delivered through CSS `linear()`, with
   the old cubic-bezier as the `@supports` fallback.
-- **Drag the sheet down** by its grabber (34px, `touch-action:none`). The sheet
-  follows the pointer with resistance past 220px; the backdrop stays fixed
-  during the drag (re-rendering a blurred scrim per frame is expensive).
-  Release dismisses at 140px, or past 70px with downward velocity above
-  0.9px/ms; otherwise it springs back on the `--spring` token (450ms). All drag
-  state is removed on close and on reopen.
+- **The details sheet has two detents.** Its grabber (34px, `touch-action:
+  none`) drags the sheet between full (88dvh) and half (~34vh down), snapping
+  to the nearer detent on the `--spring`; a decisive downward fling picks the
+  lower one. Past half + 120px it dismisses (backdrop stays fixed during the
+  drag; re-rendering a blurred scrim per frame is expensive). All drag state
+  is removed on close and on reopen.
+- **The player's top bar drags down to minimize** — same distance/velocity
+  math; releasing past 120px (or a fast 60px fling) slides the panel away and
+  leaves the pill playing.
+- **Long-press a cover** — grid card, banner, chart row or mini card — opens
+  an iOS action sheet after 430ms: Open details / Save to library / Copy
+  link / Cancel, with `vibrate(12)` where supported and the native callout
+  suppressed. The synthetic click from the same gesture is swallowed only on
+  the pressed card, never on the menu.
+- **Pull to refresh on Home**: a touch pull translates the workspace with
+  resistance and reveals a ring spinner; past 68px it re-renders discovery
+  and toasts "Up to date" (honest — there is nothing to fetch).
+- **Swipe right on Shorts** returns Home; the feed is a covered page, so it
+  gets the only back-swipe in the app.
 - **Theme switch is a circular reveal** from the toggle button: 520ms
   `clip-path` circle animating `::view-transition-new(root)`, with the default
   cross-fade disabled. Reduced motion swaps instantly.
@@ -442,7 +464,8 @@ Only a name, a number, or an honest limit appears on screen.
   point, the action flips to Saved, and the live region announces it.
   Single taps do nothing; taps on any control are excluded.
 - **Micro-pops.** Switching tabs pops the incoming dock icon from .82 on the
-  spring; the theme button rotates its icon in (−70°, .7 scale) while the
+  spring (with `vibrate(8)` where supported; re-tap hums 6 and returns to the
+  top); the theme button rotates its icon in (−70°, .7 scale) while the
   circular reveal runs; a chip change fades the catalogue up 6px; the search
   sheet scales from .988. All transform/opacity only, all skipped under reduced
   motion.

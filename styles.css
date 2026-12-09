@@ -192,13 +192,21 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
   margin-inline: auto;
   padding-inline: var(--gutter) 8px;
 }
+/* the calligraphic brand mark: ink in both themes, 24px tall */
+.brand{
+  flex: 0 0 auto;
+  inline-size: 23px;
+  block-size: 25px;
+  color: var(--ink);
+  margin-inline: 1px 3px;
+}
 .bar-title{
   margin: 0;
   font-size: 17px;
   line-height: 1.2;
   font-weight: 600;
   letter-spacing: -.02em;
-  transition: opacity var(--d-2) var(--ease), translate var(--d-3) var(--ease-out);
+  transition: opacity var(--d-2) var(--ease), translate var(--d-3) var(--ease-out), filter var(--d-3) var(--ease-out);
 }
 /* iOS large title: the page title lives in the content and hands over to the
    bar title once it scrolls under the bar */
@@ -209,7 +217,7 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
   font-weight: 700;
   letter-spacing: -.032em;
 }
-html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; }
+html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; filter: blur(2px); }
 .view > .large-title + .sec{ margin-block-start: 18px; }
 .view > .large-title + .page-note{ margin-block-start: 4px; }
 .sr-only{
@@ -282,6 +290,30 @@ body::before{
 
 .view{ display: none; }
 .view.is-active{ display: block; animation: viewIn var(--d-3) var(--ease-out); }
+
+/* pull-to-refresh: the indicator hides above the content; the pull reveals it */
+#viewHome{ position: relative; }
+.ptr{
+  position: absolute;
+  inset-inline: 0;
+  top: -46px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.ptr span{
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--ink) 18%, transparent);
+  border-top-color: var(--link);
+  opacity: var(--ptr-o, 0);
+  rotate: calc(var(--ptr-r, 0) * 1deg);
+}
+.ptr.is-refreshing span{ animation: ptrSpin .7s linear infinite; opacity: 1; }
+@keyframes ptrSpin{ to{ rotate: 360deg; } }
+.workspace.is-pulling{ transition: none; }
+.workspace{ transition: transform .38s var(--spring); }
 
 /* rows enter as they are built (list surfaces only — the detail sheet has
    its own rise/morph and does not stagger its 16 chapters) */
@@ -360,21 +392,6 @@ html.boot:not(.boot-in) .genre-sec{
   box-shadow: 0 24px 48px -22px rgba(0,0,0,.5), 0 6px 16px -8px rgba(0,0,0,.25), inset 0 0 0 .5px var(--glass-line);
   -webkit-backdrop-filter: blur(28px) saturate(1.8);
   backdrop-filter: blur(28px) saturate(1.8);
-}
-.player-fill{
-  position: absolute;
-  inset: 0 0 auto;
-  block-size: 2px;
-  border-radius: 22px 22px 0 0;
-  overflow: hidden;
-  background: color-mix(in oklab, var(--ink) 12%, transparent);
-}
-.player-fill span{
-  display: block;
-  block-size: 100%;
-  background: var(--link);
-  transform: scaleX(0);
-  transform-origin: left;
 }
 /* the pill rises when it first appears, and its meta swaps when the book changes */
 .player:not([hidden]){ animation: playerIn var(--d-4) var(--spring); }
@@ -963,6 +980,16 @@ body.view-home .bar-title{ display: none; }
   font-size: 13px;
   color: var(--muted);
 }
+/* resume line on History cards */
+.grid-resume{
+  margin-block-start: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
+}
+/* library Saved / History segmented control */
+.lib-seg{ margin: 0 var(--gutter) 18px; }
 
 /* ---------- empty state ---------- */
 .empty{
@@ -985,13 +1012,20 @@ body.view-home .bar-title{ display: none; }
 }
 .btn{
   min-block-size: 44px;
-  padding: 0 22px;
+  padding: 0 20px;
   border-radius: var(--r-pill);
-  background: var(--accent);
+  background: linear-gradient(180deg, #ff9a5c 0%, #ea5623 24%, #d94516 58%, #b1360f 100%);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.45),
+    inset 0 -1px 0 rgba(0,0,0,.35),
+    inset 0 0 0 .5px rgba(0,0,0,.18),
+    0 10px 24px -12px color-mix(in oklab, var(--accent) 80%, transparent);
+  transition: transform var(--d-2) var(--spring);
 }
+.btn:active{ transform: scale(.95); filter: brightness(.9); }
 
 /* ---------- credit ---------- */
 .credit{
@@ -1211,6 +1245,31 @@ body.view-home .bar-title{ display: none; }
   gap: 8px;
   padding: 0 8px;
 }
+/* search suggestions: matching genres and authors above the rows */
+.search-sug{
+  display: grid;
+  gap: 8px;
+  padding: 4px 16px 10px;
+}
+.sug-row{
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sug-label{
+  min-inline-size: 74px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sug-chip{
+  min-block-size: 34px;
+  padding-inline: 12px;
+  font-size: 13px;
+}
 
 /* ---------- details sheet ---------- */
 .sheet{
@@ -1278,6 +1337,91 @@ body.view-home .bar-title{ display: none; }
   transform: translateY(102%);
 }
 .sheet::backdrop{ opacity: var(--bd, 1); }
+
+/* long-press action sheet (iOS context actions) */
+.ctx{
+  position: fixed;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: auto;
+  max-block-size: none;
+  margin: 0;
+  padding: 0 10px calc(10px + var(--safe-bottom));
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.ctx::backdrop{
+  background: rgba(0,0,0,.38);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.ctx-body{
+  max-inline-size: 440px;
+  margin-inline: auto;
+  display: grid;
+  gap: 6px;
+  animation: ctxIn .32s var(--spring) both;
+}
+@keyframes ctxIn{
+  from{ transform: translateY(22px); opacity: 0; }
+  to{ transform: none; opacity: 1; }
+}
+.ctx-head{
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--edge), inset 0 .5px 0 rgba(255,255,255,.06);
+}
+.ctx-art{
+  flex: 0 0 auto;
+  inline-size: 34px;
+  block-size: 45px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.ctx-art img{ inline-size: 100%; block-size: 100%; object-fit: cover; }
+.ctx-meta{ display: grid; gap: 1px; min-inline-size: 0; }
+.ctx-meta strong{
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-meta small{
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-row{
+  min-block-size: 54px;
+  padding-inline: 4px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--edge), inset 0 .5px 0 rgba(255,255,255,.06);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background var(--d-1) var(--ease);
+}
+.ctx-row:active{ background: var(--surface-2); }
+.ctx-cancel{ margin-block-start: 4px; font-weight: 600; color: var(--link); }
+
+/* long-press must not trigger the native callout on touch */
+.grid-card,
+.banner-card,
+.chart-row,
+.mini-card{ -webkit-touch-callout: none; }
 
 .sheet-close{
   position: absolute;
@@ -1498,6 +1642,14 @@ body.view-home .bar-title{ display: none; }
   transform: translateY(100%);
 }
 .np.is-closing{ pointer-events: none; }
+/* drag the top bar down to minimize the player */
+.np-inner{
+  transform: translateY(var(--npdrag, 0px));
+  transition: transform .34s var(--spring);
+}
+.np.is-npdrag .np-inner{ transition: none; }
+.np-top{ cursor: grab; touch-action: none; }
+.np.is-npdrag .np-top{ cursor: grabbing; }
 @keyframes npIn{
   from{ transform: translateY(24px); opacity: 0; }
   to{ transform: none; opacity: 1; }
@@ -1842,7 +1994,10 @@ body.view-home .bar-title{ display: none; }
   padding-block-end: calc(28px + var(--safe-bottom));
 }
 .toc-inner:focus,
-.toc-inner:focus-visible{ outline: none; }
+/* Chromium makes scroll containers keyboard-focusable; a ring around the
+   whole panel is noise, not a control focus */
+:is(.sheet-inner, .np-inner, .toc-inner, .search-results, .shorts-feed):focus-visible{ outline: none; }
+dialog:focus-visible{ outline: none; }
 .toc-title{
   margin: 4px 0 2px;
   font-size: 22px;
@@ -2274,6 +2429,9 @@ html.theme-vt::view-transition-new(root){
   /* discovery reads as a column — same 640 cap as the sheets */
   .pick-card,
   .chart-list{ max-inline-size: 640px; margin-inline: auto; }
+  /* the banner caps with them: 704 = 640 card + two 32px gutters */
+  .banner-track,
+  .banner-dots{ max-inline-size: 704px; margin-inline: auto; }
   .sheet-inner{ max-inline-size: 760px; margin-inline: auto; }
   .sheet{ max-block-size: 90dvh; }
   .toc-inner{ max-inline-size: 560px; margin-inline: auto; }
