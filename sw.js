@@ -1,7 +1,7 @@
 /* SdabNovel offline shell.
    Network-first for the app shell so a new deploy is never trapped behind a stale
    cache; stale-while-revalidate for covers, icons and web fonts. */
-const CACHE = "sdabnovel-v7";
+const CACHE = "sdabnovel-v8";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:

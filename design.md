@@ -192,7 +192,7 @@ catalogue section — the panel *is* the catalogue.
 │ │ Title    Title      │ │
 │ ╰─────────────────────╯ │
 └─────────────────────────┘
-│ (⌂  ▤  ⌕  ⛉)            │  floating glass capsule
+│ (⌂  ▤  ⌕  ⛉)            │  full-bleed glass tab bar
 ```
 
 - **Home opens on a rotating banner; the search lives in the bar.** On home
@@ -229,10 +229,14 @@ catalogue section — the panel *is* the catalogue.
   of scroll.
 - Four dock items: Home, Shorts, Search, Library — icons only, no visible
   labels; the names live in each button's `aria-label`. Search is an action,
-  not a view. The dock is a **floating glass capsule** (12px inset, 460px cap,
-  radius 30, soft shadow). The selected item rides a **glossy gradient orb**
-  (warm orange → accent → deep vermilion at 140°, light top rim, accent
-  under-glow) with a white solid glyph; idle items are outlines in `--muted`.
+  not a view. The dock is a **full-bleed glass tab bar**: flush to both screen
+  edges and the bottom (58px + safe area, no radius), frosted at
+  blur(21px) saturate(2.1) with a lit top edge, a hairline ring and a crisp
+  seam where it meets scrolled content; the item grid is capped at 520px and
+  centred, so it never stretches on desktop. The selected item is a **quiet
+  tinted pill** — `--link` at 14% fill with a 24% hairline ring and the
+  accent-filled glyph — the same button language as the seal, with no
+  gradient or glow on the glass; idle items are outlines in `--muted`.
   Tabs remember their scroll
   position while you switch (instant restore, never smooth); re-tapping the
   active tab returns to the top, as on iOS.

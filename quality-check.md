@@ -664,3 +664,21 @@ Kept from the attempt (quiet, no restructure):
 | Reduce motion | switch on → aria-pressed, `html.reduce-motion`, pref "reduce"; off → all cleared; banner interval now also stands down while reduced; OS-reduce shows the row on with a toast on attempted change |
 | Grabber | 36×4 pill centred in the player's top bar |
 | Console | empty |
+
+## Dock — full-bleed glass tab bar — 2026-12-10
+
+| Check | Result |
+| --- | --- |
+| Shape | fixed at `inset: auto 0 0`, radius 0, no side insets; measured x=0, width = viewport, height 58 + safe area |
+| Material | glass at blur(21px) saturate(2.1); stacked shadow — lit top edge (.5px white 22%), hairline ring, a crisp `--line` seam against content, and a soft upward falloff; no outer capsule shadow |
+| Content | item grid capped at 520px and centred (full width at phones) |
+
+## Dock — losing the orange slab — 2026-12-10 ("orange makes it look cheap")
+
+| Check | Result |
+| --- | --- |
+| Active state | the glossy gradient orb is gone; the selected tab is a flat `--link` 14% pill with a 24% hairline ring and the accent-filled glyph — verified: no gradient (`background-image: none`), ring present, glyph `rgb(255,106,61)` |
+| Light theme | pale terracotta pill with the vermilion glyph, matching the seal's tinted language |
+| Console / overflow | clean; 0 overflow |
+| Chrome offsets | player pill resits 66px up (8px above the bar), toast 80 / 152 with player, Shorts actions 80 — all re-measured |
+| Console / overflow | clean; 0 overflow |
