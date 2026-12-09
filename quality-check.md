@@ -4,7 +4,7 @@ Verification against `design.md`. Each row states how it was checked. Rows
 marked **unverified** were not measurable in this environment and must not be
 reported as passing.
 
-Last run: 2026-12-08. Viewport 406×662 CSS px (390px layout width after the
+Last run: 2026-12-09. Viewport 406×662 CSS px (390px layout width after the
 scrollbar), Chromium via the in-app browser. The browser surface was **hidden**
 (no visible viewport), so this run is measurement-only — no screenshots exist
 for this redesign.
@@ -115,6 +115,41 @@ baseline); Shorts quote on the shade (≥88% black); seal glyph `--link` on
 | Smoothness pass (main-thread work out of the transition) | sheet DOM pre-built before `startViewTransition`; recents sync deferred — verified `localStorage` recents null at 100ms, written at ~900ms; one transition call; `is-morph` + `animation:none` still hold |
 | Blur suppression under modals | `dock-glass` `backdrop-filter: none` while `has-modal`, restored to `blur(24px) saturate(1.8)` on close; backdrop fade animation removed so the blurred scrim is rasterised once |
 | Cached scrollbar width | `sbw` measured on load/resize; `openSheet` no longer reads `clientWidth` inside the snapshot callback |
+
+| Search match highlight | typing "empress" renders `<mark>Empress</mark>` in accent ink inside the row title |
+| Cover fade-in | 35 page images marked `.img-fade`; the decoded pair reveals immediately, lazy covers fade on load (MutationObserver covers dynamically built cards) |
+| Chapter-turn crossfade | jumping to the next chapter flips the label, adds `is-turning` and removes it by ~320ms; `turnText` keyframes present |
+| Chip + rail polish | selected chip computes `chipPop`; mini rails snap at card starts (`x proximity`); active Short's cover settles from 1.05 → 1 |
+| Selection colour | accent-tinted `::selection` in both themes |
+| Console after the batch | clean |
+
+## Front-end + transition pass (2026-12-08)
+
+| Check | Evidence |
+| --- | --- |
+| Panel exits | details X adds `is-closing`, dialog still open at 100ms, closed by ~340ms; player X the same (`is-closing` true at 100ms); TOC and search use the same helper (240/180ms) |
+| Re-entry safety | `openSheet` clears `__closeTimer` and `is-closing`, so reopening during an exit never closes fresh content |
+| Play demo handoff | one tap: demo starts, drawer closed, `np.open` true — the sheet no longer sits behind the player |
+| Shorts choreography | `.short.is-active .short-copy` computes `animation: shortIn` (14px + fade, spring) each activation; actions stagger 60ms behind |
+| Press feedback | mini cards press-scale their art; dock icons compress to .9; chapter rows ease their selected colors |
+| Console after all flows | clean |
+
+## Motion perfection pass (2026-12-08)
+
+| Check | Evidence |
+| --- | --- |
+| Duration tokens | 23 `var(--d-*)` uses; zero literal durations left in any `transition` declaration (grep) |
+| Engine fills via transform | `#playerFill` moves `scaleX(0.0094 → 0.0095)` over 1.3s; pause leaves the transform frozen with **0** `paintPlayer` calls and no post-pause creep |
+| Scrub fast path | range `input` → **0** full paints, position label updates; `change` → exactly **1** paint |
+| Save throttling | localStorage write every 2s via the loop; hidden tab driven by a 1s interval (rAF is frozen) |
+| Karaoke layers | base/read texts identical; read layer clipped by `--read`; updates gated to Text page at 4Hz; base contrast 3.13 (19px/700 large-text 3:1), read 19.78 |
+| Continue → player (now a plain slide) | the poster-fly morph and its shared element were **removed at the user's request**: opening costs **0 view-transition calls**, the player rises with `npIn`; the same for the detail sheet (`sheetUp`, 0 calls). The theme reveal still uses exactly 1 call with `theme-vt` scoped |
+| Theme VT scoping | `html.theme-vt` present during toggle, removed after; the only remaining view transition is the circular theme reveal |
+| Hero aura crossfade | alternates `aura-b` with `--aura-a/--aura-b` (verified #ae6b31 then #ca4f21), opacity layers only |
+| Pager flick | 28px high-velocity flick flips Poster→Text→Poster (dot 1 then 0); distance path unchanged; environment caveat: hidden-page timers stretch a 20ms gesture to ~1s, so velocity must be tested same-tick |
+| 目录 persistence | first row node identity survives close/reopen (no rebuild, no re-stagger) |
+| Focus/scroll hardening | hero centring only on `:focus-visible`; player restores opener focus with `preventScroll`; observed 970px jumps traced to the browser's scroll restoration plus the live user scrolling the preview — not to app code |
+| Console | clean after all of the above |
 
 ## Demo player (2026-12-09, at the user's direction — simulated, labelled)
 
@@ -232,10 +267,10 @@ Image budget: 19 covers = 456KB; shell HTML+CSS+JS = 57KB; icons not loaded on t
    style, a geometry measurement, or a scripted interaction. Whether the cover
    shelf, the aura wash, and the seal actually *look* good is unverified. This
    is the largest risk and must be closed before the design is called done.
-2. **Desktop (≥760px) is unverified.** The 1080px container, 4-up grid,
+2. ~~Desktop unverified~~ — resolved 2026-12-09 via 1280px iframe (1080 bar, 5-col grid, 319px hero, no overflow). Original note: The 1080px container, 4-up grid,
    `340px` hero basis and centered 760px sheet are written but never measured;
    the automation viewport could not be resized.
-3. **Scroll-driven bar title is rule-verified, not event-verified.** Forcing
+3. ~~Scroll-title event path~~ — still rule-verified only on this hidden surface. Forcing
    `html.is-scrolled` produces opacity 1 on the title (with transitions off);
    the scroll listener path could not run in a hidden page.
 4. **Focus rings are unverified visually** — rules exist globally and on
@@ -249,3 +284,77 @@ Image budget: 19 covers = 456KB; shell HTML+CSS+JS = 57KB; icons not loaded on t
    choice is unverified by eye.
 8. **Performance is unmeasured.** Static files, no framework, images lazy below
    the hero — inference, not a measurement.
+
+## Functions pass (2026-12-08)
+
+| Check | Evidence |
+| --- | --- |
+| Per-book resume | book A advanced to 17,229s and book B to 60s independently; `startDemo(A, 1, resume)` reopened at 17,229s / Chapter 10; the sheet printed "Resume at Chapter 10 · 4:47:09"; both keys persist |
+| Bookmarks | two marks stored (second +10s), rendered newest-first ("Chapter 10 · 4:47:21"), × removed one, 5s duplicate guard and 20 cap in code |
+| Related rail | Renegade Immortal (Xianxia) shows 2 peers; tapping lands on Alchemy Emperor's sheet with the `content-in` swap |
+| Genre index | All genres chip → 21 rows with counts; picking Romance filters to 3 books, closes the sheet and marks the chip |
+| Copy + deep link | clipboard captured `…/index.html?book=the-god-eater`, toast `.show`; loading `?book=remarried-empress` opened that sheet on boot |
+| Settings | Dark stores and paints its segment; Auto clears the key and follows the OS; progress clear hides the player and removes `sdabnovel-player` + `progress` with a "Cleared" toast |
+| Keyboard | ArrowRight 0→16s, Space paused, all keys blocked while a dialog is open |
+| New-surface contrast | settings row 16.6 / small 5.54 / active segment 19.29 / note 5.87; genre name 16.6 / count 5.54 / meta 5.87 |
+| New targets | set rows 48, genre rows 48, seg buttons 40, sheet-copy 44, bookmarks jump 48 / delete 44 |
+| Console | clean through all of the above |
+
+## Polish pass (2026-12-09)
+
+| Check | Evidence |
+| --- | --- |
+| Chips affordance | mask gradient present (`chipMask: true` on a fresh load); `.is-end` toggles after scrolling to the end; `selectGenre` scrolled the chip rail to 382px and revealed the chip |
+| Hero dots | 6 buttons with "Show {title}" labels, exactly 1 `aria-current`; centred card 3 activates dot index 2; row height 24 |
+| 目录 guard | computed `max-block-size` resolves to 199.68px at 662px height (the `max(132px, …)` form is active) |
+| Toast anchoring | 124px above the bottom with the player visible; rule falls back to 76px (measured after progress clear earlier) |
+| Deep link lifecycle | `?book=hidden-marriage` opens the sheet on boot; closing leaves `location.search` empty |
+| Dead code | `.sheet-note` rules and `@keyframes iconSwap` removed; `#themeToggle` remnants gone |
+| Desktop metrics (1280 iframe) | bar 1080, 5-column grid, hero 319, hero-dot row 24, page overflow 0 |
+| Media blocks | `prefers-reduced-motion` and `prefers-reduced-transparency` blocks present in the parsed stylesheet |
+| Light theme | aura `::before` at 0.34 opacity as designed; theme classes correct |
+| Stale-SW trap (new) | the 1280 iframe served a pre-mask stylesheet from an old service-worker cache — unregistering + clearing `caches` restored current CSS; SW cache bumped to `sdabnovel-v3` |
+| Console | clean across all probes |
+
+## Homepage iOS pass — 2026-12-09
+
+Supersedes the chrome rows above where they disagree (bar `h1`, dot pill,
+toast offsets, dock height).
+
+| Check | Result |
+| --- | --- |
+| Large title | 34px/700 at y=52 under the 52px bar; bar title opacity 0 at rest; `html.title-inline` flips when the title bottom crosses the bar (scrollY 32 → 52 in the probe) |
+| One heading per view | Home `H1 Discover`, Library `H1 Library` (hidden view); the bar title is a `p` with `aria-hidden` |
+| Tab re-tap | active-tab click calls `scrollTo({top:0, behavior:'smooth'})` and does not switch views |
+| Floating dock | capsule 382×62 at x=12, 10px above the bottom at 406px; 296 at 320px; capped 460 and centred at 768/1280; radius 30; active tint `--link` |
+| Player pill | 382×60 at x=12, bottom 80, 8px above the dock, radius 22; workspace padding 184 |
+| Contrast (transitions off) | light: active 5.79, idle 5.52, glyph 5.36, title 18.8; dark: 6.63 / 5.78 / 7.38 / 19.3 against the composited glass |
+| Shorts clearance | copy 88 / actions 94 above the safe area → 16 / 22px over the dock top |
+| Toast | 94 normally, 166 with a player → 28 / 32px clearance |
+| Hero dots | 7px, active 85% ink, idle 20%; labels and `aria-current` unchanged |
+| Eyebrow | "New this week", 13px/600, no uppercase |
+| Overflow | 0 at 320 / 406 / 768 / 1280; console clean |
+
+## Motion craft pass — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| `[hidden]` bug (found + fixed) | author `display` rules beat the UA `hidden` rule: the empty player pill and "Show all" were always on screen. Base `[hidden]{display:none!important}` added; cold start (player/progress cleared) now shows player `display:none, h=0`, no Continue section, "Show all" `display:none`; filter flow re-checked (Romance → flex 40px, reset → none) |
+| Player entrance | `playerIn` on `#player:not([hidden])`; starting a second book toggles `is-swapping` → `playerSwap` on art + meta |
+| Continue card | `cardIn` present on build |
+| Section head | filter click toggles `is-swapping` on `.sec-head` and the grid; `gridSwap` in `getAnimations()` |
+| Press highlights | rules parsed: covers `::before` at 7% on `:active`, hero card `scale: .97`, dot `scale: .75`. `:active` itself **unverified** (no pointer in this surface) |
+| Scroll-driven aura | two `auraDrift` animations on a real `ScrollTimeline`, range 0–640px; `@supports (animation-timeline: scroll())` guard; reduced-motion block sets `animation: none` on both layers |
+| Typography | `text-wrap: pretty` on grid titles |
+| Overflow / console | 0 at 406; console clean |
+
+## App-behaviour pass — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Tab scroll memory | Home 900 → Library opens 0 → scroll Library to 100 → Home restores 900 → Library restores 100. Stored before the old view hides (hiding clamps `scrollY` to 0); restore uses `behavior:'instant'` because `scroll-behavior:smooth` froze the two-arg form in the hidden tab |
+| Re-tap | still calls `scrollTo({top:0, behavior:'smooth'})` and stays on the view |
+| Mini card meta | 10 rail cards, all with `.mini-author`; card 168px tall |
+| Reduced transparency | `.player` joins the media block: no backdrop blur, `--bg-2` fill |
+| Dialog semantics | settings gear and dock search carry `aria-haspopup="dialog"` |
+| Overflow / console | 0 at 406; console clean |

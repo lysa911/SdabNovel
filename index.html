@@ -38,16 +38,16 @@
 
 <header class="app-bar" id="appBar">
   <div class="bar-row">
-    <h1 class="bar-title" id="barTitle">Discover</h1>
-    <button class="glyph-btn" id="themeToggle" aria-label="Switch appearance">
-      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
-      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+    <p class="bar-title" id="barTitle" aria-hidden="true">Discover</p>
+    <button class="glyph-btn" id="settingsBtn" aria-label="Settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg>
     </button>
   </div>
 </header>
 
 <main class="workspace" id="mainContent" tabindex="-1">
   <div class="view is-active" id="viewHome" data-view="home">
+    <h1 class="large-title">Discover</h1>
 
     <section class="sec continue-sec" id="continueSec" aria-labelledby="continueTitle" hidden>
       <div class="sec-head"><h2 id="continueTitle">Continue</h2><span class="demo-tag">Demo audio</span></div>
@@ -57,7 +57,7 @@
     <section class="hero" id="hero" aria-label="New this week">
       <p class="eyebrow">New this week</p>
       <div class="hero-track" id="heroTrack"></div>
-      <div class="hero-dots" id="heroDots" aria-hidden="true"></div>
+      <div class="hero-dots" id="heroDots" role="group" aria-label="Featured books"></div>
     </section>
 
     <section class="sec" id="recentSec" aria-labelledby="recentTitle" hidden>
@@ -70,12 +70,16 @@
       <div class="mini-rail" id="savedRow"></div>
     </section>
 
-    <section class="sec" aria-label="Filter by genre">
-      <div class="chips" id="genreChips"></div>
+    <section class="sec genre-sec" aria-labelledby="genreTitle">
+      <div class="sec-head"><h2 id="genreTitle">Browse by genre</h2><button class="sec-link" id="genresOpen" type="button">All genres</button></div>
+      <div class="genre-rail" id="genreRail" role="group" aria-label="Genres"></div>
     </section>
 
     <section class="sec" aria-labelledby="allTitle">
-      <div class="sec-head"><h2 id="allTitle">All books</h2><span class="sec-count" id="gridCount"></span></div>
+      <div class="sec-head">
+        <h2 id="allTitle">All books</h2>
+        <span class="sec-tail"><span class="sec-count" id="gridCount"></span><button class="sec-link" id="gridReset" type="button" hidden>Show all</button></span>
+      </div>
       <div class="grid" id="bookGrid"></div>
     </section>
 
@@ -92,6 +96,7 @@
   </div>
 
   <div class="view view-page" id="viewLibrary" data-view="library">
+    <h1 class="large-title">Library</h1>
     <p class="page-note">Saved on this device. Audio is simulated for this demo.</p>
     <div class="grid" id="libraryGrid"></div>
   </div>
@@ -114,7 +119,7 @@
   <div class="dock-items">
     <button class="dock-item is-active" data-view-btn="home" aria-label="Home" aria-current="page"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.1a1.8 1.8 0 0 1 2.2 0l7.3 5.6a1.8 1.8 0 0 1 .6 1.4V19a2 2 0 0 1-2 2h-3.6v-4.9a3.4 3.4 0 0 0-6.8 0V21H5a2 2 0 0 1-2-2v-8.9c0-.54.24-1.05.6-1.4Z"/></svg></span><span class="dock-label">Home</span></button>
     <button class="dock-item" data-view-btn="shorts" aria-label="Shorts"><span class="dock-ic"><svg class="d-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg><svg class="d-fill" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 3.5h7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4Zm1.5 5.7v5.6l5.6-2.8Z"/></svg></span><span class="dock-label">Shorts</span></button>
-    <button class="dock-item" aria-label="Search" id="dockSearch"><span class="dock-ic"><svg class="i-stroke" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg></span><span class="dock-label">Search</span></button>
+    <button class="dock-item" aria-label="Search" id="dockSearch" aria-haspopup="dialog"><span class="dock-ic"><svg class="i-stroke" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg></span><span class="dock-label">Search</span></button>
     <button class="dock-item" aria-label="Library" data-view-btn="library"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6.4 2.8h11.2A1.4 1.4 0 0 1 19 4.2V20a1 1 0 0 1-1.55.83L12 17.4l-5.45 3.43A1 1 0 0 1 5 20V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span><span class="dock-label">Library</span></button>
   </div>
 </nav>
@@ -146,7 +151,7 @@
       </div>
       <div class="np-page" id="pageText" aria-label="Text" aria-hidden="true">
         <p class="np-label" id="npLabel"></p>
-        <p class="np-passage" id="npPassage"></p>
+        <p class="np-passage" id="npPassage"><span class="np-passage-base" id="npPassageBase"></span><span class="np-passage-read" id="npPassageRead" aria-hidden="true"></span></p>
         <p class="np-note">Sample text · demo sync</p>
         <p class="np-blurb" id="npBlurb"></p>
       </div>
@@ -196,7 +201,57 @@
     </button>
     <h2 class="toc-title" id="tocTitle">Chapters</h2>
     <p class="toc-meta" id="tocMeta"></p>
+    <button class="toc-bookmark" id="tocBookmark" type="button">Bookmark this position</button>
     <div class="np-list" id="npList" role="list" aria-label="Chapters"></div>
+    <h3 class="sub-head toc-sub">Bookmarks</h3>
+    <div class="bm-list" id="bmList"></div>
+  </div>
+</dialog>
+
+<dialog class="sheet genres" id="genresSheet" aria-labelledby="genresTitle">
+  <div class="sheet-inner genres-inner" tabindex="-1" autofocus>
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <button class="sheet-close" id="genresClose" aria-label="Close genres">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+    <h2 class="toc-title" id="genresTitle">All genres</h2>
+    <p class="toc-meta" id="genresMeta"></p>
+    <div class="genre-list" id="genreList"></div>
+  </div>
+</dialog>
+
+<dialog class="sheet settings" id="settingsSheet" aria-labelledby="settingsTitle">
+  <div class="sheet-inner settings-inner" tabindex="-1" autofocus>
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <button class="sheet-close" id="settingsClose" aria-label="Close settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+    <h2 class="toc-title" id="settingsTitle">Settings</h2>
+    <p class="toc-meta">SdabNovel · demo</p>
+
+    <h3 class="sub-head">Appearance</h3>
+    <div class="seg" id="themeSeg" role="group" aria-label="Appearance">
+      <button type="button" data-theme-mode="auto">Auto</button>
+      <button type="button" data-theme-mode="light">Light</button>
+      <button type="button" data-theme-mode="dark">Dark</button>
+    </div>
+
+    <h3 class="sub-head">Data</h3>
+    <div class="set-list" id="setList">
+      <button class="set-row" type="button" data-clear="progress"><span>Clear listening progress</span></button>
+      <button class="set-row" type="button" data-clear="recents"><span>Clear recently opened</span></button>
+      <button class="set-row" type="button" data-clear="bookmarks"><span>Clear bookmarks</span></button>
+      <button class="set-row" type="button" data-clear="saved"><span>Clear saved books</span></button>
+    </div>
+
+    <h3 class="sub-head">Keyboard</h3>
+    <div class="set-list">
+      <div class="set-row"><span>Play / pause</span><small>Space</small></div>
+      <div class="set-row"><span>Seek back / forward</span><small>← →</small></div>
+      <div class="set-row"><span>Search</span><small>⌘K / Ctrl K</small></div>
+    </div>
+
+    <p class="settings-note">Demo audio is simulated. No recordings are connected.</p>
   </div>
 </dialog>
 

@@ -75,7 +75,10 @@ function setTheme(dark, persist = true, origin){
     if (persist) localStorage.setItem("sdabnovel-theme", dark ? "dark" : "light");
   };
   if (document.startViewTransition && !reduceMotion){
+    themeRoot.classList.add("theme-vt");
     const vt = document.startViewTransition(apply);
+    vt.finished.finally(() => themeRoot.classList.remove("theme-vt"));
+    setTimeout(() => themeRoot.classList.remove("theme-vt"), 1200);
     if (origin){
       const r = Math.hypot(Math.max(origin.x, innerWidth - origin.x), Math.max(origin.y, innerHeight - origin.y));
       vt.ready.then(() => {
@@ -89,18 +92,9 @@ function setTheme(dark, persist = true, origin){
     apply();
   }
 }
-document.getElementById("themeToggle").addEventListener("click", e => {
-  const btn = e.currentTarget;
-  const b = btn.getBoundingClientRect();
-  btn.classList.remove("is-switching");
-  void btn.offsetWidth;
-  btn.classList.add("is-switching");
-  setTimeout(() => btn.classList.remove("is-switching"), 460);
-  setTheme(!themeRoot.classList.contains("theme-dark"), true, { x: b.left + b.width / 2, y: b.top + b.height / 2 });
-});
-
 /* ---------- shared state ---------- */
 let currentView = "home";
+const viewScroll = { home: 0, library: 0 };
 let currentBook = bySlug["renegade-immortal"];
 let currentChapterNo = 1;
 
@@ -117,6 +111,8 @@ window.addEventListener("resize", () => {
 });
 
 function openSheet(dialog, opener){
+  clearTimeout(dialog.__closeTimer);
+  dialog.classList.remove("is-closing");
   if (!dialog.open) dialog.showModal();
   if (!root.classList.contains("has-modal")){
     if (sbw > 0) root.style.paddingInlineEnd = sbw + "px";
@@ -130,12 +126,20 @@ function closeSheet(dialog){
     root.style.paddingInlineEnd = "";
   }
 }
+function animateClose(dialog, ms = 240){
+  if (!dialog.open) return;
+  if (reduceMotion){ closeSheet(dialog); return; }
+  dialog.classList.add("is-closing");
+  clearTimeout(dialog.__closeTimer);
+  dialog.__closeTimer = setTimeout(() => closeSheet(dialog), ms);
+}
 
 /* ---------- views + dock ---------- */
 const views = document.querySelectorAll(".view");
 function setView(name){
   if (!VIEW_TITLES.hasOwnProperty(name)) name = "home";
   const prev = currentView;
+  const prevY = window.scrollY; // read before hiding the old view clamps it
   currentView = name;
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));
   barTitle.textContent = VIEW_TITLES[name] || "";
@@ -153,20 +157,38 @@ function setView(name){
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
-  if (name !== "shorts") window.scrollTo(0, 0);
+  // tabs remember where you were, as on iOS — instant, never smooth
+  if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
+  if (name !== "shorts") window.scrollTo({ top: viewScroll[name] || 0, behavior: "instant" });
+  paintTitle();
 }
-document.querySelectorAll("[data-view-btn]").forEach(b => b.addEventListener("click", () => setView(b.dataset.viewBtn)));
+document.querySelectorAll("[data-view-btn]").forEach(b => b.addEventListener("click", () => {
+  // tapping the active tab again returns to the top, as on iOS
+  if (b.dataset.viewBtn === currentView){
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+    return;
+  }
+  setView(b.dataset.viewBtn);
+}));
 
-/* compact title once the page scrolls */
+/* the bar title takes over once the large title scrolls under the bar */
+const appBar = document.getElementById("appBar");
+function paintTitle(){
+  const large = document.querySelector(".view.is-active .large-title");
+  if (!large){ themeRoot.classList.add("title-inline"); return; }
+  themeRoot.classList.toggle("title-inline", large.getBoundingClientRect().bottom <= appBar.getBoundingClientRect().bottom + 4);
+}
 let scrollTick = false;
 window.addEventListener("scroll", () => {
   if (scrollTick) return;
   scrollTick = true;
   requestAnimationFrame(() => {
     document.documentElement.classList.toggle("is-scrolled", window.scrollY > 28);
+    paintTitle();
     scrollTick = false;
   });
 }, { passive: true });
+window.addEventListener("resize", paintTitle);
 
 /* ---------- hero: paged cover shelf ---------- */
 const hero = document.getElementById("hero");
@@ -192,11 +214,24 @@ function buildHero(){
         <span class="hero-title">${b.t}</span>
         <span class="hero-author">${b.a}</span>
       </span>`;
-    el.addEventListener("click", () => openDrawer(b, el.querySelector("img")));
-    el.addEventListener("focus", () => el.scrollIntoView({ inline: "center", block: "nearest", behavior: reduceMotion ? "auto" : "smooth" }));
+    el.addEventListener("click", () => openDrawer(b));
+    el.addEventListener("focus", () => {
+      // keyboard users get the card centred; focus restoration after a dialog
+      // must not scroll the page
+      if (el.matches(":focus-visible")) {
+        el.scrollIntoView({ inline: "center", block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      }
+    });
     heroTrack.appendChild(el);
-    const dot = document.createElement("span");
+    const dot = document.createElement("button");
+    dot.type = "button";
     dot.className = "hero-dot";
+    dot.setAttribute("aria-label", `Show ${b.t}`);
+    dot.addEventListener("click", () => el.scrollIntoView({
+      inline: "center",
+      block: "nearest",
+      behavior: reduceMotion ? "auto" : "smooth"
+    }));
     heroDots.appendChild(dot);
     return el;
   });
@@ -204,7 +239,18 @@ function buildHero(){
   heroTrack.addEventListener("scroll", () => requestAnimationFrame(() => paintHero()), { passive: true });
 }
 
-let auraNow = "", auraTimer = 0;
+let auraNow = "", auraTimer = 0, auraVisible = "a";
+function applyAura(val){
+  if (auraVisible === "a"){
+    hero.style.setProperty("--aura-b", val);
+    hero.classList.add("aura-b");
+    auraVisible = "b";
+  } else {
+    hero.style.setProperty("--aura-a", val);
+    hero.classList.remove("aura-b");
+    auraVisible = "a";
+  }
+}
 function paintHero(immediate){
   if (!heroCards.length) return;
   const mid = heroTrack.scrollLeft + heroTrack.clientWidth / 2;
@@ -226,20 +272,31 @@ function paintHero(immediate){
       if (img) img.style.transform = `translate3d(${(-off * 12).toFixed(1)}px, 0, 0) scale(1.055)`;
     });
   }
-  [...heroDots.children].forEach((d, i) => d.classList.toggle("is-on", i === best));
+  [...heroDots.children].forEach((dot, i) => {
+    const on = i === best;
+    dot.classList.toggle("is-on", on);
+    if (on) dot.setAttribute("aria-current", "true"); else dot.removeAttribute("aria-current");
+  });
   const want = heroCards[best].style.getPropertyValue("--aura").trim();
   if (!want || want === auraNow) return;
   auraNow = want;
   // One repaint per settled swipe, not one per scroll frame.
   clearTimeout(auraTimer);
-  if (immediate) hero.style.setProperty("--aura", want);
-  else auraTimer = setTimeout(() => hero.style.setProperty("--aura", want), 90);
+  if (immediate){
+    hero.style.setProperty("--aura-a", want);
+    hero.classList.remove("aura-b");
+    auraVisible = "a";
+  } else {
+    auraTimer = setTimeout(() => applyAura(want), 90);
+  }
 }
 
-/* ---------- genre chips + catalogue ---------- */
-const chipsEl = document.getElementById("genreChips");
+/* ---------- genre picker + catalogue ---------- */
+const genreRail = document.getElementById("genreRail");
 const gridEl = document.getElementById("bookGrid");
 const gridCount = document.getElementById("gridCount");
+const allTitle = document.getElementById("allTitle");
+const gridReset = document.getElementById("gridReset");
 let activeTag = null;
 
 function topTags(n){
@@ -248,21 +305,80 @@ function topTags(n){
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(e => e[0]);
 }
 
-function buildChips(){
-  chipsEl.innerHTML = "";
-  ["All", ...topTags(7)].forEach(tag => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "chip";
-    btn.textContent = tag;
-    btn.setAttribute("aria-pressed", String((tag === "All" && !activeTag) || tag === activeTag));
-    btn.addEventListener("click", () => {
-      activeTag = tag === "All" || tag === activeTag ? null : tag;
-      [...chipsEl.children].forEach(c => c.setAttribute("aria-pressed", String((c.textContent === "All" && !activeTag) || c.textContent === activeTag)));
-      renderGrid();
-    });
-    chipsEl.appendChild(btn);
+function genreBooks(tag){ return books.filter(b => b.tags.includes(tag)); }
+
+/* one glyph per top genre; the long tail falls back to a bookmark */
+const GENRE_ICONS = {
+  Action: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+  Fantasy: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.4L12 17l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M18.4 15.6l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  Adventure: '<circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8l-2 4.4-4.4 2 2-4.4z"/>',
+  Drama: '<path d="M4 6h16v6a8 8 0 0 1-16 0z"/><path d="M9 10.4h.01M15 10.4h.01"/><path d="M9.5 13.6q2.5 2.4 5 0"/>',
+  Romance: '<path d="M12 20s-6.5-4.2-8.4-8A4.9 4.9 0 0 1 12 7.6 4.9 4.9 0 0 1 20.4 12c-1.9 3.8-8.4 8-8.4 8z"/>',
+  "Sci-fi": '<circle cx="12" cy="12" r="4.4"/><ellipse cx="12" cy="12" rx="9.2" ry="3.4" transform="rotate(-22 12 12)"/>',
+  Xianxia: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a4.25 4.25 0 0 1 0 8.5 4.25 4.25 0 0 0 0 8.5"/><path d="M12 7.7h.01M12 16.3h.01"/>'
+};
+const GENRE_ICON_DEFAULT = '<path d="M6 4h12v16l-6-4-6 4z"/>';
+
+function genreIcon(tag){
+  return `<span class="genre-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${GENRE_ICONS[tag] || GENRE_ICON_DEFAULT}</svg></span>`;
+}
+function genreAura(tag){
+  const list = genreBooks(tag);
+  return list.length ? list[0].c : "#2e2e6b";
+}
+function genreCountText(n){ return n === 1 ? "1 book" : n + " books"; }
+
+function genrePick(tag, onPick){
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "genre-pick";
+  btn.dataset.tag = tag;
+  btn.style.setProperty("--aura", genreAura(tag));
+  btn.setAttribute("aria-pressed", String(tag === activeTag));
+  btn.setAttribute("aria-label", `${tag}, ${genreCountText(genreBooks(tag).length)}`);
+  btn.innerHTML = `
+    ${genreIcon(tag)}
+    <span class="genre-name"></span>`;
+  btn.querySelector(".genre-name").textContent = tag;
+  btn.addEventListener("click", onPick);
+  return btn;
+}
+
+function genreRow(tag, onPick){
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = "genre-row";
+  row.dataset.tag = tag;
+  row.style.setProperty("--aura", genreAura(tag));
+  row.setAttribute("aria-pressed", String(tag === activeTag));
+  row.innerHTML = `
+    ${genreIcon(tag)}
+    <span class="genre-name"></span>
+    <span class="genre-tail"><span class="genre-count">${genreCountText(genreBooks(tag).length)}</span><svg class="genre-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
+  row.querySelector(".genre-name").textContent = tag;
+  row.addEventListener("click", onPick);
+  return row;
+}
+
+function updateRailFade(){
+  genreRail.classList.toggle("is-end", genreRail.scrollLeft + genreRail.clientWidth >= genreRail.scrollWidth - 2);
+}
+
+function buildGenrePicker(){
+  genreRail.innerHTML = "";
+  topTags(7).forEach(tag => {
+    genreRail.appendChild(genrePick(tag, () => setGenre(tag === activeTag ? null : tag)));
   });
+  genreRail.addEventListener("scroll", updateRailFade, { passive: true });
+  updateRailFade();
+}
+
+function setGenre(tag){
+  activeTag = tag;
+  document.querySelectorAll(".genre-pick[data-tag], .genre-row[data-tag]").forEach(el => {
+    el.setAttribute("aria-pressed", String(el.dataset.tag === activeTag));
+  });
+  renderGrid();
 }
 
 function gridCard(b, mark = false){
@@ -280,22 +396,155 @@ function gridCard(b, mark = false){
     </span>
     <span class="grid-title">${b.t}</span>
     <span class="grid-author">${b.a}</span>`;
-  el.addEventListener("click", () => openDrawer(b, el.querySelector("img")));
+  el.addEventListener("click", () => openDrawer(b));
   return el;
 }
 
 function renderGrid(){
-  const list = activeTag ? books.filter(b => b.tags.includes(activeTag)) : books;
+  const list = activeTag ? genreBooks(activeTag) : books;
+  const allHead = allTitle.closest(".sec-head");
   gridEl.classList.remove("is-swapping");
+  allHead.classList.remove("is-swapping");
   gridEl.innerHTML = "";
   list.forEach(b => gridEl.appendChild(gridCard(b, true)));
+  allTitle.textContent = activeTag || "All books";
   gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
+  gridReset.hidden = !activeTag;
   if (!reduceMotion){
     void gridEl.offsetWidth;
     gridEl.classList.add("is-swapping");
-    setTimeout(() => gridEl.classList.remove("is-swapping"), 320);
+    allHead.classList.add("is-swapping");
+    setTimeout(() => {
+      gridEl.classList.remove("is-swapping");
+      allHead.classList.remove("is-swapping");
+    }, 320);
   }
 }
+
+/* ---------- settings ---------- */
+const settingsSheet = document.getElementById("settingsSheet");
+const themeSeg = document.getElementById("themeSeg");
+const CLEAR_KEYS = {
+  progress: "sdabnovel-progress",
+  recents: "sdabnovel-recent-opened",
+  bookmarks: "sdabnovel-bookmarks",
+  saved: "sdabnovel-saved"
+};
+
+function paintThemeSeg(){
+  const mode = localStorage.getItem("sdabnovel-theme") || "auto";
+  themeSeg.querySelectorAll("[data-theme-mode]").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.themeMode === mode));
+  });
+}
+
+themeSeg.addEventListener("click", e => {
+  const btn = e.target.closest("[data-theme-mode]");
+  if (!btn) return;
+  const mode = btn.dataset.themeMode;
+  const r = btn.getBoundingClientRect();
+  const origin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  if (mode === "auto"){
+    localStorage.removeItem("sdabnovel-theme");
+    setTheme(systemTheme.matches, false, origin);
+  } else {
+    // persist before the transition run so the segment paints correctly
+    localStorage.setItem("sdabnovel-theme", mode);
+    setTheme(mode === "dark", false, origin);
+  }
+  paintThemeSeg();
+});
+
+document.getElementById("settingsBtn").addEventListener("click", () => {
+  paintThemeSeg();
+  openSheet(settingsSheet);
+});
+document.getElementById("settingsClose").addEventListener("click", () => animateClose(settingsSheet));
+settingsSheet.addEventListener("click", e => { if (e.target === settingsSheet) animateClose(settingsSheet); });
+settingsSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(settingsSheet); });
+
+let clearTimer = 0;
+document.getElementById("setList").addEventListener("click", e => {
+  const row = e.target.closest(".set-row");
+  if (!row || !row.dataset.clear) return;
+  const label = row.querySelector("span");
+  if (!row.dataset.label) row.dataset.label = label.textContent;
+  if (!row.classList.contains("is-confirm")){
+    row.classList.add("is-confirm");
+    label.textContent = "Tap again to clear";
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(() => {
+      row.classList.remove("is-confirm");
+      label.textContent = row.dataset.label;
+    }, 3000);
+    return;
+  }
+  const key = row.dataset.clear;
+  localStorage.removeItem(CLEAR_KEYS[key]);
+  if (key === "progress"){
+    localStorage.removeItem("sdabnovel-player");
+    stopEngine();
+    player = null;
+    playerEl.hidden = true;
+    root.classList.remove("has-player");
+    continueSec.hidden = true;
+    continueBuiltFor = "";
+  }
+  if (key === "saved"){
+    savedSlugs.clear();
+    persistSaved();
+    paintSaved();
+    renderHomeRows();
+    if (currentView === "library") renderLibrary();
+  }
+  if (key === "recents") renderHomeRows();
+  if (key === "bookmarks") renderBookmarks();
+  row.classList.remove("is-confirm");
+  label.textContent = row.dataset.label;
+  showToast("Cleared");
+});
+
+/* keyboard transport: only with a player, never inside fields or dialogs */
+document.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]")) return;
+  const t = e.target;
+  if (t && t.closest && t.closest("input, textarea, select")) return;
+  if (!player || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === "Space"){ e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowLeft"){ e.preventDefault(); skip(-15); }
+  else if (e.key === "ArrowRight"){ e.preventDefault(); skip(15); }
+});
+
+/* ---------- genre index ---------- */
+const genresSheet = document.getElementById("genresSheet");
+const genreList = document.getElementById("genreList");
+const genresMeta = document.getElementById("genresMeta");
+
+function tagCounts(){
+  const counts = new Map();
+  books.forEach(b => b.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+function selectGenre(tag){
+  setGenre(tag);
+  animateClose(genresSheet, 180);
+  allTitle.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+}
+
+function openGenres(){
+  const counts = tagCounts();
+  genresMeta.textContent = counts.length + " genres · " + books.length + " books";
+  genreList.innerHTML = "";
+  counts.forEach(([tag]) => genreList.appendChild(genreRow(tag, () => selectGenre(tag))));
+  openSheet(genresSheet);
+}
+
+document.getElementById("genresClose").addEventListener("click", () => animateClose(genresSheet));
+document.getElementById("genresOpen").addEventListener("click", openGenres);
+gridReset.addEventListener("click", () => setGenre(null));
+genresSheet.addEventListener("click", e => { if (e.target === genresSheet) animateClose(genresSheet); });
+genresSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(genresSheet); });
 
 /* ---------- library ---------- */
 function renderLibrary(){
@@ -342,8 +591,9 @@ function miniCard(b){
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
   el.innerHTML = `
     <span class="mini-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="mini-title">${b.t}</span>`;
-  el.addEventListener("click", () => openDrawer(b, el.querySelector("img")));
+    <span class="mini-title">${b.t}</span>
+    <span class="mini-author">${b.a}</span>`;
+  el.addEventListener("click", () => openDrawer(b));
   return el;
 }
 
@@ -377,7 +627,7 @@ function openSearch(){
   renderSearch();
   requestAnimationFrame(() => searchInput.focus());
 }
-function closeSearch(){ closeSheet(searchOverlay); }
+function closeSearch(){ animateClose(searchOverlay, 180); }
 
 function matchBooks(q){
   const s = q.trim().toLowerCase();
@@ -404,10 +654,16 @@ function renderSearch(){
     searchResults.appendChild(p);
     return;
   }
+  const query = searchInput.value.trim();
+  const hi = text => {
+    const i = text.toLowerCase().indexOf(query.toLowerCase());
+    if (i < 0) return text;
+    return text.slice(0, i) + "<mark>" + text.slice(i, i + query.length) + "</mark>" + text.slice(i + query.length);
+  };
   searchResults.innerHTML = searchHits.map((b, i) => `
-    <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 10)}">
+    <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 8)}">
       <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
-      <span class="search-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags.join(", ")}</small></span>
+      <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(", ")}</small></span>
     </button>`).join("");
   searchResults.querySelectorAll("[data-search]").forEach(row => {
     row.addEventListener("click", () => {
@@ -521,6 +777,20 @@ function announce(msg){
   statusEl.textContent = "";
   setTimeout(() => { statusEl.textContent = msg; }, 30);
 }
+let toastEl = null, toastTimer = 0;
+function showToast(msg){
+  if (!toastEl){
+    toastEl = document.createElement("div");
+    toastEl.className = "toast";
+    toastEl.setAttribute("role", "status");
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+}
+
 function paintSeal(el, saved){
   el.classList.toggle("is-saved", saved);
   el.setAttribute("aria-pressed", String(saved));
@@ -558,6 +828,27 @@ function toggleSaved(slug){
   if (currentView === "library") renderLibrary();
   announce(saved ? "Saved to library" : "Removed from library");
   return saved;
+}
+
+/* covers fade in when decoded: mark early, reveal on load (finished ones
+   resolve immediately so nothing stays hidden) */
+function watchImages(){
+  const mark = img => {
+    if (img.dataset.faded) return;
+    img.dataset.faded = "1";
+    img.classList.add("img-fade");
+    if (img.complete) img.classList.add("is-loaded");
+  };
+  document.querySelectorAll("img").forEach(mark);
+  document.addEventListener("load", e => {
+    if (e.target && e.target.tagName === "IMG") e.target.classList.add("is-loaded");
+  }, true);
+  new MutationObserver(muts => {
+    for (const m of muts) for (const n of m.addedNodes){
+      if (n.nodeType === 1 && n.tagName === "IMG") mark(n);
+      else if (n.nodeType === 1) n.querySelectorAll && n.querySelectorAll("img").forEach(mark);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
 }
 
 /* ---------- demo playback ----------
@@ -605,28 +896,95 @@ let player = (() => {
   } catch {}
   return null;
 })();
-let ticker = null;
-
+const PROGRESS_KEY = "sdabnovel-progress";
+function readProgress(){
+  try {
+    const m = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}");
+    return m && typeof m === "object" ? m : {};
+  } catch { return {}; }
+}
+function writeProgress(slug, pos, speed){
+  const m = readProgress();
+  m[slug] = { pos, speed, updated: Date.now() };
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(m)); } catch {}
+}
 function savePlayer(){
   if (!player) return;
   try { localStorage.setItem(PLAYER_KEY, JSON.stringify({ slug: player.slug, pos: player.pos, speed: player.speed })); } catch {}
+  writeProgress(player.slug, player.pos, player.speed);
 }
-function startTicker(){
-  clearInterval(ticker);
-  ticker = setInterval(() => {
-    if (!player || !player.playing) return;
-    if (timerEnd && Date.now() >= timerEnd){
-      timerEnd = 0;
-      player.playing = false;
-      announce("Sleep timer ended");
-    }
-    const meta = metaFor(player.slug);
-    player.pos = Math.min(meta.total, player.pos + 0.5 * player.speed);
-    if (player.pos >= meta.total) player.playing = false;
+
+/* one clock for the demo: rAF while visible, a 1s interval while hidden —
+   both advance by wall-clock delta, and nothing runs when paused */
+let engineId = 0;
+let hiddenId = 0;
+let engineLast = 0;
+let clockLast = 0;
+let saveLast = 0;
+
+function advance(now){
+  const dt = Math.min(3600, Math.max(0, (now - engineLast) / 1000));
+  engineLast = now;
+  if (!player || !player.playing) return false;
+  if (timerEnd && Date.now() >= timerEnd){
+    timerEnd = 0;
+    player.playing = false;
     savePlayer();
     paintPlayer();
-  }, 500);
+    announce("Sleep timer ended");
+    return false;
+  }
+  const meta = metaFor(player.slug);
+  player.pos = Math.min(meta.total, player.pos + dt * player.speed);
+  if (player.pos >= meta.total){
+    player.playing = false;
+    savePlayer();
+    paintPlayer();
+    announce("Demo ended");
+    return false;
+  }
+  paintProgress();
+  if (now - clockLast >= 250){ clockLast = now; paintClock(); }
+  if (now - saveLast >= 2000){ saveLast = now; savePlayer(); }
+  return true;
 }
+function frame(now){
+  if (!advance(now)){ engineId = 0; return; }
+  engineId = requestAnimationFrame(frame);
+}
+function startEngine(){
+  if (!player || !player.playing) return;
+  engineLast = performance.now();
+  clockLast = 0;
+  saveLast = 0;
+  if (document.hidden){
+    if (hiddenId) return;
+    hiddenId = setInterval(() => {
+      if (!advance(performance.now())) stopEngine();
+    }, 1000);
+  } else if (!engineId){
+    engineId = requestAnimationFrame(frame);
+  }
+}
+function stopEngine(){
+  if (engineId) cancelAnimationFrame(engineId);
+  engineId = 0;
+  if (hiddenId) clearInterval(hiddenId);
+  hiddenId = 0;
+}
+document.addEventListener("visibilitychange", () => {
+  engineLast = performance.now();
+  if (!player || !player.playing){ stopEngine(); return; }
+  if (document.hidden){
+    if (engineId) cancelAnimationFrame(engineId);
+    engineId = 0;
+    if (!hiddenId) hiddenId = setInterval(() => { if (!advance(performance.now())) stopEngine(); }, 1000);
+  } else {
+    if (hiddenId) clearInterval(hiddenId);
+    hiddenId = 0;
+    if (!engineId) engineId = requestAnimationFrame(frame);
+  }
+});
 
 const playerEl = document.getElementById("player");
 const pArt = document.getElementById("pArt");
@@ -642,6 +1000,8 @@ const npTitle = document.getElementById("npTitle");
 const npAuthor = document.getElementById("npAuthor");
 const npChapter = document.getElementById("npChapter");
 const npPassage = document.getElementById("npPassage");
+const npPassageBase = document.getElementById("npPassageBase");
+const npPassageRead = document.getElementById("npPassageRead");
 const npLabel = document.getElementById("npLabel");
 const npBlurb = document.getElementById("npBlurb");
 const npPages = document.getElementById("npPages");
@@ -660,25 +1020,92 @@ const npTimerVal = document.getElementById("npTimerVal");
 const npToc = document.getElementById("npToc");
 const toc = document.getElementById("toc");
 const tocMeta = document.getElementById("tocMeta");
+
+/* ---------- bookmarks ---------- */
+const BOOKMARKS_KEY = "sdabnovel-bookmarks";
+function readBookmarks(){
+  try {
+    const m = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "{}");
+    return m && typeof m === "object" ? m : {};
+  } catch { return {}; }
+}
+function writeBookmarks(m){
+  try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(m)); } catch {}
+}
+const bmList = document.getElementById("bmList");
+const tocBookmark = document.getElementById("tocBookmark");
+
+function renderBookmarks(){
+  if (!bmList || !player) return;
+  const list = (readBookmarks()[player.slug] || []).slice().sort((a, b) => b.pos - a.pos);
+  bmList.innerHTML = list.length
+    ? list.map((bm, i) => `
+      <div class="bm-row">
+        <button class="bm-jump" data-bm="${i}">
+          <span class="bm-ch">Chapter ${bm.ch}</span>
+          <span class="bm-time">${fmt(bm.pos)}</span>
+        </button>
+        <button class="bm-del" data-bmdel="${i}" aria-label="Remove bookmark">×</button>
+      </div>`).join("")
+    : `<p class="bm-empty">Bookmark a position from the player.</p>`;
+  bmList.querySelectorAll("[data-bm]").forEach(row => row.addEventListener("click", () => {
+    const bm = list[+row.dataset.bm];
+    if (!bm) return;
+    seek(bm.pos);
+    if (!player.playing) setPlaying(true);
+    animateClose(toc, 180);
+  }));
+  bmList.querySelectorAll("[data-bmdel]").forEach(btn => btn.addEventListener("click", () => {
+    const bm = list[+btn.dataset.bmdel];
+    if (!bm) return;
+    const map = readBookmarks();
+    map[player.slug] = (map[player.slug] || []).filter(x => !(x.pos === bm.pos && x.at === bm.at));
+    writeBookmarks(map);
+    renderBookmarks();
+    announce("Bookmark removed");
+  }));
+}
+if (tocBookmark){
+  tocBookmark.addEventListener("click", () => {
+    if (!player) return;
+    const meta = metaFor(player.slug);
+    const map = readBookmarks();
+    const list = map[player.slug] || [];
+    if (list.some(x => Math.abs(x.pos - player.pos) < 5)){
+      announce("Already bookmarked here");
+      return;
+    }
+    const ch = chapterAt(meta, player.pos).no;
+    map[player.slug] = [{ pos: player.pos, ch, at: Date.now() }, ...list].slice(0, 20);
+    writeBookmarks(map);
+    renderBookmarks();
+    tocBookmark.textContent = "Bookmarked";
+    setTimeout(() => { tocBookmark.textContent = "Bookmark this position"; }, 1200);
+    announce("Bookmark added");
+  });
+}
 let listBuiltFor = "";
 let continueBuiltFor = "";
 let scrubbing = false;
 let timerMin = 0;
 let timerEnd = 0;
 
-function startDemo(slug, chNo){
+function startDemo(slug, chNo, resume){
   const b = bySlug[slug];
   if (!b) return;
   const meta = metaFor(slug);
   const ch = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
   const same = player && player.slug === slug;
-  player = { slug, pos: ch.start, speed: same ? player.speed : 1, playing: true };
+  const saved = readProgress()[slug];
+  const canResume = resume && saved && Number.isFinite(saved.pos);
+  const start = same ? player.pos : canResume ? Math.min(meta.total, saved.pos) : ch.start;
+  player = { slug, pos: start, speed: same ? player.speed : canResume ? (saved.speed || 1) : 1, playing: true };
   savePlayer();
   playerEl.hidden = false;
   root.classList.add("has-player");
-  stripBuiltFor = "";
+  listBuiltFor = "";
   paintPlayer();
-  startTicker();
+  startEngine();
   announce(`Demo audio: ${b.t}, chapter ${ch.no}`);
 }
 
@@ -687,28 +1114,39 @@ function setPlaying(on){
   player.playing = on;
   savePlayer();
   paintPlayer();
-  startTicker();
+  if (on) startEngine(); else stopEngine();
 }
 function togglePlay(){ if (player) setPlaying(!player.playing); }
-function seek(pos){
+function seek(pos, light){
   if (!player) return;
   const meta = metaFor(player.slug);
   player.pos = Math.max(0, Math.min(meta.total, pos));
+  if (light){ paintProgress(); paintClock(); return; }
   savePlayer();
   paintPlayer();
 }
 function skip(sec){ if (player) seek(player.pos + sec); }
 
+let npShownCh = 0;
+let paintedSlug = "";
 function paintPlayer(){
   if (!player) return;
   const b = bySlug[player.slug];
   const meta = metaFor(player.slug);
   const ch = chapterAt(meta, player.pos);
   const pct = meta.total ? player.pos / meta.total * 100 : 0;
+  // a new book slides its meta in instead of swapping instantly
+  if (paintedSlug && paintedSlug !== player.slug){
+    playerEl.classList.remove("is-swapping");
+    void playerEl.offsetWidth;
+    playerEl.classList.add("is-swapping");
+    setTimeout(() => playerEl.classList.remove("is-swapping"), 260);
+  }
+  paintedSlug = player.slug;
   pArt.src = `${C}${b.slug}.webp`;
   pTitle.textContent = b.t;
   pSub.textContent = `Chapter ${ch.no} · demo · ${fmt(meta.total - player.pos)} left`;
-  playerFill.style.width = pct.toFixed(2) + "%";
+  playerFill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
   playerEl.classList.toggle("is-playing", player.playing);
   pPlay.setAttribute("aria-label", player.playing ? "Pause demo playback" : "Play demo");
   npPlay.setAttribute("aria-label", player.playing ? "Pause demo playback" : "Play demo");
@@ -719,12 +1157,21 @@ function paintPlayer(){
     npTitle.textContent = b.t;
     npAuthor.textContent = b.a;
     npChapter.textContent = `Chapter ${ch.no} of ${meta.chapters.length}`;
+    if (ch.no !== npShownCh){
+      npShownCh = ch.no;
+      np.classList.remove("is-turning");
+      void np.offsetWidth;
+      np.classList.add("is-turning");
+      setTimeout(() => np.classList.remove("is-turning"), 320);
+    }
     npLabel.textContent = `Chapter ${ch.no} · ${ch.t}`;
     const bookIdx = books.findIndex(x => x.slug === b.slug);
-    npPassage.textContent = shortsQuotes[(bookIdx < 0 ? 0 : bookIdx) % shortsQuotes.length];
+    const quote = shortsQuotes[(bookIdx < 0 ? 0 : bookIdx) % shortsQuotes.length];
+    npPassageBase.textContent = quote;
+    npPassageRead.textContent = quote;
     npBlurb.textContent = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}.`;
     const readPct = Math.min(100, Math.max(0, (player.pos - ch.start) / ch.dur * 100));
-    npPassage.style.setProperty("--read", readPct.toFixed(2) + "%");
+    npPassageRead.style.setProperty("--read", readPct.toFixed(2) + "%");
     npRange.max = String(Math.round(meta.total));
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
     npRange.style.setProperty("--fill", pct.toFixed(2) + "%");
@@ -747,7 +1194,7 @@ function paintPlayer(){
     if (listBuiltFor !== player.slug){
       listBuiltFor = player.slug;
       npList.innerHTML = meta.chapters.map(c => `
-        <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 10)}">
+        <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 8)}">
           <span class="np-ch-fill" aria-hidden="true"></span>
           <span class="np-ch-no">${c.no}</span>
           <span class="np-ch-name">${c.t}</span>
@@ -757,19 +1204,22 @@ function paintPlayer(){
         const no = +row.dataset.ch;
         seek(metaFor(player.slug).chapters[no - 1].start);
         if (!player.playing) setPlaying(true);
-        closeSheet(toc);
+        animateClose(toc, 180);
       }));
     }
-    if (toc.open) tocMeta.textContent = `${b.t} · ${meta.chapters.length} chapters`;
+    if (toc.open){
+      tocMeta.textContent = `${b.t} · ${meta.chapters.length} chapters`;
+      renderBookmarks();
+    }
     npList.querySelectorAll(".np-ch").forEach((row, i) => {
       const c = meta.chapters[i];
       row.classList.toggle("is-past", c.no < ch.no);
       row.classList.toggle("is-now", c.no === ch.no);
       if (c.no === ch.no){
         const frac = Math.min(1, Math.max(0, (player.pos - c.start) / c.dur));
-        row.querySelector(".np-ch-fill").style.width = (frac * 100).toFixed(2) + "%";
+        row.querySelector(".np-ch-fill").style.transform = `scaleX(${frac.toFixed(4)})`;
       } else {
-        row.querySelector(".np-ch-fill").style.width = "0%";
+        row.querySelector(".np-ch-fill").style.transform = "scaleX(0)";
       }
     });
   }
@@ -790,54 +1240,65 @@ function paintPlayer(){
       </button>`;
     continueCard.querySelector("#continuePlay").addEventListener("click", () => {
       if (!player.playing) setPlaying(true);
-      openNp(continueCard.querySelector(".continue-art img"));
+      openNp();
     });
   }
   continueCard.querySelector(".continue-eyebrow").textContent = `Chapter ${ch.no}`;
   continueCard.querySelector(".continue-title").textContent = b.t;
-  continueCard.querySelector(".continue-rail span").style.width = pct.toFixed(2) + "%";
+  continueCard.querySelector(".continue-rail span").style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
   continueCard.querySelector(".continue-left").textContent = `${fmt(meta.total - player.pos)} left`;
 }
 
-function openNp(srcImg){
+/* per-frame and per-quarter-second paints: the engine touches only these */
+function paintProgress(){
   if (!player) return;
-  const canMorph = !!srcImg && !!document.startViewTransition && !reduceMotion
-    && pageIdx === 0 && onScreen(srcImg);
-  if (!canMorph){
-    openSheet(np);
-    paintPlayer();
-    return;
+  const meta = metaFor(player.slug);
+  const pct = meta.total ? player.pos / meta.total : 0;
+  playerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
+  if (np.open){
+    npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
+    if (!scrubbing) npRange.value = String(Math.round(player.pos));
   }
-  let opened = false;
-  const swap = () => {
-    if (opened) return;
-    opened = true;
-    srcImg.style.viewTransitionName = "";
-    np.classList.add("is-morph");
-    openSheet(np);
-    paintPlayer();
-    npArt.style.viewTransitionName = "bookArt";
-  };
-  try {
-    const vt = document.startViewTransition(swap);
-    vt.finished.finally(() => {
-      // is-morph stays until close, otherwise npIn restarts
-      npArt.style.viewTransitionName = "";
-    });
-  } catch {
-    swap();
-  }
-  setTimeout(() => { if (!opened) swap(); }, 500);
+  const rail = continueCard.querySelector(".continue-rail span");
+  if (rail) rail.style.transform = `scaleX(${pct.toFixed(4)})`;
 }
+function paintClock(){
+  if (!player) return;
+  const meta = metaFor(player.slug);
+  const ch = chapterAt(meta, player.pos);
+  const left = `${fmt(meta.total - player.pos)} left`;
+  pSub.textContent = `Chapter ${ch.no} · demo · ${left}`;
+  const leftEl = continueCard.querySelector(".continue-left");
+  if (leftEl) leftEl.textContent = left;
+  if (np.open){
+    npPos.textContent = fmt(player.pos);
+    if (pageIdx === 1){
+      const chNow = chapterAt(meta, player.pos);
+      const rp = Math.min(100, Math.max(0, (player.pos - chNow.start) / chNow.dur * 100));
+      npPassageRead.style.setProperty("--read", rp.toFixed(2) + "%");
+    }
+    npTimerVal.textContent = timerEnd
+      ? `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`
+      : "Timer";
+  }
+}
+
+function openNp(){
+  if (!player) return;
+  openSheet(np);
+  paintPlayer();
+}
+
 np.addEventListener("close", () => {
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
-  np.classList.remove("is-morph");
-  npArt.style.viewTransitionName = "";
+  const op = np.__opener;
+  if (op && op.isConnected) op.focus({ preventScroll: true });
 });
-np.addEventListener("click", e => { if (e.target === np) closeSheet(np); });
+np.addEventListener("click", e => { if (e.target === np) animateClose(np); });
+np.addEventListener("cancel", e => { e.preventDefault(); animateClose(np); });
 
 toc.addEventListener("close", () => {
   if (!document.querySelector("dialog[open]")){
@@ -845,11 +1306,12 @@ toc.addEventListener("close", () => {
     root.style.paddingInlineEnd = "";
   }
 });
-toc.addEventListener("click", e => { if (e.target === toc) closeSheet(toc); });
-document.getElementById("tocClose").addEventListener("click", () => closeSheet(toc));
+toc.addEventListener("click", e => { if (e.target === toc) animateClose(toc); });
+toc.addEventListener("cancel", e => { e.preventDefault(); animateClose(toc); });
+document.getElementById("tocClose").addEventListener("click", () => animateClose(toc));
 
 document.getElementById("playerOpen").addEventListener("click", () => openNp());
-document.getElementById("npClose").addEventListener("click", () => closeSheet(np));
+document.getElementById("npClose").addEventListener("click", () => animateClose(np));
 pPlay.addEventListener("click", togglePlay);
 npPlay.addEventListener("click", togglePlay);
 
@@ -887,7 +1349,7 @@ paintPages();
 
 npPages.addEventListener("pointerdown", e => {
   if (e.target.closest("button, input")) return;
-  pagerDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, locked: null };
+  pagerDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, locked: null, vx: 0, lastX: e.clientX, lastT: performance.now() };
   try { npPages.setPointerCapture(e.pointerId); } catch {}
 });
 npPages.addEventListener("pointermove", e => {
@@ -901,6 +1363,10 @@ npPages.addEventListener("pointermove", e => {
     d.locked = "x";
     npPages.classList.add("is-dragging");
   }
+  const nowT = performance.now();
+  d.vx = (e.clientX - d.lastX) / Math.max(8, nowT - d.lastT);
+  d.lastX = e.clientX;
+  d.lastT = nowT;
   const w = npPages.clientWidth || 1;
   let frac = dx / w;
   if ((pageIdx === 0 && frac > 0) || (pageIdx === 1 && frac < 0)) frac *= .35;
@@ -918,8 +1384,9 @@ function endPager(e){
   npPages.classList.remove("is-dragging");
   const w = npPages.clientWidth || 1;
   const threshold = Math.max(44, w * 0.22);
-  if (pageIdx === 0 && d.dx * w < -threshold) pageIdx = 1;
-  else if (pageIdx === 1 && d.dx * w > threshold) pageIdx = 0;
+  const flick = d.vx || 0;
+  if (pageIdx === 0 && (d.dx * w < -threshold || flick < -0.35)) pageIdx = 1;
+  else if (pageIdx === 1 && (d.dx * w > threshold || flick > 0.35)) pageIdx = 0;
   paintPages();
   if (pageIdx === 1) paintPlayer();
 }
@@ -939,16 +1406,16 @@ document.getElementById("npNextCh").addEventListener("click", () => jumpChapter(
 
 npRange.addEventListener("input", () => {
   scrubbing = true;
-  seek(+npRange.value);
+  seek(+npRange.value, true);
 });
 npRange.addEventListener("change", () => {
   scrubbing = false;
+  savePlayer();
   paintPlayer();
 });
 
 npToc.addEventListener("click", () => {
   if (!player) return;
-  listBuiltFor = "";
   openSheet(toc);
   paintPlayer();
   const row = npList.querySelector(".np-ch.is-now");
@@ -978,7 +1445,19 @@ function restorePlayer(){
 }
 
 /* ---------- book details sheet ---------- */
-function renderSheet(b, morph){
+function resumeLine(slug){
+  const saved = readProgress()[slug];
+  if (!saved || !Number.isFinite(saved.pos)) return "Starts at Chapter 1";
+  const meta = metaFor(slug);
+  const ch = chapterAt(meta, saved.pos);
+  return "Resume at Chapter " + ch.no + " · " + fmt(saved.pos);
+}
+
+function relatedBooks(b){
+  return books.filter(x => x.slug !== b.slug && x.tags.includes(b.tags[0])).slice(0, 3);
+}
+
+function renderSheet(b){
   const isSaved = savedSlugs.has(b.slug);
   const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
@@ -987,7 +1466,7 @@ function renderSheet(b, morph){
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
     </button>
     <div class="sheet-hero" style="--aura:${b.c}">
-      <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" ${morph ? 'style="view-transition-name:bookArt"' : ""} /></div>
+      <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" /></div>
       <div class="sheet-meta">
         <p class="sheet-tags">${b.tags.join(" · ")}</p>
         <h2 id="bookDetailTitle">${b.t}</h2>
@@ -1002,9 +1481,15 @@ function renderSheet(b, morph){
       <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
       </button>
+      <button class="sheet-copy" id="drawerCopy" aria-label="Copy link">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 1 0-7l1.5-1.5a5 5 0 0 1 7 7L17 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 10a5 5 0 0 1 0 7l-1.5 1.5a5 5 0 0 1-7-7L7 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
     </div>
     <p class="demo-note">Simulated playback · no real recording</p>
+    <p class="resume-note">${resumeLine(b.slug)}</p>
     <p class="blurb">${synopsis}</p>
+    ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
+    <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}
     <h3 class="sub-head">Sample chapters</h3>
     <div class="chapter-list">
       ${chapters.map((c, i) => {
@@ -1020,8 +1505,10 @@ function renderSheet(b, morph){
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
   inner.querySelector("#drawerPlay").addEventListener("click", () => {
-    if (player && player.slug === b.slug){ setPlaying(true); openNp(); return; }
-    startDemo(b.slug, currentChapterNo);
+    if (player && player.slug === b.slug) setPlaying(true);
+    else startDemo(b.slug, currentChapterNo, true);
+    animateClose(drawer);
+    openNp();
   });
   inner.querySelector("#drawerSave").addEventListener("click", () => {
     const nowSaved = toggleSaved(b.slug);
@@ -1030,6 +1517,15 @@ function renderSheet(b, morph){
       seal.classList.remove("is-stamping");
       void seal.offsetWidth;
       seal.classList.add("is-stamping");
+    }
+  });
+  inner.querySelector("#drawerCopy").addEventListener("click", async () => {
+    const url = location.origin + location.pathname + "?book=" + encodeURIComponent(b.slug);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Link copied");
+    } catch {
+      showToast("Copy failed");
     }
   });
   inner.querySelectorAll(".chapter").forEach(ch => {
@@ -1044,107 +1540,39 @@ function renderSheet(b, morph){
       startDemo(b.slug, currentChapterNo);
     });
   });
+
+  const rail = inner.querySelector("#relatedRail");
+  if (rail){
+    relatedBooks(b).forEach(x => {
+      const card = miniCard(x).cloneNode(true);
+      card.addEventListener("click", () => {
+        openDrawer(x);
+        inner.classList.remove("content-in");
+        void inner.offsetWidth;
+        inner.classList.add("content-in");
+        setTimeout(() => inner.classList.remove("content-in"), 300);
+      });
+      rail.appendChild(card);
+    });
+  }
 }
 
-function onScreen(el){
-  if (!el || !document.contains(el)) return false;
-  const r = el.getBoundingClientRect();
-  return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
-}
-
-function openDrawer(b, srcImg){
+function openDrawer(b){
   if (!b) return;
   if (currentBook.slug !== b.slug){ currentBook = b; currentChapterNo = 1; }
   drawer.dataset.slug = b.slug;
-  drawerSource = srcImg || null;
-  drawer.classList.remove("is-dragging", "is-springing", "is-closing", "is-entering");
+  drawer.classList.remove("is-dragging", "is-springing", "is-closing");
   drawer.style.removeProperty("--drag");
   drawer.style.removeProperty("--bd");
-
-  const canMorph = !!srcImg && !!document.startViewTransition && !reduceMotion && onScreen(srcImg);
-  if (!canMorph){
-    renderSheet(b, false);
-    openSheet(drawer);
-    rememberOpened(b.slug);
-    renderHomeRows();
-    inner.querySelector("#drawerClose").focus({ preventScroll: true });
-    return;
-  }
-
-  // build the sheet while the dialog is still closed, so the snapshot callback
-  // does nothing but open it — no DOM churn between capture and paint
-  srcImg.style.viewTransitionName = "bookArt";
-  renderSheet(b, true);
-
-  let opened = false;
-  let synced = false;
-  const syncHome = () => {
-    if (synced) return;
-    synced = true;
-    rememberOpened(b.slug);
-    renderHomeRows();
-  };
-  const swap = () => {
-    if (opened) return;
-    opened = true;
-    srcImg.style.viewTransitionName = "";
-    drawer.classList.add("is-morph");
-    openSheet(drawer);
-    inner.querySelector("#drawerClose").focus({ preventScroll: true });
-  };
-  try {
-    const vt = document.startViewTransition(swap);
-    vt.finished.finally(() => {
-      // is-morph stays until close, otherwise sheetUp restarts
-      const art = inner.querySelector(".sheet-art img");
-      if (art) art.style.viewTransitionName = "";
-      syncHome();
-    });
-  } catch {
-    swap();
-    syncHome();
-  }
-  // never leave the sheet unopened if the transition cannot start
-  setTimeout(() => {
-    if (!opened) swap();
-    syncHome();
-  }, 500);
+  renderSheet(b);
+  openSheet(drawer);
+  rememberOpened(b.slug);
+  renderHomeRows();
+  inner.querySelector("#drawerClose").focus({ preventScroll: true });
 }
 
-let drawerSource = null;
-
-/* Close by button, backdrop or Escape morphs back into the cover when it is
-   still on screen; drag-dismiss keeps its own slide-down. */
 function requestCloseDrawer(){
-  if (!drawer.open) return;
-  const src = drawerSource && document.contains(drawerSource)
-    ? drawerSource
-    : document.querySelector(`[data-slug="${drawer.dataset.slug}"] img`);
-  if (!onScreen(src) || !document.startViewTransition || reduceMotion){
-    closeSheet(drawer);
-    return;
-  }
-  const art = inner.querySelector(".sheet-art img");
-  if (art) art.style.viewTransitionName = "bookArt";
-  let closed = false;
-  const swap = () => {
-    if (closed) return;
-    closed = true;
-    closeSheet(drawer);
-    src.style.viewTransitionName = "bookArt";
-  };
-  try {
-    const vt = document.startViewTransition(swap);
-    vt.finished.finally(() => {
-      src.style.viewTransitionName = "";
-      drawer.classList.remove("is-morph");
-      const a = inner.querySelector(".sheet-art img");
-      if (a) a.style.viewTransitionName = "";
-    });
-  } catch {
-    swap();
-  }
-  setTimeout(() => { if (!closed) swap(); }, 500);
+  animateClose(drawer);
 }
 
 drawer.addEventListener("cancel", e => {
@@ -1157,11 +1585,14 @@ drawer.addEventListener("close", () => {
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
-  drawer.classList.remove("is-dragging", "is-springing", "is-closing", "is-morph", "is-entering");
+  drawer.classList.remove("is-dragging", "is-springing", "is-closing");
   drawer.style.removeProperty("--drag");
   drawer.style.removeProperty("--bd");
-  const art = inner.querySelector(".sheet-art img");
-  if (art) art.style.viewTransitionName = "";
+  if (new URLSearchParams(location.search).has("book")){
+    const u = new URL(location.href);
+    u.searchParams.delete("book");
+    history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+  }
 });
 drawer.addEventListener("click", e => {
   if (e.target === drawer) requestCloseDrawer();
@@ -1194,7 +1625,6 @@ inner.addEventListener("pointermove", e => {
   d.lastT = now;
   d.dy = total < 220 ? total : 220 + (total - 220) * .4;
   drawer.style.setProperty("--drag", d.dy + "px");
-  drawer.style.setProperty("--bd", String(Math.max(.15, 1 - d.dy / 420)));
 });
 function endSheetDrag(e){
   const d = sheetDrag;
@@ -1280,7 +1710,7 @@ function buildShort(slug, i){
     </div>`;
 
   el.querySelector('[data-act="save"]').addEventListener("click", () => toggleSaved(b.slug));
-  el.querySelector('[data-act="listen"]').addEventListener("click", () => startDemo(b.slug, 1));
+  el.querySelector('[data-act="listen"]').addEventListener("click", () => startDemo(b.slug, 1, true));
   el.querySelectorAll('[data-act="info"]').forEach(btn => btn.addEventListener("click", () => openDrawer(b)));
   if (savedSlugs.has(b.slug)) el.querySelector('[data-act="save"]').classList.add("is-saved");
   return el;
@@ -1370,13 +1800,17 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- boot ---------- */
+watchImages();
 buildHero();
-buildChips();
+buildGenrePicker();
 renderGrid();
 renderHomeRows();
 restorePlayer();
 setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");
-// one orchestrated entrance: shelf, then chips (rAF is paused in hidden tabs)
+// deep link: ?book=slug opens that details sheet
+const deepBook = new URLSearchParams(location.search).get("book");
+if (deepBook && bySlug[deepBook]) openDrawer(bySlug[deepBook]);
+// one orchestrated entrance: shelf, then the genre picker (rAF is paused in hidden tabs)
 if (document.hidden) themeRoot.classList.add("boot-in");
 else requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList.add("boot-in")));
 
