@@ -76,9 +76,9 @@ its cover (dominant hue, lifted to L≈0.30–0.46, S≥0.30 so it reads as ligh
 not mud). It is applied as a CSS variable `--aura` and used in exactly three
 places:
 
-1. `.hero::before` — a 460px radial wash behind the shelf, `--aura` at 36%,
-   which cross-fades to the centred book's chroma as the shelf is swiped.
-2. `.hero-card` / `.grid-art` / `.sheet-art` — a coloured drop shadow
+1. `.pick-card::before` — a soft radial wash behind the featured book on
+   Today's pick, `--aura` at 30%.
+2. `.grid-art` / `.mini-art` / `.sheet-art` — a coloured drop shadow
    (`color-mix(--aura, transparent)`), giving each cover a lit edge against
    black.
 3. `.sheet-hero::before` — the same wash behind the detail art.
@@ -112,7 +112,8 @@ Native faces only; no webfonts.
 | --- | --- | --- | --- |
 | Large title (`h1`, in content) | 34 / 1.12 | 700 | −.032em |
 | Sheet book title | 24 / 1.15 | 700 | −.02em |
-| Hero book title | clamp(22, 6.4vw, 30) / 1.1 | 700 | −.02em |
+| Banner title | clamp(19, 5.4vw, 23) / 1.15 | 700 | −.02em |
+| Pick card title | 19 / 1.2 | 700 | −.02em |
 | Section (`h2`) | 20 / 1.25 | 700 | −.015em |
 | Sub-head | 16 | 700 | −.01em |
 | Grid title | 15 / 1.3 | 600 | −.01em |
@@ -125,65 +126,97 @@ Native faces only; no webfonts.
 
 Rules:
 
-- Nothing below 10px (dock labels only). Body-adjacent text is 15–17px.
+- Nothing below 10px, and the dock carries no text at all — it is
+  icon-only. Body-adjacent text is 15–17px.
 - Headings use weight 700 and negative tracking; do not use a serif — on
   Windows it degrades to a different, cheaper face and the app stops feeling
   like an app.
 - No monospace. Numbers use `font-variant-numeric: tabular-nums` where they
   align (counts, chapter numbers).
-- `text-wrap: balance` on hero and sheet titles; `pretty` on Shorts quotes.
+- `text-wrap: balance` on sheet titles; `pretty` on Shorts quotes.
 
 ## Spacing and radius
 
 Spacing: `4 · 8 · 12 · 16 · 20 · 24 · 32 · 48`. Gutter `--gutter` is 20px on
 phones, 32px at ≥760px. Section rhythm is 32px.
 
-Radius: **14** covers and search thumbs, **16** chapter list and Shorts book
-chip, **20** hero cards, **28** sheet top, **pill** chips and buttons. No other
-values.
+Radius: **14** covers and search thumbs, **16** chapter list, Shorts book
+chip and the banner, **20** chart and list surfaces, **24** the pick card,
+**28** sheet top, **pill** chips and buttons. No other values.
 
 ## Layout
 
-Home, top to bottom: large title (34px) → "New this week" label → a paged
-cover shelf (78% width, 3:4, snap-centre, page-control dots) → genre picker
-→ "All books" 2-column grid with title and author under each cover.
+Home, top to bottom: sticky bar carrying the search field → **featured
+banner** (rotating wide cards) → **Today's pick** (tinted discovery card) →
+**Top this week** (six-row chart) → Recently opened rail (when present) →
+the **genre browse panel**: a grouped card holding a
+segmented strip of genre cells on top
+and a 2-column grid of covers with title and author below. There is no separate
+catalogue section — the panel *is* the catalogue.
 
 ```
 ┌─────────────────────────┐
-│                      ⚙  │  bar: tinted glyph only at rest
-│ Discover                │  large title, hands off to the bar
-│ New this week           │
-│ ╭───────────╮┌──┐       │  hero shelf, snap-centred
-│ │  cover    ││  │       │  title+author on scrim
-│ │ Ch  Title ││  │       │
-│ ╰───────────╯└──┘       │
-│ ● ○ ○ ○ ○ ○             │  page-control dots
-│ ⬤ ⬤ ⬤ ⬤ ⬤ ⬤ ⬤          │  genre picker, icon above name
-│ All books            19 │
-│ ╭────╮ ╭────╮           │  2-up grid
-│ │    │ │    │           │
-│ ╰────╯ ╰────╯           │
-│ Title  Title            │
-│ Author Author           │
+│ (⌕ Search titles…)  ⚙   │  sticky bar: search field, settings glyph
+│ ╭─────────────────────╮ │  featured banner, r16
+│ │XIANXIA · ER GEN ┌──┐│ │  flat chroma panel, hairline, art right
+│ │Renegade Immortal│  ││ │  kicker, title, rating
+│ │9.3 ★ · 171.6K   │ar││ │  (▶ Listen) starts demo audio
+│ │(▶ Listen)       └──┘│ │
+│ ╰─────────────────────╯ │
+│ ● ○ ○ ○ ○               │  page dots; autoplay stops on touch
+│ Today's pick            │
+│ ╭─────────────────────╮ │  tinted pick card, r24, aura wash
+│ │╭───╮FANTASY · SUIYAN│ │  kicker: tag · author
+│ ││art│Death… And Me   │ │  title + 2-line blurb clamp
+│ │╰───╯9.6 ★ · 243K    │ │  rating · listens
+│ ╰─────────────────────╯ │
+│ Top this week  By listens│
+│ ╭─────────────────────╮ │  one chart card, hairline rows
+│ │ 1 ▮ The Martial U…  │ │  rank, 44×58 thumb, listens
+│ │ 2 ▮ The Knight's M… │ │  ranks 1–3 take the accent
+│ ╰─────────────────────╯ │
+│ Browse by genre    19 › │
+│ ╭─────────────────────╮ │  grouped panel, r28, hairline ring
+│ │ (All books) Action Fa│ │  segmented cells, thumb on the active one
+│ │                     │ │
+│ │ ╭─────╮  ╭─────╮    │ │  2-up cover grid
+│ │ │cover│  │cover│    │ │
+│ │ ╰─────╯  ╰─────╯    │ │
+│ │ Title    Title      │ │
+│ ╰─────────────────────╯ │
 └─────────────────────────┘
 │ (⌂  ▤  ⌕  ⛉)            │  floating glass capsule
 ```
 
-- The hero is a **focused shelf**: the card nearest the centre sits at scale 1,
-  its neighbours at 0.955 (a `--shrink` value set per frame from scroll
-  distance). Transform only — no opacity dip, no blur. Cards snap-stop so a
-  fast swipe moves exactly one book, and a focused card scrolls itself to the
-  centre. Inside each card the cover drifts up to 12px against the swipe
-  (`scale(1.055)` under the crop), so the shelf reads as depth rather than a
-  strip of images.
+- **Home opens on a rotating banner; the search lives in the bar.** On home
+  the sticky bar holds a 40px search field (radius 12, `--surface-2`,
+  magnifier + "Search titles, authors, genres") in place of the inline title —
+  it is a button, not an input, and opens the Search overlay. Other views
+  swap it back for their title. Below the bar, the featured banner pages
+  through five curated books: one wide card (196px, radius 16) cut as an
+  editorial split — a **flat chroma panel** (`--aura` mixed into the surface,
+  no gradient wash) closed by a hairline, the whole cover flush on the right
+  with square-ish 6px corners. Copy: `tag · author` kicker, title,
+  `rating ★ · listens`, a vermilion **Listen** pill that starts demo audio.
+  Auto-advance runs every 5.2s with a 6px page-dot row; any touch, wheel or
+  dot press stops it for the session, and it never advances while the tab is
+  hidden or a dialog is open. Exact-step paging: the card plus its gutter
+  margins equal the viewport, so nothing peeks at the edge.
+  *Today's pick* is a tinted card
+  (radius 24, `--aura` radial wash): 96px art, `tag · author` kicker, title
+  and blurb clamped to two lines, `rating ★ · listens` meta; the whole card
+  opens the sheet. *Top this week* is one surface card of six 68px rows —
+  rank, 44×58 thumb, title plus `author · tag`, listens right-aligned —
+  divided by hairlines, ranks 1–3 in the accent.
 - The app bar is 52px and starts empty except for the tinted settings glyph.
   Each scrollable view opens with an **iOS large title** (34px/700, the page's
   `h1`) in its content; once the title scrolls under the bar, the 17px inline
   bar title fades in (`html.title-inline`, toggled from the scroll frame). The
   bar is a flat colour at rest and takes the blur plus a hairline after 28px
   of scroll.
-- Four dock items: Home, Shorts, Search, Library. Search is an action, not a
-  view. The dock is a **floating glass capsule** (12px inset, 460px cap,
+- Four dock items: Home, Shorts, Search, Library — icons only, no visible
+  labels; the names live in each button's `aria-label`. Search is an action,
+  not a view. The dock is a **floating glass capsule** (12px inset, 460px cap,
   radius 30, soft shadow). Selected item takes the `--link` tint on its solid
   glyph; idle items are outlines in `--muted`. Tabs remember their scroll
   position while you switch (instant restore, never smooth); re-tapping the
@@ -193,14 +226,20 @@ cover shelf (78% width, 3:4, snap-centre, page-control dots) → genre picker
 - The details sheet is a bottom `<dialog>`: 28px top corners, 36×4 grabber,
   88dvh max, art 3:4 at 116px beside the title, a **Play demo** button and the
   seal, then the blurb and sample-chapter list (48px rows). Tapping a chapter
-  starts demo playback at that chapter.
-- **Home rails are honest.** *Continue* is the first module once demo playback
-  exists: cover, chapter, rail, time left, from `sdabnovel-player`. *Recently
-  opened* lists the last six actually-opened books; *Saved* mirrors the seal.
-  All three are hidden when empty. Mini cards carry title and author under the
-  cover (both ellipsised). This is the audiobook-home order (resume →
-  activity → saved → catalogue) with nothing invented beyond the marked demo
-  timeline.
+  starts demo playback at that chapter. The tag line opens with a vermilion
+  `NO.{n}` rank chip, and a three-cell stat strip — Rating / Listens /
+  Chapters — sits under the hero; the figures are sample data and the demo
+  note under the actions says so.
+- **Home rails are honest.** *Recently opened* lists the last six
+  actually-opened books and hides when empty. Saved books live in Library —
+  the home Saved rail was removed at the user's request on 2026-12-09, and
+  the seal still stamps from every card and sheet.
+- **Discovery fills the rest of home.** *Today's pick* rotates through the
+  catalogue by calendar day; *Top this week* ranks by the same sample listens
+  the details sheets show. Both cap at 640 and centre from 760px.
+  The home order is discovery → activity → saved → catalogue, with resume
+  living in the floating mini player instead of a home card, and nothing
+  invented beyond the marked demo timeline.
 - **The player** is a 60px floating glass pill (12px inset, 460px cap, radius
   22) sitting 8px above the dock capsule (2px progress line, 38px art, title
   plus "Chapter N · demo · h:mm left", 44px play/pause).
@@ -221,7 +260,7 @@ cover shelf (78% width, 3:4, snap-centre, page-control dots) → genre picker
   also opens Text. The title block, slider (elapsed / total), transport (plain
   prev/next + white 70px disc) and the three glass pills (Timer · Speed ·
   Chapters) stay put across both pages. "Demo" lives as a small outlined tag in
-  the meta line. Tapping **Continue** on Home slides the player
+  the meta line. Tapping the **mini player** slides the full player
   up from the bottom (a plain panel rise, no shared-element morph); every
   control compresses to .95 on press.
 - Shorts is a fixed, full-screen vertical snap feed. The app bar is hidden, but
@@ -238,9 +277,9 @@ cover shelf (78% width, 3:4, snap-centre, page-control dots) → genre picker
 - **< 380px:** pill padding tightens, passage drops to 18px — the player's
   action row still fits on one line at 320px.
 - **≥ 760px:** gutter 32; catalogue is `auto-fill` (5 columns at 1280); the
-  Continue card caps at 640 and centres; the content column is 1080; the dock
-  capsule caps at 460; details and 目录 sheets cap at 760 / 560. **The player
-  becomes a centred 472px device card** — radius 30, 92dvh max, blurred
+  discovery modules (pick, chart) cap at 640 and centre; the content column
+  is 1080; the dock capsule caps at 460; details and 目录 sheets cap at
+  760 / 560. **The player becomes a centred 472px device card** — radius 30, 92dvh max, blurred
   backdrop — instead of a full-screen page.
 - **Height < 560px:** the player compacts (pager 150px, title 19px, pills
   36px) rather than opening scrolled.
@@ -250,9 +289,15 @@ cover shelf (78% width, 3:4, snap-centre, page-control dots) → genre picker
 ## Depth
 
 - No card borders as the primary separator. Surfaces separate by value first
-  (`#f2f2f7` page vs `#fff` card; `#000` page vs `#161618` card).
-- Cards use a two-layer shadow — a tight contact plus a wide soft falloff —
-  and in dark mode the wide layer takes the cover's chroma.
+  (`#f2f2f7` page vs `#fff` card; `#000` page vs `#161618` card); covers keep
+  only the inset `.5px` edge ring.
+- Cards use a **three-plane lift**: a 1px contact shadow, a near falloff
+  (6–18px) and a far spread (16–80px), so covers visibly sit above the page.
+  In dark mode a black contact sits under a wide layer that takes the cover's
+  chroma — composed on the card itself, because `var(--aura)` inside a token
+  declared on `<html>` would bake in the fallback black.
+- The scrolled app bar adds a soft 14px shadow under its hairline; the dock and
+  player carry a 24px/48px drop so they read as floating chrome.
 - The dock capsule and the player pill are the translucent surfaces:
   `--glass-fill` (78% in dark, 72% in light) over `blur(28px) saturate(1.8)`,
   with an inset `.5px` hairline and a soft drop shadow so the capsule floats
@@ -275,8 +320,8 @@ durations remain in `transition`/`animation` declarations.
 | `--d-5` | 480ms | boot fades, image settles |
 | `--d-6` | 640ms | choreography (boot translate, shorts burst) |
 
-**Continuous motion is compositor-only.** Progress fills (mini bar, Continue
-rail, 目录 row, slider track) animate `transform: scaleX` — never `width` —
+**Continuous motion is compositor-only.** Progress fills (mini bar, 目录 row,
+slider track) animate `transform: scaleX` — never `width` —
 driven by one rAF clock while playing: fill every frame, clock text at 4Hz,
 saves at 0.5Hz, plus a 1s interval driver while the tab is hidden so the demo
 timeline keeps time. Pausing stops the loop entirely (zero work, the fill
@@ -299,19 +344,20 @@ position still follows the drag.
 shared-element morphs** — panels slide up from the bottom (the poster-fly
 entrance was removed at the user's request) and closing is a plain close.
 
-**Focus never scrolls the page.** Hero cards centre only on `:focus-visible`;
-the player restores focus to its opener with `preventScroll`.
+**Focus never scrolls the page.** The player restores focus to its opener with
+`preventScroll`.
 
-- **First paint is one beat.** The shelf and the genre picker rise 16px and
-  fade in on the spring, picker 90ms behind; the large title and bar are
-  already there.
+- **First paint is one beat.** The discovery modules and the genre browse
+  panel rise 16px and fade in on the spring — pick, chart 60ms behind, panel
+  120ms behind; the large title and bar are already there.
   `boot-in` is added on the second frame (or immediately in a hidden tab, with
   a 900ms head-script fallback) so the entrance never leaves the page blank.
 - **Every state change moves.** View switches fade up 6px (`--d-3`); search
   results and 目录 rows rise in with an 8–10ms stagger capped at 8 rows (the
-  detail sheet does not stagger its 16 chapters); the grid swaps up when
-  filters change; dock icons pop on selection; covers, chips and controls
-  compress to .95 on press.
+  detail sheet does not stagger its 16 chapters); filter changes replace the
+  covers in place — the new cards rise in on a 12ms stagger capped at 9 and
+  the section head never animates (it read as a page reload); dock icons pop
+  on selection; covers, chips and controls compress to .95 on press.
 - Sheets rise 28px and fade (420ms spring); the backdrop dims and blurs 8px.
 - **Panels also exit.** Closing a sheet/player slides its panel down (240ms)
   and the search overlay fades (180ms) before the dialog closes; reopening
@@ -330,20 +376,11 @@ the player restores focus to its opener with `preventScroll`.
 - **Chapter changes read.** Jumping chapters crossfades the player's chapter
   label and passage (`is-turning`, 280ms). Selected chips pop on the spring
   (`chipPop`), and the mini rails snap at their card starts.
-- Hero aura cross-fades 450ms (two opacity layers) as the shelf settles; it
-  also **drifts 48px against the page over the first 640px of scroll** via
-  `animation-timeline: scroll()` — compositor-driven, `@supports`-guarded, and
-  switched off by name under reduced motion (scroll timelines ignore
-  `animation-duration`).
 - Grid covers scale to .98 on press.
-- **Covers dim under the finger** (black `::before` at 7% over `--d-1`) and the
-  hero card compresses to .97 on the spring — the iOS cell highlight. Dots
-  squish to .75 while pressed.
+- **Covers dim under the finger** (black `::before` at 7% over `--d-1`) — the
+  iOS cell highlight.
 - **The mini player rises** 16px on the spring when it first appears, and a new
-  book slides the art and meta in (`playerSwap`); the Continue card does the
-  same when it is built (`cardIn`).
-- Filtering swaps the section head with the grid (`gridSwap`), so the title,
-  count and "Show all" move as one piece.
+  book slides the art and meta in (`playerSwap`).
 - Theme switch uses a view transition when available.
 - `prefers-reduced-motion` collapses animation and transition durations.
   `prefers-reduced-transparency` swaps every blur for a solid fill.
@@ -353,11 +390,10 @@ the player restores focus to its opener with `preventScroll`.
 Only a name, a number, or an honest limit appears on screen.
 
 - **Demo audio is marked, not disguised.** The simulated timeline is labelled
-  everywhere it surfaces: a "Demo" chip in the player bar, "Demo audio" on the
-  Continue card, "Simulated playback · demo only" in the Now Playing sheet,
-  "Play demo" on the detail button, "Audio is simulated for this demo." in
-  Library. Durations are deterministic per book (a hash of the slug), not
-  random.
+  everywhere it surfaces: a "Demo" chip in the player bar, "Simulated
+  playback · demo only" in the Now Playing sheet, "Play demo" on the detail
+  button, "Audio is simulated for this demo." in Library. Durations are
+  deterministic per book (a hash of the slug), not random.
 - Honesty lines stay: "Saved on this device.", "Sample text · not an excerpt".
 - The cover-art credit stays ("Cover art © respective authors · WuxiaClick");
   it is attribution, not decoration.
@@ -368,7 +404,7 @@ Only a name, a number, or an honest limit appears on screen.
 
 ## Interaction
 
-- **Panels slide up; nothing flies.** Tapping a cover (or Continue) opens its
+- **Panels slide up; nothing flies.** Tapping a cover opens its
   sheet/player with a plain rise from the bottom — no shared-element morph. The
   poster-fly entrance was removed at the user's request; the view-transition
   API is now used only for the theme reveal.
@@ -418,11 +454,9 @@ Only a name, a number, or an honest limit appears on screen.
   overscroll canvas is the right colour.
 - Shorts cards are built on the first visit to the feed, not at boot (0 → 19
   sections, each `content-visibility: auto` with an intrinsic 100dvh).
-- The hero aura updates once per settled swipe (90ms debounce); only the page
-  dots update per scroll frame.
 - The bar's `backdrop-filter` exists only in the scrolled state. At rest it is
   a flat colour — no compositing while the page sits still.
-- Only the first hero cover is eager (`fetchpriority="high"`); every other
+- The pick card's cover is eager (`fetchpriority="high"`); every other
   image is lazy, `decoding="async"`, with explicit dimensions. All 19 covers
   total 456KB.
 - No webfonts, no framework, no build step.
@@ -430,11 +464,12 @@ Only a name, a number, or an honest limit appears on screen.
 ## Accessibility floor
 
 - Text 4.5:1 minimum (3:1 for ≥24px or bold ≥18.66px), both themes.
-- Targets ≥ 40px in both dimensions. Chips are 40, chapter rows 48, dock
-  items 56, seal 52, sheet close 40.
+- Targets ≥ 40px in both dimensions; genre cells clear 44. Chips are 40,
+  chapter rows 48, dock cells 62, seal 52, sheet close 40.
 - `:focus-visible` on every control, 2px `--link` ring with 3px offset.
-- Visible labels on every icon-only control (`aria-label`); the app bar's
-  `h1` names the current view and is the only heading above the sections.
+- Visible labels on every icon-only control (`aria-label`); the home view
+  carries a screen-reader h1 and the bar names the current view — no heading
+  sits above the sections.
 - Inputs at 16px so iOS does not zoom.
 
 ## Functions (2026-12-08)
@@ -442,14 +477,15 @@ Only a name, a number, or an honest limit appears on screen.
 - **Per-book resume.** `sdabnovel-progress` maps slug → `{pos, speed, updated}`.
   Play demo and the Shorts Listen button resume that book's own position and
   speed; the details sheet prints "Resume at Chapter N · m:ss" or "Starts at
-  Chapter 1". The mini bar and Continue keep targeting the most recent book via
-  the global `sdabnovel-player` entry.
+  Chapter 1". The mini bar keeps targeting the most recent book via the
+  global `sdabnovel-player` entry.
 - **Bookmarks.** `sdabnovel-bookmarks` holds up to 20 per book; the 目录 sheet
   gains "Bookmark this position" and a Bookmarks list (tap to jump and play,
   × to remove, 5-second duplicate guard).
 - **Discovery.** The details sheet ends chapter-adjacent with a "More in
-  {tag}" rail of three same-tag books; the chip row ends with **All genres**,
-  opening a sheet of every tag with real counts (selecting filters the grid).
+  {tag}" rail of three same-tag books; the genre browse panel's section head
+  ends with **All genres**, opening a sheet of every tag with real counts
+  (selecting one filters the panel and adds it to the cell strip).
 - **Share + deep link.** The sheet's copy button writes
   `?book=<slug>` and shows a toast; loading that URL opens the sheet on boot.
 - **Settings.** The bar's single glyph is now a sliders mark opening Settings:
@@ -462,20 +498,56 @@ Only a name, a number, or an honest limit appears on screen.
 
 ## Polish pass (2026-12-09)
 
-- **The genre picker never clips silently.** The rail masks its right edge
-  (`mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent)`)
-  and drops the mask at scroll end via `.is-end`; choosing a genre — from a
-  picker tile or the All-genres sheet — filters the grid below, retitles it and
-  offers "Show all".
-- **Hero dots are controls.** Each dot is a 24px button ("Show {title}") that
-  scrolls that card to centre; the active one carries `aria-current`. The
-  visual is an iOS page control: 7px dots, active at 85% ink, idle at 20%.
-  The row is no longer `aria-hidden`.
+- **Genre browse is a grouped panel.** One card (radius 28, surface fill, a
+  `.5px` `--edge` ring plus `--shadow-panel`, no hard border) holds the genre
+  cells on top and the cover grid below. The cells are an iOS segmented
+  control: `--surface-2` pills 44px tall, radius 12, 8px apart, 29% of the
+  row on phones so a fourth peeks, equal `1 1 0` columns with a 96px floor
+  from 520px up. The selection rides a raised `.genre-thumb` (white in light,
+  `#454549` in dark, three-layer shadow) that slides on `--spring`; the
+  selected pill drops its fill and takes `--ink`. In dark the panel adds an
+  inset top hairline (`rgba(255,255,255,.06)`) so it reads raised against the
+  black ground. The strip's edge fade is a painted `.genre-panel::before`
+  gradient cleared at scroll end via `.is-end` — a `mask-image` on the
+  scroller would re-rasterize every touch frame. The rail has no scroll-snap,
+  and selecting a cell scrolls the row itself (`scrollTo`) to 12px
+  clearance, never `scrollIntoView`, which would also move the page. The
+  first cell is **All books**; a genre chosen in the All-genres sheet joins
+  the strip next to it. The catalogue is this panel — there is no separate
+  "All books" section.
+- **The grid steps its columns** instead of `auto-fill`: 2 below 520, 3 from
+  520, 4 from 680, 5 from 1000 — `auto-fill` collapsed to one column at 320px
+  and re-flowed at the 760px gutter change.
+- **The opening modules changed.** The hero shelf ("New this week"), the
+  home Continue card, the quick-genre chips and the home Saved rail were all
+  removed at the user's request on 2026-12-09 — the landing opens on the
+  bar-pinned search and the featured banner, resume lives only in the
+  floating mini player and the Now Playing sheet, saved books live in
+  Library, and the genre panel is reached by scrolling.
+- **Home lost its large title on request.** The view's heading is a
+  screen-reader-only h1; on non-home views the bar shows the inline title as
+  before, and on home the bar holds the search field instead.
+- **Buttons and icons follow the iOS grammar.** Icon-only buttons (bar
+  glyph, sheet close, copy, player close, Shorts circles) are 40–44px
+  circular targets with no border: flat or tinted (`--surface-2`) at rest, on
+  touch they flash one fill step darker and compress to .94 (the bar glyph
+  also shrinks its glyph to .9). Filled CTAs — Play demo, banner Listen, the
+  white play disc — compress to .95 on the spring and dim 10%. Text buttons
+  fade to .6. Every press animates transform, filter or background only,
+  never layout. Page dots are the modern iOS control on both the banner and
+  the player: 6px idle circles, the active one stretches into an 18px pill.
+  Chips are tinted capsules with no hairline ring. Outline icons share one
+  1.8 stroke (2 on the close xmark).
 - **Toast anchors to the chrome**: 94px above the bottom normally, 166px when
   `body.has-player` so it clears the floating player pill.
 - **Deep links don't stick.** Closing the details sheet strips `?book=` with
   `history.replaceState`, so refresh stops reopening it and copied URLs stay
   honest entry points.
+- **The details sheet reads like an album page** (Ximalaya reference): a
+  `NO.{n}` rank chip opens the tag line, and a three-cell strip under the hero
+  carries Rating / Listens / Chapters — the chapter count is real, the other
+  two are deterministic per slug, and the demo note names them as sample
+  figures.
 - **The 目录 chapter list can't collapse**: `max-block-size:
   max(132px, calc(70dvh - 264px))` keeps a usable list once the bookmark
   button and bookmarks section are present.

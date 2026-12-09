@@ -39,6 +39,10 @@
 <header class="app-bar" id="appBar">
   <div class="bar-row">
     <p class="bar-title" id="barTitle" aria-hidden="true">Discover</p>
+    <button class="home-search" id="homeSearch" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg>
+      <span>Search titles, authors, genres</span>
+    </button>
     <button class="glyph-btn" id="settingsBtn" aria-label="Settings" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg>
     </button>
@@ -47,17 +51,21 @@
 
 <main class="workspace" id="mainContent" tabindex="-1">
   <div class="view is-active" id="viewHome" data-view="home">
-    <h1 class="large-title">Discover</h1>
+    <h1 class="sr-only">Discover</h1>
 
-    <section class="sec continue-sec" id="continueSec" aria-labelledby="continueTitle" hidden>
-      <div class="sec-head"><h2 id="continueTitle">Continue</h2><span class="demo-tag">Demo audio</span></div>
-      <div class="continue-wrap" id="continueCard"></div>
+    <section class="sec banner-sec" id="bannerSec" aria-label="Featured books">
+      <div class="banner-track" id="bannerTrack"></div>
+      <div class="banner-dots" id="bannerDots" role="group" aria-label="Featured books"></div>
     </section>
 
-    <section class="hero" id="hero" aria-label="New this week">
-      <p class="eyebrow">New this week</p>
-      <div class="hero-track" id="heroTrack"></div>
-      <div class="hero-dots" id="heroDots" role="group" aria-label="Featured books"></div>
+    <section class="sec" id="pickSec" aria-labelledby="pickTitle">
+      <div class="sec-head"><h2 id="pickTitle">Today's pick</h2></div>
+      <div id="pickCardWrap"></div>
+    </section>
+
+    <section class="sec" id="topSec" aria-labelledby="topTitle">
+      <div class="sec-head"><h2 id="topTitle">Top this week</h2><span class="sec-count">By listens</span></div>
+      <ol class="chart-list" id="topList"></ol>
     </section>
 
     <section class="sec" id="recentSec" aria-labelledby="recentTitle" hidden>
@@ -65,22 +73,15 @@
       <div class="mini-rail" id="recentRow"></div>
     </section>
 
-    <section class="sec" id="savedSec" aria-labelledby="savedTitle" hidden>
-      <div class="sec-head"><h2 id="savedTitle">Saved</h2><button class="sec-link" id="savedSeeAll" type="button">See all</button></div>
-      <div class="mini-rail" id="savedRow"></div>
-    </section>
-
     <section class="sec genre-sec" aria-labelledby="genreTitle">
-      <div class="sec-head"><h2 id="genreTitle">Browse by genre</h2><button class="sec-link" id="genresOpen" type="button">All genres</button></div>
-      <div class="genre-rail" id="genreRail" role="group" aria-label="Genres"></div>
-    </section>
-
-    <section class="sec" aria-labelledby="allTitle">
       <div class="sec-head">
-        <h2 id="allTitle">All books</h2>
-        <span class="sec-tail"><span class="sec-count" id="gridCount"></span><button class="sec-link" id="gridReset" type="button" hidden>Show all</button></span>
+        <h2 id="genreTitle">Browse by genre</h2>
+        <span class="sec-tail"><span class="sec-count" id="gridCount"></span><button class="sec-link" id="genresOpen" type="button">All genres</button></span>
       </div>
-      <div class="grid" id="bookGrid"></div>
+      <div class="genre-panel" id="genrePanel">
+        <div class="genre-tabs" id="genreTabs" role="group" aria-label="Genres"></div>
+        <div class="grid" id="bookGrid"></div>
+      </div>
     </section>
 
     <footer class="credit"><span>Cover art © respective authors</span><a href="https://wuxia.click/" target="_blank" rel="noopener">WuxiaClick</a></footer>
@@ -117,10 +118,10 @@
 <nav class="dock" id="dock" aria-label="App">
   <span class="dock-glass" aria-hidden="true"></span>
   <div class="dock-items">
-    <button class="dock-item is-active" data-view-btn="home" aria-label="Home" aria-current="page"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.1a1.8 1.8 0 0 1 2.2 0l7.3 5.6a1.8 1.8 0 0 1 .6 1.4V19a2 2 0 0 1-2 2h-3.6v-4.9a3.4 3.4 0 0 0-6.8 0V21H5a2 2 0 0 1-2-2v-8.9c0-.54.24-1.05.6-1.4Z"/></svg></span><span class="dock-label">Home</span></button>
-    <button class="dock-item" data-view-btn="shorts" aria-label="Shorts"><span class="dock-ic"><svg class="d-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg><svg class="d-fill" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 3.5h7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4Zm1.5 5.7v5.6l5.6-2.8Z"/></svg></span><span class="dock-label">Shorts</span></button>
-    <button class="dock-item" aria-label="Search" id="dockSearch" aria-haspopup="dialog"><span class="dock-ic"><svg class="i-stroke" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg></span><span class="dock-label">Search</span></button>
-    <button class="dock-item" aria-label="Library" data-view-btn="library"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6.4 2.8h11.2A1.4 1.4 0 0 1 19 4.2V20a1 1 0 0 1-1.55.83L12 17.4l-5.45 3.43A1 1 0 0 1 5 20V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span><span class="dock-label">Library</span></button>
+    <button class="dock-item is-active" data-view-btn="home" aria-label="Home" aria-current="page"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.1a1.8 1.8 0 0 1 2.2 0l7.3 5.6a1.8 1.8 0 0 1 .6 1.4V19a2 2 0 0 1-2 2h-3.6v-4.9a3.4 3.4 0 0 0-6.8 0V21H5a2 2 0 0 1-2-2v-8.9c0-.54.24-1.05.6-1.4Z"/></svg></span></button>
+    <button class="dock-item" data-view-btn="shorts" aria-label="Shorts"><span class="dock-ic"><svg class="d-line" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="4"/><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg><svg class="d-fill" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8.5 3.5h7a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4h-7a4 4 0 0 1-4-4v-9a4 4 0 0 1 4-4Zm1.5 5.7v5.6l5.6-2.8Z"/></svg></span></button>
+    <button class="dock-item" aria-label="Search" id="dockSearch" aria-haspopup="dialog"><span class="dock-ic"><svg class="i-stroke" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg></span></button>
+    <button class="dock-item" aria-label="Library" data-view-btn="library"><span class="dock-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M6.4 2.8h11.2A1.4 1.4 0 0 1 19 4.2V20a1 1 0 0 1-1.55.83L12 17.4l-5.45 3.43A1 1 0 0 1 5 20V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span></button>
   </div>
 </nav>
 

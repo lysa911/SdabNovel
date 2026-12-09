@@ -358,3 +358,192 @@ toast offsets, dock height).
 | Reduced transparency | `.player` joins the media block: no backdrop blur, `--bg-2` fill |
 | Dialog semantics | settings gear and dock search carry `aria-haspopup="dialog"` |
 | Overflow / console | 0 at 406; console clean |
+
+## Depth pass — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Light elevation | `.grid-art` and `.mini-art`: `0 1px 2px .05`, `0 6px 16px -8px .12`, `0 16px 32px -20px .16`; hero adds `0 44px 80px -48px .38` |
+| Dark chroma glow (bug fixed) | the aura layer was baked to black because `var(--aura)` sat inside a token on `<html>`. Recomposed on `.theme-dark .grid-art/.mini-art/.hero-card`; measured per-card oklab chroma (green cover `oklab(.49 -.066 .027)`, magenta `oklab(.40 .073 -.025)`) |
+| Edge ring | `--edge` bumped to `rgba(0,0,0,.08)` light / `rgba(255,255,255,.1)` dark |
+| Chrome | dock + player `0 24px 48px -22px .5` + `0 6px 16px -8px .25`; scrolled bar `0 14px 28px -24px .45` (verified with `is-scrolled` forced) |
+| Hero wash | light aura 0.34 → 0.42 |
+| Overflow / console | 0; clean |
+
+## Layout frames — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Cover rings | 1px inset `rgba(0,0,0,.14)` on hero, grid, mini, Continue art, player art, search thumb, sheet art (`::after`, so layout is unchanged); dark swaps to `rgba(255,255,255,.16)` |
+| Continue card | real 1px `--line` border (computed used width 0.8px at this DPR), height 101 |
+| Chips / search field | ring at `--line` instead of `--line-soft` |
+| Chrome rims | dock glass and player pill 1px `--glass-line` (12% black light / 12% white dark) |
+| Overflow / console | 0; clean |
+
+Reverted the same day: the "1px frame on every element" pass was rejected
+("nope") and rolled back to the `.5px` edge ring / `.5px` glass hairline.
+Kept: the three-plane shadow lift and the dark chroma glow.
+
+## Genre browse panel — 2026-12-09 (from the user's sketch)
+
+| Check | Result |
+| --- | --- |
+| Panel | `#genrePanel` at x=20, 1px `--line` border, radius 22, surface fill; no page overflow at 320 / 390 / 768 / 1280 |
+| Genre cells | 8 cells (All books + top 7), 48px tall, 33% wide on phones → 3 visible at 390 (116px), 168px and 4–6 visible at ≥760; hairline dividers; strip scrolls (789 > 296) with right-edge mask that clears at `.is-end` |
+| Active cell | solid `--accent` fill with white text (4.85:1) |
+| Grid | 2 columns on phones (154×256 at 390), auto-fill 3 / 5 columns at 768 / 1280 |
+| Filter flow | Xianxia → 3 cards; re-tap → 19; All-genres sheet (21 rows) → Martial Arts → 1 card and a dynamic cell inserted at index 1; All books → 19 |
+| Removed | the separate "All books" section, `#allTitle`, `#gridReset`, `.genre-rail` / `.genre-pick` rules |
+| Console | clean |
+
+## Genre browse, iOS pass — 2026-12-09 ("good, but ugly")
+
+| Check | Result |
+| --- | --- |
+| Panel | radius 28, surface fill, `0 0 0 .5px var(--edge)` ring + `--shadow-panel`; the 1px `--line` border and the tab divider are gone |
+| Cells | segmented pills: 40px tall, 8px gap, `--surface-2` fill, `--ink-2` label; 29% wide on phones (93.5px at 390, 73.1px at 320) so a fourth peeks; `1 1 0` equal columns from 760px (108px min) |
+| Thumb | `.genre-thumb` slides on `--spring`; measured x/width identical to the active cell at 320 / 390 / 768 / 1280 and after every selection (93.49px at 390) |
+| Scroll | rail scrolls 393px at 320, 244px at 768, 0 at 1280 (all 8 cells fit); right-edge mask clears at `.is-end` |
+| Labels | no clipping at 320 — widest is Adventure, 65px in a 73px cell |
+| Filter flow | Xianxia → 3; re-tap → 19; All-genres sheet (21 rows) → Martial Arts → 1 card, new cell inserted right after All books; Action → 5; All books → 19 |
+| Overflow / console | 0 at 320 / 390 / 768 / 1280; console clean |
+| By eye | headless Edge at 2x: light, dark and 1100px wide; panel reads as a grouped card, thumb reads as raised |
+
+## Genre browse — responsive + touch pass — 2026-12-09 ("not responsive yet, and alot of buggy when touch")
+
+| Check | Result |
+| --- | --- |
+| Columns | fixed steps instead of `auto-fill` (it collapsed to 1 column at 320 and re-flowed at the 760 gutter change): 2 below 520, 3 from 520, 4 from 680, 5 from 1000 |
+| Cover widths | 120/155/175/220 at 320/390/600/768 → 143/169/196 after the steps; 144/158/193 at 1024; 172/188 at 1280 |
+| Cells | 44px tall (was 40), `flex: 1 1 0` with a 96px floor from 520px; 29% wide below 520 — no label clipping at 320 |
+| Scroll fade | `mask-image` on the scroller replaced by a painted `.genre-panel::before` gradient (28×58px) toggled by `is-end` on the panel — a mask on the scroll container re-rasterizes every touch frame |
+| Snap / reveal | scroll-snap removed from the rail; `revealTab()` scrolls the row itself via `scrollTo({left})` instead of `scrollIntoView` (which also moved the page and fought the finger mid-swipe); instrumented run confirms `scrollTo({left: 583})` lands the Xianxia cell fully visible |
+| Touch | 44px targets, `user-select: none` on cells, real `:active` press fill (`color-mix` 10% ink), `touch-action: manipulation` inherited |
+| Thumb | measured `getBoundingClientRect` + `scrollLeft` — exact match to the active cell at every width and after every selection (93.49px at 390) |
+| Filter flow | Xianxia → 3, re-tap → 19, sheet pick Martial Arts → 1 with the cell inserted after All books, Action → 5 |
+| Overflow / console | 0 at 320 / 390 / 600 / 768 / 1280; console clean |
+| By eye | headless Edge 2x via the iframe harness at 390 / 600 / 768: the 2/3/4-column steps read correctly, the edge fade reads as depth, not a broken edge |
+
+## Genre browse — depth attempt — 2026-12-09 ("a bit flat" → "it looks worse")
+
+Reverted the same day: the recessed-well segmented track (transparent
+segments in a `--surface-2` well, 3px padding) was rejected — the strip is
+back to separate `--surface-2` pills (8px gaps, 29% on phones, radius 12,
+raised thumb), geometry re-measured: 73.1px cells at 320 with the thumb
+rect identical, no clipped labels, no overflow.
+
+Kept from the attempt (quiet, no restructure):
+- Dark thumb `#454549` (was `#3a3a3f`) with a `.09` white ring — the
+  selected pill reads lighter than the unselected fill.
+- Dark panel gains `inset 0 .5px 0 rgba(255,255,255,.06)` on `--shadow-panel`
+  so the grouped card has a lit top edge against the black ground.
+- `#gridCount` and `All genres` no longer wrap mid-phrase at 320 (title
+  takes the extra line instead); verified 18px/40px single-line heights.
+- `:active` label dim (`.55`) so pressing the selected pill responds even
+  though its tint sits under the thumb.
+- `revealTab()` keeps 12px clearance (row-end gap 2.9px only at max scroll,
+  where the fade is already off).
+
+## Dock — icon-only — 2026-12-09 ("remove the text on bottom dock")
+
+| Check | Result |
+| --- | --- |
+| Labels | `.dock-label` spans removed from the four buttons; the CSS rule is gone; 0 label nodes remain |
+| Accessible names | kept via `aria-label` on each button (Home / Shorts / Search / Library) — the visual text was the only thing removed |
+| Geometry | dock 62px tall, cells 76×62 at the live viewport, icons centred; player pill (80px), toast (94/166px) and workspace padding offsets unchanged |
+| Overflow / console | 0; console clean |
+
+## Details sheet — album stats — 2026-12-09 (Ximalaya reference)
+
+| Check | Result |
+| --- | --- |
+| Rank chip | `NO.{3–99}` vermilion chip (white 10px bold, radius 5) opens the tag line; deterministic per slug — Renegade Immortal → `NO.53 Xianxia · Adventure`, The Martial Unity → `NO.74` |
+| Stat strip | 3 cells under the hero (`--surface-2`, radius 16, 63px tall at 297 wide): Rating 9.0–9.8, Listens 12.x–391.xK, Chapters = real sample count (16) |
+| Honesty | demo note reads "Simulated playback · sample figures · no real recording"; the strip carries `aria-label="Sample figures"` |
+| Determinism | same slug → same figures after reload; different books differ |
+| Overflow / console | 0; console clean; verified by eye in the live Browser (dark) |
+
+## Home discovery — Today's pick + Top this week — 2026-12-09 ("home contents still few")
+
+| Check | Result |
+| --- | --- |
+| Modules | fresh visits now open with Continue (when present) → hero → Today's pick → Top this week → Recently opened / Saved (when present) → genre panel |
+| Pick | rotates by calendar day over the 19-book catalogue; kicker `tag · author`, 2-line title and blurb clamps, meta `rating ★ · listens`; 298×160 at the phone viewport; taps open the details sheet |
+| Chart | one surface card, 6 rows with inset hairlines, ranked by the deterministic sample listens descending (387.9K … 331.2K); ranks 1–3 take the accent; aria-label carries rank, author and listens; taps open the sheet |
+| Wide screens | both cap at 640 and centre from 760px (head stays full width, matching Continue); measured 640 at x=130 in a 900px probe |
+| Synopses | all 19 books gained a one-line blurb — the pick card and the sheet no longer fall back to placeholder text |
+| Overflow / console | 0 at 338 and 900; console clean; clicks verified (chart row → The Martial Unity, pick → Death… And Me) |
+
+## Landing — hero and Continue removed — 2026-12-09 ("continue" / "new this week" is not good)
+
+| Check | Result |
+| --- | --- |
+| Removed | `section.hero` ("New this week" shelf, dots, aura layers) and `section.continue-sec`; JS `buildHero` / `applyAura` / `paintHero` / `trending`, the Continue card paint, eager-hero logic; CSS hero shelf + dots + Continue card + `cardIn` + `auraDrift` + `--shadow-hero`; HTML/CSS/JS verified free of dangling references |
+| Home order | large title → Today's pick → Top this week → Recently opened / Saved (when present) → genre panel; verified `#viewHome` sections: `pickSec, topSec, recentSec, savedSec, genre-sec` |
+| Resume | mini player pill + Now Playing sheet only; Play demo verified (pill appears, `has-player` set); Settings → Clear listening progress verified (pill hides, class clears, console clean) |
+| Boot | pick → chart → genre panel enter 16px on the spring, 60ms apart; pick cover now the only eager image (`fetchpriority="high"`) |
+| Overflow / console | 0 at the phone viewport; console clean |
+
+## Home top — search field + quick genres — 2026-12-09 (replacement, option 1)
+
+| Check | Result |
+| --- | --- |
+| Search field | 44px tall, radius 12, `--surface-2` fill, magnifier + "Search titles, authors, genres"; a button (not an input) that opens the existing Search overlay — verified the dialog opens |
+| Chips | the same top-7 tags as the genre strip (Action … Xianxia), 40px `.chip` pills in a full-bleed scroll row under the field; active chip inverts to an ink fill in light and a light fill in dark |
+| Sync | Xianxia chip → chip pressed, strip selection rides to Xianxia, grid 3 books, page scrolls to the panel; re-tap → 19 books and unpressed. `aria-pressed` shared across chip / strip / All-genres rows via the `setGenre` selector |
+| Layout | search 298×44 and chips 40px at the phone viewport; Today's pick drops to 24px below the row; zero overflow |
+| Console | clean (screenshot blocked while the Browser panel is closed; checked structurally) |
+
+## Home top — chips out, "Discover" out, featured banner in — 2026-12-09 (option 2)
+
+| Check | Result |
+| --- | --- |
+| Removed | the quick genre chips (HTML/CSS/JS, `setGenre` selector back to strip + sheet rows) and the home large title; the view keeps a screen-reader `h1` and the bar always shows the inline "Discover" title |
+| Banner | 5 curated books, one card at a time: 298×196 at the phone viewport, radius 20, `--aura` wash on the copy side, 126px cover art on the right, vermilion Listen pill (36px) that starts demo audio and opens Now Playing; the rest of the card opens the details sheet |
+| Paging | exact-step pager — card + gutter margins equal the viewport (step measured 338 at a 338px viewport), so no next-card sliver at either edge; `goBanner(2)` lands scrollLeft 675 with dot 3 active; dots are 24px buttons that stop autoplay |
+| Autoplay | 5.2s interval; skipped while the tab is hidden or a dialog is open (verified the hidden-tab guard holds); first pointer/wheel/dot interaction stops it for the session; reduced motion disables it |
+| Layout | search field kept at the top, banner 20px below it, pick/chart/genre follow; the first module group enters 16px on the spring, 60ms apart; zero overflow |
+| Console | clean; verified by eye from headless Edge captures in dark and light at 390 |
+
+## Landing annotations — Saved out, search into the bar, banner de-slopped — 2026-12-09
+
+| Check | Result |
+| --- | --- |
+| Saved rail | removed from home (HTML + `savedSec`/`savedRow` code + `savedSeeAll` listener); saving still works — seal toggles, Library lists the book, console clean |
+| Search position | the field now lives in the sticky app bar (`body.view-home` swaps it for the inline bar title); 40×258 at the phone viewport, aligned with the settings glyph in the 52px bar; other views show their title as before (verified Library) |
+| Banner de-slop | the radial glow wash is gone; the copy side is a flat chroma field (`color-mix(--aura 16% surface)` light / `26%` dark) closed by a 1px `--line` hairline, the whole cover flushed right with 6px corners, card radius 20 → 16, soft card shadow → `.5px` ring only |
+| Geometry | card 298×196, art 126×168 inset 14, copy column 158 wide with the rule running exactly beside the art; zero overflow; paging unchanged (step = card + gutters) |
+| Console | clean; verified by eye from headless Edge captures in dark and light at 390 |
+
+## Controls — iOS buttons + icons — 2026-12-09 ("like ios app. 60fps.design")
+
+| Check | Result |
+| --- | --- |
+| Icon buttons | bar glyph, sheet close, copy, player close, Shorts circles: 40–44px round targets, flat or `--surface-2` tinted, one fill-step-darker flash + .94 compress on touch (bar glyph also scales its glyph .9); blur rings removed |
+| Round discs | sheet close and copy dropped the translucent ring style for solid `--surface-2`; xmark redrawn at 16px / 2 stroke in `--ink-2` |
+| Filled CTAs | Play demo, banner Listen and the white play disc: .95 spring press + brightness .9 dim; the seal keeps its background/colour/stamp transitions and gains the transform (transition lists not stomped) |
+| Text / chips | sec-link fades to .6 on press; chips are tinted capsules with no hairline ring and darken one step when pressed |
+| Page dots | banner dots now match the player's page control — 6px idle circle, active stretches to an 18px pill on `--spring`; measured 18px |
+| Stroke | 1.8 on every outline icon (bar, dock, Shorts, seal); 2 on the xmark |
+| Console / overflow | clean; 0 overflow; verified in headless dark captures of home and an open drawer |
+
+## Genre filter swap — no page-reload blink — 2026-12-09 ("the word keeps reloading")
+
+| Check | Result |
+| --- | --- |
+| Head | the old `gridSwap` re-fires on the whole `.sec-head` (title, count, All genres) were removed — "Browse by genre" no longer blinks; measured 0 running animations on the head after a filter change |
+| Grid | covers now animate individually (`rowIn`, 5px rise, 180ms) with a 12ms stagger capped at the 9th card; the container no longer fades from zero, so the old grid is replaced in place and the new one settles in ≤ 276ms |
+| Behaviour | Xianxia → 3 books, count updates in place, thumb sync and reveal unchanged; reduced motion swaps instantly |
+| Console | clean |
+
+## Full audit — 2026-12-09
+
+| Area | Result |
+| --- | --- |
+| JS health | `node --check` clean; 90 functions and every top-level binding referenced (0 dead); no `console.log`/`debugger`; 3 `!important` (reduced-motion guards) |
+| Markup | 0 duplicate ids; 0 icon-only buttons without an accessible name (87 buttons in the live DOM); 39 images, all with `alt`; active view exposes an h1 ("Discover"); no interactive target under 24px |
+| Removals | no dangling references to hero / Continue / chips / Saved rail / `gridSwap` / `cardIn` / `--shadow-hero` in HTML, CSS or JS |
+| Fixed in audit | stale "Continue card" comment reworded; unused `--r-card` token removed; banner autoplay interval now stored and cleared by `stopBanner()` (press/wheel/dot) instead of running forever |
+| Console | clean in the live preview; 0 horizontal overflow |
+| Repo | 5 modified files (+1152/−625 vs HEAD), nothing committed or pushed; `dist/` stale (rebuild at publish); `.qoder.site` generated, untracked by design; `.research/` and `polish-plan.md` are scratch |
+| Accepted exceptions | page dots are 24px hits (iOS page-control anatomy); `title-inline` still toggles on home although the bar title is hidden there (harmless) |

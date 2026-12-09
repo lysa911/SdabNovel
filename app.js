@@ -23,11 +23,26 @@ const books = [
 ];
 
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
-const trending = ["renegade-immortal","my-vampire-system","remarried-empress","hidden-marriage","the-god-eater","damn-reincarnation"];
 
 const synopses = {
   "renegade-immortal": "A boy with mediocre talent claws his way onto the path of immortality.",
-  "remarried-empress": "Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling."
+  "remarried-empress": "Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling.",
+  "my-vampire-system": "Everyone gains a vampire-like system at sixteen. Quinn gets the weakest one — and makes it terrifying.",
+  "hidden-marriage": "A stay-at-home mother returns to the spotlight, hiding the father of her children from the entire entertainment industry.",
+  "damn-reincarnation": "A demon king, killed at the height of his power, wakes in a body barely able to hold a blade — and trains it into a legend.",
+  "the-martial-unity": "A young fighter is reborn into a world where martial arts rule everything and experience is the only currency of survival.",
+  "armipotent": "A soldier thrown into a doomed second life picks the one path the world forgot — and gets the last laugh.",
+  "master-of-none": "Rein solves other people's impossible quests for a price, and every price is paid in full.",
+  "the-god-eater": "In a world devoured by gods, one boy is born to bite back.",
+  "death-and-me": "Reincarnated as twins with a system built for two, death is the only thing they cannot outrun.",
+  "the-first-legendary-beast-master": "Eusebio awakens the power to command beasts in a world that hunts them — and the first legend answers his call.",
+  "reincarnated-as-a-fox-with-system": "A man dies and wakes as a fox in a world where only humans get stronger — until his system says otherwise.",
+  "warlock-of-the-magus-world": "A scientist's mind in a cruel magus world treats power as an experiment and every rival as a variable.",
+  "the-knights-mysterious-maid": "A knight returns from war to find a maid who knows more about his estate than he does.",
+  "sleeping-with-the-ceo": "One reckless contract, one ruthless CEO, and a deal that was never supposed to become a life.",
+  "alchemy-emperor-of-the-divine-dao": "An alchemy emperor reborn in the body of a discarded heir turns pills into a kingdom.",
+  "path-to-immortality-begins-with-marriage": "In a world where cultivation demands a partner, the weakest candidate proposes to the strongest enemy.",
+  "reincarnation-of-the-strongest-sword-god": "The game that ruled a generation shuts down — and its greatest player wakes up ten years in the past."
 };
 
 const chapters = [
@@ -142,6 +157,7 @@ function setView(name){
   const prevY = window.scrollY; // read before hiding the old view clamps it
   currentView = name;
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));
+  root.classList.toggle("view-home", name === "home");
   barTitle.textContent = VIEW_TITLES[name] || "";
   document.querySelectorAll(".dock-item").forEach(btn => {
     const active = btn.dataset.viewBtn === name;
@@ -188,115 +204,18 @@ window.addEventListener("scroll", () => {
     scrollTick = false;
   });
 }, { passive: true });
-window.addEventListener("resize", paintTitle);
+window.addEventListener("resize", () => {
+  paintTitle();
+  syncThumb();
+  updateRailFade();
+});
 
-/* ---------- hero: paged cover shelf ---------- */
-const hero = document.getElementById("hero");
-const heroTrack = document.getElementById("heroTrack");
-const heroDots = document.getElementById("heroDots");
-let heroCards = [];
-
-function buildHero(){
-  heroTrack.innerHTML = "";
-  heroDots.innerHTML = "";
-  heroCards = trending.map(s => bySlug[s]).map((b, i) => {
-    const el = document.createElement("button");
-    el.type = "button";
-    el.className = "hero-card";
-    el.dataset.slug = b.slug;
-    el.style.setProperty("--aura", b.c);
-    el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
-    el.innerHTML = `
-      <img src="${C}${b.slug}.webp" alt="" ${i === 0 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'} decoding="async" width="480" height="640" />
-      <span class="hero-scrim" aria-hidden="true"></span>
-      <span class="hero-copy">
-        <span class="hero-tag">${b.tags[0]}</span>
-        <span class="hero-title">${b.t}</span>
-        <span class="hero-author">${b.a}</span>
-      </span>`;
-    el.addEventListener("click", () => openDrawer(b));
-    el.addEventListener("focus", () => {
-      // keyboard users get the card centred; focus restoration after a dialog
-      // must not scroll the page
-      if (el.matches(":focus-visible")) {
-        el.scrollIntoView({ inline: "center", block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-      }
-    });
-    heroTrack.appendChild(el);
-    const dot = document.createElement("button");
-    dot.type = "button";
-    dot.className = "hero-dot";
-    dot.setAttribute("aria-label", `Show ${b.t}`);
-    dot.addEventListener("click", () => el.scrollIntoView({
-      inline: "center",
-      block: "nearest",
-      behavior: reduceMotion ? "auto" : "smooth"
-    }));
-    heroDots.appendChild(dot);
-    return el;
-  });
-  paintHero(true);
-  heroTrack.addEventListener("scroll", () => requestAnimationFrame(() => paintHero()), { passive: true });
-}
-
-let auraNow = "", auraTimer = 0, auraVisible = "a";
-function applyAura(val){
-  if (auraVisible === "a"){
-    hero.style.setProperty("--aura-b", val);
-    hero.classList.add("aura-b");
-    auraVisible = "b";
-  } else {
-    hero.style.setProperty("--aura-a", val);
-    hero.classList.remove("aura-b");
-    auraVisible = "a";
-  }
-}
-function paintHero(immediate){
-  if (!heroCards.length) return;
-  const mid = heroTrack.scrollLeft + heroTrack.clientWidth / 2;
-  let best = 0, bestD = Infinity;
-  heroCards.forEach((card, i) => {
-    const c = card.offsetLeft + card.offsetWidth / 2;
-    const d = Math.abs(c - mid);
-    if (d < bestD){ bestD = d; best = i; }
-  });
-  if (!reduceMotion){
-    const span = Math.max(1, heroCards[0].offsetWidth * 1.35);
-    const half = Math.max(1, heroTrack.clientWidth / 2);
-    heroCards.forEach(card => {
-      const c = card.offsetLeft + card.offsetWidth / 2;
-      card.style.setProperty("--shrink", Math.min(1, Math.abs(c - mid) / span).toFixed(3));
-      // the cover drifts inside its card, so swiping reads as depth
-      const off = Math.max(-1, Math.min(1, (c - mid) / half));
-      const img = card.querySelector("img");
-      if (img) img.style.transform = `translate3d(${(-off * 12).toFixed(1)}px, 0, 0) scale(1.055)`;
-    });
-  }
-  [...heroDots.children].forEach((dot, i) => {
-    const on = i === best;
-    dot.classList.toggle("is-on", on);
-    if (on) dot.setAttribute("aria-current", "true"); else dot.removeAttribute("aria-current");
-  });
-  const want = heroCards[best].style.getPropertyValue("--aura").trim();
-  if (!want || want === auraNow) return;
-  auraNow = want;
-  // One repaint per settled swipe, not one per scroll frame.
-  clearTimeout(auraTimer);
-  if (immediate){
-    hero.style.setProperty("--aura-a", want);
-    hero.classList.remove("aura-b");
-    auraVisible = "a";
-  } else {
-    auraTimer = setTimeout(() => applyAura(want), 90);
-  }
-}
-
-/* ---------- genre picker + catalogue ---------- */
-const genreRail = document.getElementById("genreRail");
+/* ---------- genre browse: framed tab strip + column grid ---------- */
+const genreRail = document.getElementById("genreTabs");
+const genrePanel = document.getElementById("genrePanel");
+const genreHead = document.querySelector(".genre-sec .sec-head");
 const gridEl = document.getElementById("bookGrid");
 const gridCount = document.getElementById("gridCount");
-const allTitle = document.getElementById("allTitle");
-const gridReset = document.getElementById("gridReset");
 let activeTag = null;
 
 function topTags(n){
@@ -328,18 +247,16 @@ function genreAura(tag){
 }
 function genreCountText(n){ return n === 1 ? "1 book" : n + " books"; }
 
-function genrePick(tag, onPick){
+function genreTab(tag, onPick){
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "genre-pick";
-  btn.dataset.tag = tag;
-  btn.style.setProperty("--aura", genreAura(tag));
-  btn.setAttribute("aria-pressed", String(tag === activeTag));
-  btn.setAttribute("aria-label", `${tag}, ${genreCountText(genreBooks(tag).length)}`);
-  btn.innerHTML = `
-    ${genreIcon(tag)}
-    <span class="genre-name"></span>`;
-  btn.querySelector(".genre-name").textContent = tag;
+  btn.className = "genre-tab";
+  btn.dataset.tag = tag || "";
+  btn.setAttribute("aria-pressed", String((tag || null) === activeTag));
+  btn.setAttribute("aria-label", tag ? `${tag}, ${genreCountText(genreBooks(tag).length)}` : `All books, ${genreCountText(books.length)}`);
+  const label = document.createElement("span");
+  label.textContent = tag || "All books";
+  btn.appendChild(label);
   btn.addEventListener("click", onPick);
   return btn;
 }
@@ -361,24 +278,165 @@ function genreRow(tag, onPick){
 }
 
 function updateRailFade(){
-  genreRail.classList.toggle("is-end", genreRail.scrollLeft + genreRail.clientWidth >= genreRail.scrollWidth - 2);
+  genrePanel.classList.toggle("is-end", genreRail.scrollLeft + genreRail.clientWidth >= genreRail.scrollWidth - 2);
 }
 
-function buildGenrePicker(){
+/* scroll the row itself: scrollIntoView also moves the page and fights the
+   finger when the row is mid-swipe. Keep 12px clearance so the picked segment
+   never parks under the panel's edge fade. */
+function revealTab(on){
+  const box = genreRail.getBoundingClientRect();
+  const cell = on.getBoundingClientRect();
+  const pad = Math.max(parseFloat(getComputedStyle(genreRail).paddingInlineStart) || 0, 12);
+  let left = genreRail.scrollLeft;
+  if (cell.left < box.left + pad) left -= box.left + pad - cell.left;
+  else if (cell.right > box.right - pad) left += cell.right - (box.right - pad);
+  if (left === genreRail.scrollLeft) return;
+  genreRail.scrollTo({ left, behavior: reduceMotion ? "auto" : "smooth" });
+}
+
+/* the raised thumb follows the selected cell; it rides the scroller, so it scrolls with the row */
+const genreThumb = document.createElement("span");
+genreThumb.className = "genre-thumb";
+genreThumb.setAttribute("aria-hidden", "true");
+
+function syncThumb(){
+  const on = genreRail.querySelector('.genre-tab[aria-pressed="true"]');
+  if (!on) return;
+  const cell = on.getBoundingClientRect();
+  if (!cell.width) return;
+  const rail = genreRail.getBoundingClientRect();
+  genreThumb.style.inlineSize = cell.width + "px";
+  genreThumb.style.transform = `translateX(${cell.left - rail.left + genreRail.scrollLeft}px)`;
+}
+
+/* a genre picked in the All-genres sheet joins the strip, right after All books */
+function ensureTab(tag){
+  if (!tag || genreRail.querySelector(`.genre-tab[data-tag="${tag}"]`)) return;
+  const first = genreRail.querySelector(".genre-tab");
+  genreRail.insertBefore(genreTab(tag, () => setGenre(tag === activeTag ? null : tag)), first ? first.nextSibling : null);
+}
+
+function buildGenreTabs(){
   genreRail.innerHTML = "";
+  genreRail.appendChild(genreThumb);
+  genreRail.appendChild(genreTab("", () => setGenre(null)));
   topTags(7).forEach(tag => {
-    genreRail.appendChild(genrePick(tag, () => setGenre(tag === activeTag ? null : tag)));
+    genreRail.appendChild(genreTab(tag, () => setGenre(tag === activeTag ? null : tag)));
   });
   genreRail.addEventListener("scroll", updateRailFade, { passive: true });
   updateRailFade();
+  syncThumb();
 }
 
 function setGenre(tag){
   activeTag = tag;
-  document.querySelectorAll(".genre-pick[data-tag], .genre-row[data-tag]").forEach(el => {
-    el.setAttribute("aria-pressed", String(el.dataset.tag === activeTag));
+  ensureTab(tag);
+  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag]").forEach(el => {
+    el.setAttribute("aria-pressed", String((el.dataset.tag || null) === activeTag));
   });
+  syncThumb();
   renderGrid();
+  const on = genreRail.querySelector('.genre-tab[aria-pressed="true"]');
+  if (on) revealTab(on);
+}
+
+/* home top: the search field opens the Search overlay */
+const homeSearchBtn = document.getElementById("homeSearch");
+homeSearchBtn.addEventListener("click", () => openSearch());
+
+/* ---------- featured banner: a compact, rotating shelf of wide cards ---------- */
+const featured = ["renegade-immortal", "my-vampire-system", "remarried-empress", "hidden-marriage", "the-god-eater"];
+const bannerTrack = document.getElementById("bannerTrack");
+const bannerDots = document.getElementById("bannerDots");
+let bannerIdx = 0;
+let bannerTick = false;
+let bannerStopped = false;
+let bannerTimerId = 0;
+
+function stopBanner(){
+  bannerStopped = true;
+  clearInterval(bannerTimerId);
+}
+
+function bannerStep(){
+  const cards = bannerTrack.children;
+  if (cards.length > 1) return cards[1].offsetLeft - cards[0].offsetLeft;
+  return cards[0] ? cards[0].offsetWidth + 40 : 0;
+}
+
+function syncBannerDots(){
+  [...bannerDots.children].forEach((dot, i) => {
+    const on = i === bannerIdx;
+    dot.classList.toggle("is-on", on);
+    if (on) dot.setAttribute("aria-current", "true"); else dot.removeAttribute("aria-current");
+  });
+}
+
+function goBanner(i, smooth){
+  const n = bannerTrack.children.length;
+  if (!n) return;
+  bannerIdx = ((i % n) + n) % n;
+  bannerTick = true;
+  bannerTrack.scrollTo({ left: bannerIdx * bannerStep(), behavior: smooth && !reduceMotion ? "smooth" : "auto" });
+  syncBannerDots();
+  clearTimeout(goBanner.t);
+  goBanner.t = setTimeout(() => { bannerTick = false; }, smooth && !reduceMotion ? 650 : 60);
+}
+
+function buildBanner(){
+  bannerTrack.innerHTML = "";
+  bannerDots.innerHTML = "";
+  featured.map(s => bySlug[s]).filter(Boolean).forEach((b, i) => {
+    const s = sampleStats(b);
+    const card = document.createElement("article");
+    card.className = "banner-card";
+    card.style.setProperty("--aura", b.c);
+    card.innerHTML = `
+      <span class="banner-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+      <span class="banner-copy">
+        <span class="banner-kicker">${b.tags[0]} · ${b.a}</span>
+        <strong class="banner-title">${b.t}</strong>
+        <span class="banner-meta">${s.rating} ★ · ${s.listens} listens</span>
+        <button class="banner-play" type="button" aria-label="Play demo audio for ${b.t}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+          Listen
+        </button>
+      </span>
+      <button class="banner-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>`;
+    card.querySelector(".banner-hit").addEventListener("click", () => openDrawer(b));
+    card.querySelector(".banner-play").addEventListener("click", () => {
+      if (player && player.slug === b.slug) setPlaying(true);
+      else startDemo(b.slug, 1, true);
+      openNp();
+    });
+    bannerTrack.appendChild(card);
+
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "banner-dot";
+    dot.setAttribute("aria-label", `Show ${b.t}`);
+    dot.addEventListener("click", () => { stopBanner(); goBanner(i, true); });
+    bannerDots.appendChild(dot);
+  });
+
+  bannerTrack.addEventListener("scroll", () => {
+    if (bannerTick) return;
+    requestAnimationFrame(() => {
+      const i = Math.round(bannerTrack.scrollLeft / Math.max(1, bannerStep()));
+      if (i !== bannerIdx){ bannerIdx = i; syncBannerDots(); }
+    });
+  }, { passive: true });
+  bannerTrack.addEventListener("pointerdown", stopBanner, { passive: true });
+  bannerTrack.addEventListener("wheel", stopBanner, { passive: true });
+
+  syncBannerDots();
+  if (!reduceMotion){
+    bannerTimerId = setInterval(() => {
+      if (bannerStopped || document.hidden || document.querySelector("dialog[open]")) return;
+      goBanner(bannerIdx + 1, true);
+    }, 5200);
+  }
 }
 
 function gridCard(b, mark = false){
@@ -402,22 +460,19 @@ function gridCard(b, mark = false){
 
 function renderGrid(){
   const list = activeTag ? genreBooks(activeTag) : books;
-  const allHead = allTitle.closest(".sec-head");
-  gridEl.classList.remove("is-swapping");
-  allHead.classList.remove("is-swapping");
+  gridEl.classList.remove("grid-entering");
   gridEl.innerHTML = "";
-  list.forEach(b => gridEl.appendChild(gridCard(b, true)));
-  allTitle.textContent = activeTag || "All books";
+  list.forEach((b, i) => {
+    const card = gridCard(b, true);
+    card.style.setProperty("--i", Math.min(i, 8));
+    gridEl.appendChild(card);
+  });
   gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
-  gridReset.hidden = !activeTag;
+  // the head never animates — only the covers ease in, briefly and staggered
   if (!reduceMotion){
     void gridEl.offsetWidth;
-    gridEl.classList.add("is-swapping");
-    allHead.classList.add("is-swapping");
-    setTimeout(() => {
-      gridEl.classList.remove("is-swapping");
-      allHead.classList.remove("is-swapping");
-    }, 320);
+    gridEl.classList.add("grid-entering");
+    setTimeout(() => gridEl.classList.remove("grid-entering"), 480);
   }
 }
 
@@ -487,8 +542,6 @@ document.getElementById("setList").addEventListener("click", e => {
     player = null;
     playerEl.hidden = true;
     root.classList.remove("has-player");
-    continueSec.hidden = true;
-    continueBuiltFor = "";
   }
   if (key === "saved"){
     savedSlugs.clear();
@@ -529,7 +582,7 @@ function tagCounts(){
 function selectGenre(tag){
   setGenre(tag);
   animateClose(genresSheet, 180);
-  allTitle.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+  genreHead.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
 }
 
 function openGenres(){
@@ -542,7 +595,6 @@ function openGenres(){
 
 document.getElementById("genresClose").addEventListener("click", () => animateClose(genresSheet));
 document.getElementById("genresOpen").addEventListener("click", openGenres);
-gridReset.addEventListener("click", () => setGenre(null));
 genresSheet.addEventListener("click", e => { if (e.target === genresSheet) animateClose(genresSheet); });
 genresSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(genresSheet); });
 
@@ -579,8 +631,6 @@ function rememberOpened(slug){
 
 const recentSec = document.getElementById("recentSec");
 const recentRow = document.getElementById("recentRow");
-const savedSec = document.getElementById("savedSec");
-const savedRow = document.getElementById("savedRow");
 
 function miniCard(b){
   const el = document.createElement("button");
@@ -602,13 +652,45 @@ function renderHomeRows(){
   recentSec.hidden = recent.length === 0;
   recentRow.innerHTML = "";
   recent.forEach(s => recentRow.appendChild(miniCard(bySlug[s])));
-  const saved = books.filter(b => savedSlugs.has(b.slug));
-  savedSec.hidden = saved.length === 0;
-  savedRow.innerHTML = "";
-  saved.forEach(b => savedRow.appendChild(miniCard(b)));
 }
 
-document.getElementById("savedSeeAll").addEventListener("click", () => setView("library"));
+/* ---------- discovery: today's pick + the weekly chart ----------
+   Both derive from catalogue data: the pick rotates by calendar day, and the
+   chart ranks by the same sample listens the details sheets show. */
+const pickWrap = document.getElementById("pickCardWrap");
+const topList = document.getElementById("topList");
+
+function buildDiscovery(){
+  const day = Math.floor(Date.now() / 86400000);
+  const pick = books[day % books.length];
+  const ps = sampleStats(pick);
+  pickWrap.innerHTML = `
+    <button class="pick-card" style="--aura:${pick.c}" aria-label="${pick.t} by ${pick.a} — today's pick, open details">
+      <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
+      <span class="pick-main">
+        <span class="pick-kicker">${pick.tags[0]} · ${pick.a}</span>
+        <strong class="pick-title">${pick.t}</strong>
+        <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} web novel by ${pick.a}.`}</span>
+        <span class="pick-meta">${ps.rating} ★ · ${ps.listens} listens</span>
+      </span>
+    </button>`;
+  pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
+
+  const ranked = books
+    .map(b => ({ b, s: sampleStats(b) }))
+    .sort((x, y) => y.s.listensN - x.s.listensN)
+    .slice(0, 6);
+  topList.innerHTML = ranked.map(({ b, s }, i) => `
+    <li><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
+      <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
+      <span class="chart-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+      <span class="chart-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
+      <span class="chart-listens" aria-hidden="true">${s.listens}</span>
+    </button></li>`).join("");
+  topList.querySelectorAll(".chart-row").forEach(row => {
+    row.addEventListener("click", () => openDrawer(bySlug[row.dataset.slug]));
+  });
+}
 
 /* ---------- search ---------- */
 const searchOverlay = document.getElementById("searchOverlay");
@@ -992,8 +1074,6 @@ const pTitle = document.getElementById("pTitle");
 const pSub = document.getElementById("pSub");
 const pPlay = document.getElementById("pPlay");
 const playerFill = document.getElementById("playerFill");
-const continueSec = document.getElementById("continueSec");
-const continueCard = document.getElementById("continueCard");
 const np = document.getElementById("np");
 const npArt = document.getElementById("npArt");
 const npTitle = document.getElementById("npTitle");
@@ -1085,7 +1165,6 @@ if (tocBookmark){
   });
 }
 let listBuiltFor = "";
-let continueBuiltFor = "";
 let scrubbing = false;
 let timerMin = 0;
 let timerEnd = 0;
@@ -1223,30 +1302,6 @@ function paintPlayer(){
       }
     });
   }
-
-  continueSec.hidden = false;
-  if (continueBuiltFor !== player.slug){
-    continueBuiltFor = player.slug;
-    continueCard.innerHTML = `
-      <button class="continue-card" id="continuePlay" aria-label="Open now playing">
-        <span class="continue-art"><img src="${C}${b.slug}.webp" alt="" /></span>
-        <span class="continue-meta">
-          <span class="continue-eyebrow"></span>
-          <strong class="continue-title"></strong>
-          <span class="continue-rail"><span></span></span>
-          <small class="continue-left"></small>
-        </span>
-        <span class="continue-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/></svg></span>
-      </button>`;
-    continueCard.querySelector("#continuePlay").addEventListener("click", () => {
-      if (!player.playing) setPlaying(true);
-      openNp();
-    });
-  }
-  continueCard.querySelector(".continue-eyebrow").textContent = `Chapter ${ch.no}`;
-  continueCard.querySelector(".continue-title").textContent = b.t;
-  continueCard.querySelector(".continue-rail span").style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
-  continueCard.querySelector(".continue-left").textContent = `${fmt(meta.total - player.pos)} left`;
 }
 
 /* per-frame and per-quarter-second paints: the engine touches only these */
@@ -1259,8 +1314,6 @@ function paintProgress(){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
   }
-  const rail = continueCard.querySelector(".continue-rail span");
-  if (rail) rail.style.transform = `scaleX(${pct.toFixed(4)})`;
 }
 function paintClock(){
   if (!player) return;
@@ -1268,8 +1321,6 @@ function paintClock(){
   const ch = chapterAt(meta, player.pos);
   const left = `${fmt(meta.total - player.pos)} left`;
   pSub.textContent = `Chapter ${ch.no} · demo · ${left}`;
-  const leftEl = continueCard.querySelector(".continue-left");
-  if (leftEl) leftEl.textContent = left;
   if (np.open){
     npPos.textContent = fmt(player.pos);
     if (pageIdx === 1){
@@ -1457,8 +1508,24 @@ function relatedBooks(b){
   return books.filter(x => x.slug !== b.slug && x.tags.includes(b.tags[0])).slice(0, 3);
 }
 
+/* deterministic sample figures for the stat strip — labelled as such under the
+   actions; a slug always shows the same numbers */
+function sampleStats(b){
+  let h = 0;
+  for (const ch of b.slug) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  h = Math.abs(h);
+  const listensN = 12 + ((h >> 4) % 380) + ((h >> 9) % 10) / 10;
+  return {
+    rank: 3 + (h % 97),
+    rating: (9 + (h % 9) / 10).toFixed(1),
+    listensN,
+    listens: listensN.toFixed(1) + "K"
+  };
+}
+
 function renderSheet(b){
   const isSaved = savedSlugs.has(b.slug);
+  const stats = sampleStats(b);
   const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
@@ -1468,10 +1535,15 @@ function renderSheet(b){
     <div class="sheet-hero" style="--aura:${b.c}">
       <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" /></div>
       <div class="sheet-meta">
-        <p class="sheet-tags">${b.tags.join(" · ")}</p>
+        <p class="sheet-tags"><span class="sheet-rank">NO.${stats.rank}</span> ${b.tags.join(" · ")}</p>
         <h2 id="bookDetailTitle">${b.t}</h2>
         <p class="sheet-author">${b.a}</p>
       </div>
+    </div>
+    <div class="sheet-stats" role="group" aria-label="Sample figures">
+      <div class="sheet-stat"><b>${stats.rating}</b><span>Rating</span></div>
+      <div class="sheet-stat"><b>${stats.listens}</b><span>Listens</span></div>
+      <div class="sheet-stat"><b>${chapters.length}</b><span>Chapters</span></div>
     </div>
     <div class="sheet-actions">
       <button class="btn-demo" id="drawerPlay">
@@ -1485,7 +1557,7 @@ function renderSheet(b){
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 1 0-7l1.5-1.5a5 5 0 0 1 7 7L17 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M14 10a5 5 0 0 1 0 7l-1.5 1.5a5 5 0 0 1-7-7L7 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <p class="demo-note">Simulated playback · no real recording</p>
+    <p class="demo-note">Simulated playback · sample figures · no real recording</p>
     <p class="resume-note">${resumeLine(b.slug)}</p>
     <p class="blurb">${synopsis}</p>
     ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
@@ -1801,9 +1873,10 @@ document.addEventListener("keydown", e => {
 
 /* ---------- boot ---------- */
 watchImages();
-buildHero();
-buildGenrePicker();
+buildGenreTabs();
 renderGrid();
+buildBanner();
+buildDiscovery();
 renderHomeRows();
 restorePlayer();
 setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");
