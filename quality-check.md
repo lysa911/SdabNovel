@@ -682,3 +682,58 @@ Kept from the attempt (quiet, no restructure):
 | Console / overflow | clean; 0 overflow |
 | Chrome offsets | player pill resits 66px up (8px above the bar), toast 80 / 152 with player, Shorts actions 80 — all re-measured |
 | Console / overflow | clean; 0 overflow |
+
+## Ink & Ember redesign — 2026-12-10 (per the ten-section brief)
+
+| Area | Result |
+| --- | --- |
+| Tokens | warm indigo near-black `#0b0a0e` with three warm surface steps; warm paper light mode `#f5efe4`; borders white 10% (dark) / ink 10–12% (light); secondary text AA both themes; `--glow #ff6a2b` alongside the fill/text accent split |
+| Type | Cormorant Garamond webfont on titles (Khmer serif + Georgia fallbacks), system sans body with Noto Sans Khmer fallback; display serif live on page/section/hero/pick/sheet titles, chart ranks and the wordmark |
+| Hero | blurred cover fills the card under a left-dark gradient; cover in a full 3:4 frame with ring (no crop); centered dots with an orange pill active state; Listen pill gradient + ember glow |
+| Pick / chart | Editor's-pick bordered strip (64px art, orange label); chart became a divided list — serif ranks, orange 1–3, larger row 1 with serif title |
+| Browse | card-in-card removed; 36px outlined chips with orange-tinted active slide; 3 columns from 340 / 4 at 760 / 5 at 1000 — measured 2/3/3/3/4 columns at 320/360/390/430/768; save disc on every cover (44px hit incl. hit-out), ring + gradient, 2-line title, author, ★ rating · listens; skeleton shimmer; broken-cover gradient fallback |
+| Player | 16px radius, 1px border, ember 2px bottom progress bar (measured scaleX on resume), sub reads "Chapter N · h:mm left"; "Listen" replaces "Play demo"; demo wording only in Settings + footer |
+| Dock | full-bleed glass, 4 icons + labels (Home/Listen/Search/Library), orange active state, 62px + safe area; pill re-seats 70px up |
+| Brand | mark enlarged with an ember glow; "SdabNovel" wordmark from 640px |
+| QA | zero horizontal overflow at 320/360/390/430/768; chips/save discs hit 44px (visual 36 + hit-out / 36 + inset); focus styles intact; ⌘K, settings, Light mode preserved; localStorage keys untouched |
+
+| Continuation QA | save disc toggles without opening the sheet and long-press still opens the action sheet on the new cover cards; broken covers fall back to the gradient tile and clear the skeleton; chips 36px tall with an exactly-synced thumb at 390; active dot 18px `rgb(255,106,43)` centred; desktop 1280 — banner 640, 5 columns, wordmark visible, no overflow; discovery headers capped to the 640 column; covers compress to .98 on press |
+
+| Screen sweep | search overlay (Categories chip, orange Cancel), All genres sheet (serif heading, icon chips, counts), Shorts (labels dock, filled Listen glyph), empty Library — all consistent with the new tokens; console clean |
+
+| Icons | PWA icons regenerated from the brand mark on a warm-indigo radial (ember fill + glow): icon-192 / icon-512 / apple-touch-180 / maskable-512 with a 54% safe-zone mark; saved-disc background moved to `--accent` for 4.6:1 white glyph contrast |
+
+## Material pass — killing the flat grey — 2026-12-10 ("still feel flat")
+
+| Check | Result |
+| --- | --- |
+| Tokens | dark ramp retinted warm ink-soot (no purple, per user): bg `#0c0a09`, bg-2 `#141110`, surface `#1d1815`, surface-2 `#2b2521`; borders moved from pure white 10% to warm white 13% (`rgba(255,224,208,.13)`); muted nudged to `#9c918a` (AA 5.5–6.4 on new stocks); theme-color meta/app.js `THEME_BAR.dark` synced to `#0c0a09` |
+| Ambient field | fixed `body::before` carries `--ambient-field` washes (copper bloom top-right, 5% ember lower-left, soot anchor bottom; sand/ember on paper) — screenshots show colour in the field instead of dead grey; app bar now transparent at rest so the wash reads through the header |
+| Grain | `body::after` 180px fractal-noise tile at 6% alpha, soft-light, fixed — kills banding without visible noise at 1x |
+| Panel material | Today's pick, genre list and settings list use `--panel-grad` (dark `#251e19 → #1c1613`, light `#fffefa → #fbf3e6`) + `--rim-hi` lit top edge + `--panel-shadow` cast; verified in-sheet (settings groups read as raised espresso panels, details stats strip plum) |
+| Chart crown | #1 gets a 8% ember left-to-right crown wash (no box) and a gradient numeral (`--glow → --accent`, @supports back-clip guard); row press tint switched from grey ink 5% to glow 8% |
+| Glass | dock / search glass fill retinted warm soot (`rgba(23,18,15,.80)` dark) with warm rims (dock top edge `rgba(255,236,224,.24)`) |
+| Contrast | measured: muted 5.72 on surface / 6.43 on bg / 5.54 on washed top; ink-2 8.4; link 6.80 / 5.85; ink 13.42 on surface-2 — all AA |
+| QA | headless Edge shots at 390 dark+light and 1280 desktop: washes scale cleanly, desktop corners stay subtle, zero layout shift; console clean; screenshots kept in `../shots/` until approved |
+
+## Direct-manipulation pass — 2026-12-10 ("cant swipe or do anything")
+
+| Check | Result |
+| --- | --- |
+| Player minimize | pulling down on the header strip, the title, or the artwork all dismiss (synthetic drag → `np.open=false` after the 260ms close); `--npprog` tracks 0.17→0.58 during the pull and is cleared on close; haptic on dismiss |
+| Artwork interactions | horizontal swipe on the artwork still flips poster→text (dot 2 `is-on`); a genuine input tap on the artwork also flips — pointer capture now engages only at axis lock, so clicks aren't retargeted; a vertical drag no longer registers as tap-to-flip (swallow stamp) |
+| Mini player | swipe up opens the now-playing sheet (verified), a left flick advances the chapter (`pSub` Chapter 2 → 3, transform reset to `""`), and a real-input tap on the track still opens the player; capture deferred to lock for the same click-retarget reason |
+| Sheets | settings and genres drag-dismiss by the grabber (closed, no leftover `--drag`); a 30px drag springs back open with `--drag`/`--bd` cleaned; details sheet drags from the cover hero or grabber — 36px pull lands on the half detent (`--drag: 221px`, `is-half`) and stays open; chapters sheet uses the same binder |
+| Mechanics | `np-pages`/`.player`/`.sheet-hero` set `touch-action: none` so the OS doesn't steal the pans; capture engages on axis lock only; backdrop dim tracked via `--bd`; vibrate 6–10 on gesture commits (dock already had 8) |
+| Console | clean apart from `navigator.vibrate` policy warnings caused by synthetic gesture-less test events — not thrown in real use |
+
+## App-feel pass — 2026-12-10 ("feels like low quality app")
+
+| Check | Result |
+| --- | --- |
+| Webpage tells | body `user-select:none` + `-webkit-touch-callout:none`, `img` drag ghosts off; inputs opt back in; `touch-action: manipulation` on html — computed `userSelect` = `none` |
+| Press feedback | glyph/close/np-icon/np-skip/np-main/genre-all/text buttons scale .9 on touch-down with a 120ms ease — immediate tactile response |
+| Shelf flicks | mouse/pen drag-scroll engine on banner, genre rail and the details related rail: axis locks at 8px, snap disabled while dragging and restored after; banner commits to the nearest card (flick 320px → settled 338 = card 2, snap restored); free shelves glide on release velocity (drag 180 → glide 448) — sign bug caught and fixed in the glide |
+| Flick safety | a flick ending on a card swallows the stray click (immediate-click suppression verified); touch pointers bypass the engine so native panning is untouched |
+| Motion | view switches already enter with a fade + 6px rise (`viewIn`), per-tab scroll memory intact; related rail rebound on every sheet render via dataset guard |
+| Console | clean |

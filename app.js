@@ -78,7 +78,7 @@ function persistSaved(){
 const root = document.body;
 const themeRoot = document.documentElement;
 const metaTheme = document.getElementById("metaTheme");
-const THEME_BAR = { light: "#f2f2f7", dark: "#000000" };
+const THEME_BAR = { light: "#f5efe4", dark: "#0c0a09" };
 const paramTheme = new URLSearchParams(location.search).get("theme");
 const hasParamTheme = paramTheme === "dark" || paramTheme === "light";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
@@ -130,6 +130,13 @@ window.addEventListener("resize", () => {
   sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
 });
 
+/* dialogs are history-aware: browser/Android back (and the iOS edge swipe)
+   dismisses the top surface instead of leaving the app */
+const modalStack = [];
+let modalSession = false;
+let suppressPop = false;
+let endSessionTimer = 0;
+
 function openSheet(dialog, opener){
   clearTimeout(dialog.__closeTimer);
   dialog.classList.remove("is-closing");
@@ -138,14 +145,69 @@ function openSheet(dialog, opener){
     if (sbw > 0) root.style.paddingInlineEnd = sbw + "px";
     root.classList.add("has-modal");
   }
+  if (!modalStack.includes(dialog)) modalStack.push(dialog);
+  clearTimeout(endSessionTimer);
+  if (!modalSession){
+    modalSession = true;
+    history.pushState({ sdabModal: 1 }, "");
+  }
 }
 function closeSheet(dialog){
+  const inStack = modalStack.indexOf(dialog);
+  if (inStack >= 0) modalStack.splice(inStack, 1);
+  if (dialog.open) dialog.close();
+  if (!document.querySelector("dialog[open]")){
+    root.classList.remove("has-modal");
+    root.style.paddingInlineEnd = "";
+  }
+  if (!modalStack.length && modalSession){
+    // defer the history pop a tick so close-then-open (menu → sheet) reuses
+    // the same entry instead of racing a traversal
+    clearTimeout(endSessionTimer);
+    endSessionTimer = setTimeout(() => {
+      if (modalStack.length || !modalSession) return;
+      suppressPop = true;
+      history.back();
+      setTimeout(() => { suppressPop = false; }, 500);
+    }, 0);
+  }
+}
+function hardCloseDialog(dialog){
+  dialog.__closeTimer = clearTimeout(dialog.__closeTimer);
+  dialog.classList.remove("is-dragging", "is-springing", "is-closing");
+  dialog.style.removeProperty("--drag");
+  dialog.style.removeProperty("--bd");
+  if (dialog === np){
+    np.style.removeProperty("--npdrag");
+    np.style.removeProperty("--npprog");
+  }
+  if (dialog === drawer) resetSheetOffset();
   if (dialog.open) dialog.close();
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
 }
+window.addEventListener("popstate", () => {
+  if (suppressPop){
+    suppressPop = false;
+    modalSession = false;
+    return;
+  }
+  const top = modalStack.pop();
+  if (!top){
+    modalSession = false;
+    return;
+  }
+  hardCloseDialog(top);
+  if (modalStack.length){
+    // more sheets are stacked under this one: leave a fresh checkpoint entry
+    history.pushState({ sdabModal: 1 }, "");
+    modalSession = true;
+  } else {
+    modalSession = false;
+  }
+});
 function animateClose(dialog, ms = 240){
   if (!dialog.open) return;
   if (reduceMotion){ closeSheet(dialog); return; }
@@ -458,12 +520,14 @@ function buildBanner(){
     card.style.setProperty("--aura", b.c);
     card.dataset.slug = b.slug;
     card.innerHTML = `
+      <span class="banner-bg" aria-hidden="true"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" /></span>
+      <span class="banner-shade" aria-hidden="true"></span>
       <span class="banner-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
       <span class="banner-copy">
         <span class="banner-kicker">${b.tags[0]} · ${b.a}</span>
         <strong class="banner-title">${b.t}</strong>
         <span class="banner-meta">${s.rating} <span class="star">★</span> · ${s.listens} listens</span>
-        <button class="banner-play" type="button" aria-label="Play demo audio for ${b.t}">
+        <button class="banner-play" type="button" aria-label="Play simulated audio for ${b.t}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
           Listen
         </button>
@@ -505,22 +569,46 @@ function buildBanner(){
 }
 
 function gridCard(b, mark = false, resume = ""){
-  const el = document.createElement("button");
-  el.type = "button";
+  const s = sampleStats(b);
+  const on = savedSlugs.has(b.slug);
+  const el = document.createElement("div");
   el.className = "grid-card";
   el.dataset.slug = b.slug;
   if (mark) el.dataset.mark = "1";
   el.style.setProperty("--aura", b.c);
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details${savedSlugs.has(b.slug) ? ", saved" : ""}${resume ? ", " + resume : ""}`);
+  el.setAttribute("role", "button");
+  el.tabIndex = 0;
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details${on ? ", saved" : ""}${resume ? ", " + resume : ""}`);
   el.innerHTML = `
-    <span class="grid-art">
+    <span class="grid-art is-loading" data-title="${b.t}">
       <img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
-      ${mark ? `<span class="save-mark${savedSlugs.has(b.slug) ? " is-on" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>` : ""}
+      <span class="grid-fade" aria-hidden="true"></span>
     </span>
+    <button class="save-btn${on ? " is-on" : ""}" type="button" aria-label="${on ? "Remove from library" : "Save to library"}" aria-pressed="${on}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
+    </button>
     <span class="grid-title">${b.t}</span>
     <span class="grid-author">${b.a}</span>
+    <span class="grid-meta"><span class="star">★</span> ${s.rating} · ${s.listens}</span>
     ${resume ? `<span class="grid-resume">${resume}</span>` : ""}`;
-  el.addEventListener("click", () => openDrawer(b));
+  const saveBtn = el.querySelector(".save-btn");
+  saveBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    const now = toggleSaved(b.slug);
+    saveBtn.classList.toggle("is-on", now);
+    saveBtn.setAttribute("aria-pressed", String(now));
+    saveBtn.setAttribute("aria-label", now ? "Remove from library" : "Save to library");
+  });
+  el.addEventListener("click", e => {
+    if (e.target.closest(".save-btn")) return;
+    openDrawer(b);
+  });
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " "){
+      e.preventDefault();
+      openDrawer(b);
+    }
+  });
   return el;
 }
 
@@ -685,7 +773,7 @@ function renderLibrary(){
     grid.innerHTML = `
       <div class="empty">
         <p class="empty-title">${savedTab ? "Nothing saved yet" : "No listening history yet"}</p>
-        <p class="empty-copy">${savedTab ? "Open a story and press the seal. Everything you save waits here." : "Start any demo player and it appears here with the chapter you left off."}</p>
+        <p class="empty-copy">${savedTab ? "Open a story and press the seal. Everything you save waits here." : "Start any player and it appears here with the chapter you left off."}</p>
         <button class="btn" data-empty-home>Browse books</button>
       </div>`;
     grid.querySelector("[data-empty-home]").addEventListener("click", () => setView("home"));
@@ -751,7 +839,26 @@ function renderHomeRows(){
   const recent = readRecentBooks();
   recentSec.hidden = recent.length === 0;
   recentRow.innerHTML = "";
-  recent.forEach(s => recentRow.appendChild(miniCard(bySlug[s])));
+  recent.forEach(s => recentRow.appendChild(recentRowCard(bySlug[s])));
+}
+
+/* Recently opened uses the Settings row rhythm: thumb, title, value */
+function recentRowCard(b){
+  const saved = readProgress()[b.slug];
+  const val = saved && Number.isFinite(saved.pos)
+    ? "Ch " + chapterAt(metaFor(b.slug), saved.pos).no
+    : "";
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "recent-row";
+  el.dataset.slug = b.slug;
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.innerHTML = `
+    <span class="recent-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="recent-main"><span class="recent-title">${b.t}</span><span class="recent-sub">${b.a}</span></span>
+    ${val ? `<span class="recent-val">${val}</span>` : ""}`;
+  el.addEventListener("click", () => openDrawer(b));
+  return el;
 }
 
 /* ---------- discovery: today's pick + the weekly chart ----------
@@ -765,13 +872,13 @@ function buildDiscovery(){
   const pick = books[day % books.length];
   const ps = sampleStats(pick);
   pickWrap.innerHTML = `
-    <button class="pick-card" style="--aura:${pick.c}" aria-label="${pick.t} by ${pick.a} — today's pick, open details">
+    <button class="pick-card" aria-label="Editor's pick: ${pick.t} by ${pick.a} — open details">
       <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
       <span class="pick-main">
-        <span class="pick-kicker">${pick.tags[0]} · ${pick.a}</span>
+        <span class="pick-kicker"><b>Editor's pick</b> · ${pick.tags[0]}</span>
         <strong class="pick-title">${pick.t}</strong>
         <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} web novel by ${pick.a}.`}</span>
-        <span class="pick-meta">${ps.rating} <span class="star">★</span> · ${ps.listens} listens</span>
+        <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
       </span>
     </button>`;
   pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
@@ -781,7 +888,7 @@ function buildDiscovery(){
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 6);
   topList.innerHTML = ranked.map(({ b, s }, i) => `
-    <li><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
+    <li><button class="chart-row${i === 0 ? " is-first" : ""}" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
       <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
       <span class="chart-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
       <span class="chart-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
@@ -810,6 +917,19 @@ function openSearch(){
   requestAnimationFrame(() => searchInput.focus());
 }
 function closeSearch(){ animateClose(searchOverlay, 180); }
+
+/* the keyboard overlays the fixed search dialog on iOS: shrink the results
+   viewport by the visual-viewport inset so the last row stays reachable */
+function paintKeyboardInset(){
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  searchOverlay.style.setProperty("--kb", Math.round(inset) + "px");
+}
+if (window.visualViewport){
+  window.visualViewport.addEventListener("resize", paintKeyboardInset);
+  window.visualViewport.addEventListener("scroll", paintKeyboardInset);
+}
 
 function matchBooks(q){
   const s = q.trim().toLowerCase();
@@ -849,9 +969,17 @@ function renderSearch(){
       <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
       <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(", ")}</small></span>
     </button>`).join("");
-  searchResults.innerHTML = sugHTML + (searchHits.length
-    ? rowsHTML
-    : `<p class="search-empty" role="status">No books match “${query}”.</p>`);
+  if (searchHits.length){
+    searchResults.innerHTML = sugHTML + rowsHTML;
+  } else {
+    searchResults.innerHTML = sugHTML;
+    // the query is user input: it never travels through innerHTML
+    const empty = document.createElement("p");
+    empty.className = "search-empty";
+    empty.setAttribute("role", "status");
+    empty.textContent = `No books match “${query}”.`;
+    searchResults.appendChild(empty);
+  }
   searchResults.querySelectorAll("[data-search]").forEach(row => {
     row.addEventListener("click", () => {
       const b = bySlug[row.dataset.search];
@@ -967,6 +1095,7 @@ searchOverlay.addEventListener("close", () => {
   searchResults.innerHTML = "";
   searchInput.setAttribute("aria-expanded", "false");
   searchInput.removeAttribute("aria-activedescendant");
+  searchOverlay.style.setProperty("--kb", "0px");
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
@@ -1025,12 +1154,16 @@ function paintSeal(el, saved){
 function paintSaved(){
   const seal = inner.querySelector("#drawerSave");
   if (seal && drawer.dataset.slug) paintSeal(seal, savedSlugs.has(drawer.dataset.slug));
-  document.querySelectorAll('.grid-card[data-mark="1"]').forEach(card => {
+  document.querySelectorAll('.grid-card[data-mark="1"], .grid-card').forEach(card => {
     const b = bySlug[card.dataset.slug];
     if (!b) return;
     const on = savedSlugs.has(b.slug);
-    const mark = card.querySelector(".save-mark");
-    if (mark) mark.classList.toggle("is-on", on);
+    const btn = card.querySelector(".save-btn");
+    if (btn){
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.setAttribute("aria-label", on ? "Remove from library" : "Save to library");
+    }
     card.setAttribute("aria-label", `${b.t} by ${b.a} — open details${on ? ", saved" : ""}`);
   });
   document.querySelectorAll(".short").forEach(s => {
@@ -1063,11 +1196,30 @@ function watchImages(){
     if (img.dataset.faded) return;
     img.dataset.faded = "1";
     img.classList.add("img-fade");
-    if (img.complete) img.classList.add("is-loaded");
+    const art = img.closest(".grid-art");
+    if (img.complete && img.naturalWidth){
+      img.classList.add("is-loaded");
+      art?.classList.remove("is-loading");
+    } else if (img.complete){
+      art?.classList.add("is-broken");
+      art?.classList.remove("is-loading");
+    }
   };
   document.querySelectorAll("img").forEach(mark);
   document.addEventListener("load", e => {
-    if (e.target && e.target.tagName === "IMG") e.target.classList.add("is-loaded");
+    if (e.target && e.target.tagName === "IMG"){
+      e.target.classList.add("is-loaded");
+      e.target.closest(".grid-art")?.classList.remove("is-loading");
+    }
+  }, true);
+  document.addEventListener("error", e => {
+    if (e.target && e.target.tagName === "IMG"){
+      const art = e.target.closest(".grid-art");
+      if (art){
+        art.classList.add("is-broken");
+        art.classList.remove("is-loading");
+      }
+    }
   }, true);
   new MutationObserver(muts => {
     for (const m of muts) for (const n of m.addedNodes){
@@ -1109,6 +1261,16 @@ function fmt(sec){
   sec = Math.max(0, Math.round(sec));
   const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+/* the mini bar speaks in coarse durations: 6h 55m, never 6:55:55 */
+function fmtLeft(sec){
+  sec = Math.max(0, Math.round(sec));
+  let h = Math.floor(sec / 3600);
+  let m = Math.round((sec % 3600) / 60);
+  if (m === 60){ h += 1; m = 0; }
+  if (h) return `${h}h ${String(m).padStart(2, "0")}m left`;
+  if (m) return `${m}m left`;
+  return `${sec}s left`;
 }
 function chapterAt(meta, pos){
   for (let i = meta.chapters.length - 1; i >= 0; i--) if (pos >= meta.chapters[i].start) return meta.chapters[i];
@@ -1166,7 +1328,7 @@ function advance(now){
     player.playing = false;
     savePlayer();
     paintPlayer();
-    announce("Demo ended");
+    announce("Playback ended");
     return false;
   }
   paintProgress();
@@ -1213,10 +1375,12 @@ document.addEventListener("visibilitychange", () => {
 });
 
 const playerEl = document.getElementById("player");
+const playerOpen = document.getElementById("playerOpen");
 const pArt = document.getElementById("pArt");
 const pTitle = document.getElementById("pTitle");
 const pSub = document.getElementById("pSub");
 const pPlay = document.getElementById("pPlay");
+const playerFill = document.getElementById("playerFill");
 const np = document.getElementById("np");
 const npArt = document.getElementById("npArt");
 const npTitle = document.getElementById("npTitle");
@@ -1328,7 +1492,7 @@ function startDemo(slug, chNo, resume){
   listBuiltFor = "";
   paintPlayer();
   startEngine();
-  announce(`Demo audio: ${b.t}, chapter ${ch.no}`);
+  announce(`Now playing: ${b.t}, chapter ${ch.no}`);
 }
 
 function setPlaying(on){
@@ -1386,10 +1550,15 @@ function paintPlayer(){
   paintedSlug = player.slug;
   pArt.src = `${C}${b.slug}.webp`;
   pTitle.textContent = b.t;
-  pSub.textContent = `Chapter ${ch.no} · demo · ${fmt(meta.total - player.pos)} left`;
+  pSub.textContent = `Chapter ${ch.no} · ${fmtLeft(meta.total - player.pos)}`;
+  playerOpen.setAttribute("aria-label", `Open now playing: ${b.t}`);
+  // the player surfaces take their palette from the cover's chroma
+  playerEl.style.setProperty("--aura", b.c);
+  np.style.setProperty("--aura", b.c);
+  playerFill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
   playerEl.classList.toggle("is-playing", player.playing);
-  pPlay.setAttribute("aria-label", player.playing ? "Pause demo playback" : "Play demo");
-  npPlay.setAttribute("aria-label", player.playing ? "Pause demo playback" : "Play demo");
+  pPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
+  npPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
 
   if (np.open){
     npArt.src = `${C}${b.slug}.webp`;
@@ -1470,6 +1639,7 @@ function paintProgress(){
   if (!player) return;
   const meta = metaFor(player.slug);
   const pct = meta.total ? player.pos / meta.total : 0;
+  playerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
   if (np.open){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
@@ -1479,8 +1649,7 @@ function paintClock(){
   if (!player) return;
   const meta = metaFor(player.slug);
   const ch = chapterAt(meta, player.pos);
-  const left = `${fmt(meta.total - player.pos)} left`;
-  pSub.textContent = `Chapter ${ch.no} · demo · ${left}`;
+  pSub.textContent = `Chapter ${ch.no} · ${fmtLeft(meta.total - player.pos)}`;
   if (np.open){
     npPos.textContent = fmt(player.pos);
     if (pageIdx === 1){
@@ -1525,19 +1694,118 @@ toc.addEventListener("click", e => { if (e.target === toc) animateClose(toc); })
 toc.addEventListener("cancel", e => { e.preventDefault(); animateClose(toc); });
 document.getElementById("tocClose").addEventListener("click", () => animateClose(toc));
 
-document.getElementById("playerOpen").addEventListener("click", () => openNp());
+/* mini player as a direct-manipulation object: pull up to open the player,
+   flick left for the next chapter, right for the previous one */
+let playerSwipeAt = 0;
+let playerSwipe = null;
+playerEl.addEventListener("pointerdown", e => {
+  if (e.target.closest(".player-btn")) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  // no capture yet: a plain tap must still reach the track button as a click
+  playerSwipe = { pid: e.pointerId, x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0, lastY: e.clientY, lastT: performance.now(), vy: 0 };
+});
+playerEl.addEventListener("pointermove", e => {
+  const d = playerSwipe;
+  if (!d || e.pointerId !== d.pid) return;
+  const dx = e.clientX - d.x;
+  const dy = e.clientY - d.y;
+  if (!d.axis){
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
+    playerEl.classList.add("is-pdrag");
+    try { playerEl.setPointerCapture(e.pointerId); } catch {}
+  }
+  e.preventDefault();
+  if (d.axis === "y"){
+    // up = hint toward the full player (clamped); down = sink toward the
+    // dock's top edge — the clip keeps it from ever entering the dock body
+    d.dy = dy < 0
+      ? Math.max(-22, dy * .5)
+      : Math.min(68, dy * .5);
+    playerEl.style.setProperty("--sink", d.dy.toFixed(1) + "px");
+    const nowT = performance.now();
+    d.vy = (e.clientY - d.lastY) / Math.max(16, nowT - d.lastT);
+    d.lastY = e.clientY;
+    d.lastT = nowT;
+  } else {
+    d.dx = Math.max(-30, Math.min(30, dx * .65));
+    playerEl.style.transform = `translateX(${d.dx.toFixed(1)}px)`;
+  }
+});
+function endPlayerSwipe(e){
+  const d = playerSwipe;
+  if (!d || e.pointerId !== d.pid) return;
+  playerSwipe = null;
+  playerEl.classList.remove("is-pdrag");
+  if (!d.axis){
+    playerEl.style.removeProperty("--sink");
+    playerEl.style.transform = "";
+    return;
+  }
+  playerSwipeAt = Date.now();
+  if (d.axis === "y"){
+    // a committed pull or a quick downward flick sinks into the dock
+    if (d.dy >= 30 || (d.dy > 12 && d.vy > .6)){
+      playerEl.style.removeProperty("--sink");
+      navigator.vibrate?.(8);
+      dismissMiniPlayer();
+    } else {
+      // springs back through the base --sink transition
+      playerEl.style.removeProperty("--sink");
+      if (d.dy <= -14){
+        navigator.vibrate?.(6);
+        openNp();
+      }
+    }
+  } else {
+    playerEl.style.transform = "";
+    if (Math.abs(d.dx) >= 16){
+      navigator.vibrate?.(8);
+      jumpChapter(d.dx < 0 ? 1 : -1);
+    }
+  }
+}
+/* swipe the bar down to dismiss it: it sinks into the dock's upper lip and
+   vanishes there; playback stops and the book keeps its resume position */
+function dismissMiniPlayer(){
+  playerEl.classList.add("is-dismissing");
+  setPlaying(false);
+  try { localStorage.removeItem(PLAYER_KEY); } catch {}
+  player = null;
+  paintedSlug = "";
+  npShownCh = 0;
+  setTimeout(() => {
+    playerEl.hidden = true;
+    playerEl.classList.remove("is-dismissing");
+    playerEl.style.removeProperty("--sink");
+    playerEl.style.transform = "";
+    root.classList.remove("has-player");
+    announce("Player closed");
+  }, reduceMotion ? 0 : 330);
+}
+playerEl.addEventListener("pointerup", endPlayerSwipe);
+playerEl.addEventListener("pointercancel", endPlayerSwipe);
+
+document.getElementById("playerOpen").addEventListener("click", () => {
+  if (Date.now() - playerSwipeAt < 400) return;
+  openNp();
+});
 document.getElementById("npClose").addEventListener("click", () => animateClose(np));
 
-/* drag the player's top bar down to minimize it, like a sheet */
+/* pull the player down anywhere it isn't a control — header strip, title,
+   artwork — and it minimizes with a spring, the way music apps behave */
 let npDrag = null;
-const npTop = np.querySelector(".np-top");
-npTop.addEventListener("pointerdown", e => {
-  if (e.target.closest("button")) return;
+const npInner = np.querySelector(".np-inner");
+npInner.addEventListener("pointerdown", e => {
+  // the pages area is a pager/scroller now — pull-to-minimize starts from
+  // the header strip and the title block only
+  if (e.target.closest("button, input, label, .np-pages")) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
+  // capture only once a drag actually locks, so plain taps still deliver
+  // their click to the artwork/controls underneath
   npDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), dy: 0, v: 0, active: false };
-  try { npTop.setPointerCapture(e.pointerId); } catch {}
 });
-npTop.addEventListener("pointermove", e => {
+npInner.addEventListener("pointermove", e => {
   const d = npDrag;
   if (!d || e.pointerId !== d.pid) return;
   const total = e.clientY - d.y;
@@ -1545,6 +1813,7 @@ npTop.addEventListener("pointermove", e => {
     if (total < 6 || total <= Math.abs(e.clientX - d.x)) return;
     d.active = true;
     np.classList.add("is-npdrag");
+    try { npInner.setPointerCapture(e.pointerId); } catch {}
   }
   e.preventDefault();
   const now = performance.now();
@@ -1561,8 +1830,11 @@ function endNpDrag(e){
   npDrag = null;
   if (!d.active) return;
   np.classList.remove("is-npdrag");
+  // a drag over the artwork must not also register as a tap-to-flip
+  pagerSwallowedAt = Date.now();
   const dismiss = d.dy > 120 || (d.dy > 60 && d.v > .9);
   if (dismiss){
+    navigator.vibrate?.(10);
     np.classList.add("is-closing");
     np.style.removeProperty("--npdrag");
     setTimeout(() => {
@@ -1574,8 +1846,8 @@ function endNpDrag(e){
     np.style.removeProperty("--npprog");
   }
 }
-npTop.addEventListener("pointerup", endNpDrag);
-npTop.addEventListener("pointercancel", endNpDrag);
+npInner.addEventListener("pointerup", endNpDrag);
+npInner.addEventListener("pointercancel", endNpDrag);
 pPlay.addEventListener("click", togglePlay);
 npPlay.addEventListener("click", togglePlay);
 
@@ -1613,8 +1885,8 @@ paintPages();
 
 npPages.addEventListener("pointerdown", e => {
   if (e.target.closest("button, input")) return;
+  // capture deferred to the horizontal lock so a tap can still become a click
   pagerDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, locked: null, vx: 0, lastX: e.clientX, lastT: performance.now() };
-  try { npPages.setPointerCapture(e.pointerId); } catch {}
 });
 npPages.addEventListener("pointermove", e => {
   const d = pagerDrag;
@@ -1626,6 +1898,7 @@ npPages.addEventListener("pointermove", e => {
     if (Math.abs(dy) > Math.abs(dx)){ pagerDrag = null; return; }
     d.locked = "x";
     npPages.classList.add("is-dragging");
+    try { npPages.setPointerCapture(e.pointerId); } catch {}
   }
   const nowT = performance.now();
   d.vx = (e.clientX - d.lastX) / Math.max(8, nowT - d.lastT);
@@ -1761,7 +2034,7 @@ function renderSheet(b){
     <div class="sheet-actions">
       <button class="btn-demo" id="drawerPlay">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-        Play demo
+        Listen
       </button>
       <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
@@ -1770,7 +2043,7 @@ function renderSheet(b){
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m8 7 4-3.5L16 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 11H5.3A1.8 1.8 0 0 0 3.5 12.8v6.4a1.8 1.8 0 0 0 1.8 1.8h13.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <p class="demo-note">Simulated playback · sample figures · no real recording</p>
+    
     <p class="resume-note">${resumeLine(b.slug)}</p>
     <p class="blurb">${synopsis}</p>
     ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
@@ -1883,6 +2156,7 @@ function renderSheet(b){
       });
       rail.appendChild(card);
     });
+    enableDragScroll(rail);
   }
 }
 
@@ -1947,7 +2221,11 @@ function resetSheetOffset(){
   drawer.style.setProperty("--bd", "1");
 }
 inner.addEventListener("pointerdown", e => {
-  if (!e.target.closest(".sheet-grab")) return;
+  const onGrab = e.target.closest(".sheet-grab");
+  // the cover hero works as a second grabber while the sheet sits at its top
+  const onHero = !onGrab && sheetOffset <= 0 && inner.scrollTop <= 0 &&
+    e.target.closest(".sheet-hero") && !e.target.closest("button, a");
+  if (!onGrab && !onHero) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
   sheetDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), start: sheetOffset, dy: 0, v: 0, active: false };
   try { e.target.setPointerCapture(e.pointerId); } catch {}
@@ -2000,6 +2278,63 @@ function endSheetDrag(e){
 }
 inner.addEventListener("pointerup", endSheetDrag);
 inner.addEventListener("pointercancel", endSheetDrag);
+
+/* every regular sheet pulls down by its grabber and springs back or dismisses */
+function bindSheetDismissDrag(dialog){
+  const box = dialog.querySelector(".sheet-inner");
+  if (!box) return;
+  let d = null;
+  box.addEventListener("pointerdown", e => {
+    if (!e.target.closest(".sheet-grab")) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    d = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), dy: 0, v: 0, active: false };
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
+  });
+  box.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.pid) return;
+    const total = e.clientY - d.y;
+    if (!d.active){
+      if (total < 6 || total <= Math.abs(e.clientX - d.x)) return;
+      d.active = true;
+      dialog.classList.add("is-dragging");
+    }
+    e.preventDefault();
+    const now = performance.now();
+    d.v = (e.clientY - d.lastY) / Math.max(16, now - d.lastT);
+    d.lastY = e.clientY;
+    d.lastT = now;
+    d.dy = total < 150 ? total : 150 + (total - 150) * .4;
+    dialog.style.setProperty("--drag", d.dy.toFixed(1) + "px");
+    dialog.style.setProperty("--bd", Math.max(.3, 1 - d.dy / 420).toFixed(3));
+  });
+  const end = e => {
+    if (!d || e.pointerId !== d.pid) return;
+    const done = d;
+    d = null;
+    if (!done.active) return;
+    dialog.classList.remove("is-dragging");
+    if (done.dy > 110 || (done.dy > 56 && done.v > .9)){
+      navigator.vibrate?.(8);
+      dialog.style.setProperty("--bd", "0");
+      animateClose(dialog);
+      setTimeout(() => {
+        dialog.style.removeProperty("--drag");
+        dialog.style.removeProperty("--bd");
+      }, 320);
+    } else {
+      dialog.classList.add("is-springing");
+      dialog.style.removeProperty("--drag");
+      dialog.style.setProperty("--bd", "1");
+      setTimeout(() => {
+        dialog.classList.remove("is-springing");
+        dialog.style.removeProperty("--bd");
+      }, 470);
+    }
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", end);
+}
+[toc, settingsSheet, genresSheet].forEach(bindSheetDismissDrag);
 
 /* ---------- long-press context menu (iOS action sheet) ---------- */
 const ctxMenu = document.getElementById("ctxMenu");
@@ -2115,7 +2450,7 @@ function buildShort(slug, i){
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>
         <span class="act-label">${savedSlugs.has(b.slug) ? "Saved" : "Save"}</span>
       </button>
-      <button class="short-act" data-act="listen" aria-label="Play demo audio for ${b.t}">
+      <button class="short-act" data-act="listen" aria-label="Play simulated audio for ${b.t}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg></span>
         <span class="act-label">Listen</span>
       </button>
@@ -2277,9 +2612,15 @@ buildDiscovery();
 renderHomeRows();
 restorePlayer();
 setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");
-// deep link: ?book=slug opens that details sheet
+// deep link: ?book=slug opens that details sheet once; the URL is cleaned
+// before the sheet pushes its own history entry, so back → clean home
 const deepBook = new URLSearchParams(location.search).get("book");
-if (deepBook && bySlug[deepBook]) openDrawer(bySlug[deepBook]);
+if (deepBook && bySlug[deepBook]){
+  const u = new URL(location.href);
+  u.searchParams.delete("book");
+  history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+  openDrawer(bySlug[deepBook]);
+}
 // one orchestrated entrance: shelf, then the genre picker (rAF is paused in hidden tabs)
 if (document.hidden) themeRoot.classList.add("boot-in");
 else requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList.add("boot-in")));
@@ -2288,3 +2629,79 @@ else requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
+
+/* ---------- mouse/pen flick-scrolling for horizontal shelves ----------
+   Touch pans natively; with a mouse or pen a shelf is untouchable unless we
+   drive scrollLeft directly. The banner commits to the nearest card; free
+   shelves glide with the release velocity. */
+function enableDragScroll(el, snapStep){
+  if (!el || el.dataset.dragscroll) return;
+  el.dataset.dragscroll = "on";
+  let d = null, v = 0, raf = 0, lastX = 0, lastT = 0, moved = 0;
+  el.addEventListener("pointerdown", e => {
+    if (e.pointerType === "touch") return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    d = { pid: e.pointerId, x: e.clientX, y: e.clientY, sl: el.scrollLeft, axis: null };
+    v = 0; moved = 0;
+    lastX = e.clientX;
+    lastT = performance.now();
+  });
+  el.addEventListener("pointermove", e => {
+    if (!d || e.pointerId !== d.pid) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.axis){
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)){ d = null; return; }
+      d.axis = "x";
+      el.classList.add("is-dragscroll");
+      el.style.scrollSnapType = "none";
+      try { el.setPointerCapture(e.pointerId); } catch {}
+    }
+    e.preventDefault();
+    const now = performance.now();
+    v = (e.clientX - lastX) / Math.max(8, now - lastT);
+    lastX = e.clientX;
+    lastT = now;
+    moved = Math.max(moved, Math.abs(dx));
+    el.scrollLeft = d.sl - dx;
+  });
+  const end = e => {
+    if (!d || e.pointerId !== d.pid) return;
+    const wasDrag = d.axis;
+    d = null;
+    el.classList.remove("is-dragscroll");
+    if (!wasDrag) return;
+    // a flick that ends on a card must not also open it
+    if (moved > 6){
+      const eat = ev => { ev.preventDefault(); ev.stopPropagation(); };
+      window.addEventListener("click", eat, { capture: true });
+      setTimeout(() => window.removeEventListener("click", eat, true), 350);
+    }
+    const step = snapStep ? snapStep() : 0;
+    if (step){
+      const target = Math.round(el.scrollLeft / step) * step;
+      if (!reduceMotion) el.classList.add("is-settling");
+      el.scrollTo({ left: target, behavior: reduceMotion ? "auto" : "smooth" });
+      setTimeout(() => { el.style.scrollSnapType = ""; el.classList.remove("is-settling"); }, reduceMotion ? 0 : 420);
+    } else {
+      // pointer velocity is opposite to scrollLeft direction
+      let speed = -v * 16;
+      const glide = () => {
+        speed *= .94;
+        const max = el.scrollWidth - el.clientWidth;
+        el.scrollLeft = Math.min(max, Math.max(0, el.scrollLeft + speed));
+        if (Math.abs(speed) > .3) raf = requestAnimationFrame(glide);
+        else { el.style.scrollSnapType = ""; raf = 0; }
+      };
+      if (Math.abs(speed) > .5) raf = requestAnimationFrame(glide);
+      else el.style.scrollSnapType = "";
+    }
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+}
+enableDragScroll(bannerTrack, bannerStep);
+enableDragScroll(genreRail);

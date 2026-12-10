@@ -529,7 +529,7 @@ Only a name, a number, or an honest limit appears on screen.
 - The pick card's cover is eager (`fetchpriority="high"`); every other
   image is lazy, `decoding="async"`, with explicit dimensions. All 19 covers
   total 456KB.
-- No webfonts, no framework, no build step.
+- One self-hosted variable webfont (Cormorant Garamond latin, 37KB, preloaded in `assets/fonts/`); no other webfonts, no framework, no build step.
 
 ## Accessibility floor
 
@@ -632,3 +632,169 @@ Only a name, a number, or an honest limit appears on screen.
 - **Rows of the new sheets press like older rows** (background flash at
   `--d-1`), Shorts quotes clamp at five lines, bookmark times get a 56px
   end-aligned column, and `.sub-head` rhythm is unified at 24/10.
+
+## Ink & Ember redesign (2026-12-10)
+
+The 2026-12-10 brief supersedes the earlier pure-black / single-family / capsule
+notes below. Current state:
+
+- **Palette**: dark ground is ink-soot — a warm espresso black (`#0c0a09`)
+  with three warm surface steps (`#1d1815`, `#2b2521` + sheet `#141110`).
+  No purple anywhere: the chroma is copper, not violet. Light mode is warm
+  paper (`#f5efe4` / `#fcf8f1` / `#fffdf9`), not iOS grey. Borders are warm
+  white at 13% in dark (`rgba(255,224,208,.13)`), warm ink in light —
+  pure-white hairlines read as grey wireframe and are banned. Secondary text
+  clears AA in both themes (`--ink-2` `#b8b2ab`, `--muted` `#9c918a` dark;
+  `#3f352b` / `#6b5f52` light). Accent: fill `#e04a1c` dark / `#cf4a17`
+  light, text `--link` `#ff7a45` dark / `#b23a17` light, with `--glow`
+  `#ff6a2b` for under-glows. Orange is reserved for active states, rank
+  numbers, primary buttons and progress.
+- **Material**: the page sits in a lit room — fixed ambient washes
+  (`--ambient-field`: copper bloom top-right, 5% ember low-left, soot anchor
+  bottom) over a 6% soft-light film grain so the ground never reads as flat
+  grey. Grouped panels (Today's pick, genre list, settings list) use the
+  `--panel-grad` paper/espresso sheet with a lit top rim (`--rim-hi`) and a
+  soft cast shadow; the app bar is transparent at rest (glass appears on
+  scroll); the chart leader gets an ember crown wash and a gradient numeral;
+  dock and search glass carry warm-tinted rims and fills (`--glass-fill`
+  rgba(23,18,15,.80) dark).
+- **Type**: display is Cormorant Garamond (webfont, weight 600/700, with
+  Noto Serif Khmer / Georgia fallbacks) on page titles, section heads, hero,
+  pick and sheet titles, chart ranks and the wordmark; body stays the system
+  SF stack with a Noto Sans Khmer fallback. One webfont family only; system
+  text elsewhere.
+- **Hero**: the blurred, darkened cover itself fills the card behind a
+  left-dark gradient; the cover sits right in a full 3:4 frame (never
+  cropped), centered dots with an orange pill active state, and the Listen
+  pill is the orange gradient with an ember glow.
+- **Today's pick** is a compact bordered strip (64px art, "Editor's pick" in
+  orange, 2-line blurb) — deliberately unlike the hero.
+- **Top this week** is a divided ranking list — no boxed rows. Display-serif
+  ranks (orange for 1–3), row 1 larger with a serif title, listens right.
+- **Browse** (renamed from "Browse by genre"): no card-in-card — chips and
+  grid sit on the page. 36px outlined chips with an orange-tinted active
+  slide; 3 columns from 340px (2 below), 4 at 760, 5 at 1000. Every cover
+  carries the translucent save disc (orange when saved), a 1px ring, a
+  bottom gradient, a 2-line title, author, and a ★ rating · listens row.
+  Covers shimmer while loading and fall back to a branded gradient with the
+  title on error.
+- **Player**: 16px radius, 1px border, glass fill, 2px ember progress bar on
+  the bottom edge, 8px above a 62px labeled dock, with sub-line
+  "Chapter N · h:mm left" — no "demo" wording anywhere on the main UI.
+- **Dock**: full-bleed glass, icons + 10px labels (Home · Listen · Search ·
+  Library), orange active icon+label, safe-area padding.
+- **Direct manipulation**: the mini player is an object — pull it up to
+  open the player, flick it sideways to skip chapters, swipe it down to
+  dismiss by sinking into the dock's upper lip: it translates down while a
+  clip keeps its visible slice pinned to the dock's top edge (never entering
+  the dock body, never passing through the frosted glass), so it is
+  swallowed exactly at the dock's top line and unregisters there (playback
+  stops, the entry is removed, the book keeps its resume position); a clean
+  tap still opens. The full player minimizes by pulling down anywhere non-interactive
+  (header, title, artwork), and the artwork still flips poster ⇄ text on a
+  horizontal swipe or tap. Every sheet drags down by its grabber — details
+  also by its cover hero, keeping the half detent — and springs back or
+  dismisses; chapter rows swipe left to bookmark. Pointer-based, so it works
+  with touch and with a mouse in preview.
+- **App-level feel**: UI text is not selectable and images never
+  ghost-drag (user-select none, -webkit-touch-callout none,
+  -webkit-user-drag none; only inputs opt back in); icon buttons scale
+  0.9 on touch-down (120ms); horizontal shelves flick with a mouse or pen
+  via driven scrollLeft — the banner commits to the nearest card with
+  smooth scroll, free shelves glide with release velocity, and the stray
+  click after a flick is swallowed; touch keeps native panning.
+- **Copy**: the simulated audio and sample figures are disclosed once in
+  Settings and once in the footer credit; buttons read "Listen".
+
+## App-feel correction pass (2026-12-10, afternoon)
+
+- **Back is a dismiss gesture.** Every dialog owns one history entry per modal
+  session: Android back, browser back and the iOS edge swipe close the top
+  surface (stacked sheets close one per press) and leave the docked mini
+  player running. A close-then-open (menu → details) reuses the entry instead
+  of racing a traversal. Deep links strip `?book=` before the sheet pushes
+  its entry, so back lands on clean home.
+- **Launch is instant.** The service worker serves the shell
+  stale-while-revalidate (cache v9, font precached): an installed launch
+  paints from cache immediately and updates in the background, instead of
+  waiting on the network before falling back.
+- **The display face is self-hosted.** Cormorant Garamond latin (variable
+  600–700, 37KB) ships with a `<link rel=preload>`; the Google Fonts CDN and
+  preconnects are gone. First paint no longer waits on a cross-origin
+  stylesheet, and offline keeps the brand face.
+- **The Text page scrolls.** `.np-pages` is `touch-action: pan-y`: the
+  passage and blurb scroll under a finger, horizontal swipes still flip
+  pages, and pull-to-minimize starts from the header strip and title block
+  only.
+- **Search clears the keyboard.** `visualViewport` writes a `--kb` inset
+  that shortens the results viewport; the "no matches" query is rendered
+  with `textContent` (`No books match “…”` is text, never markup).
+- **Targets are 44 again.** Settings glyph, home search field, sheet close,
+  Shorts circles, player pills and segment buttons are 44px; page dots keep
+  their 6px look with a 44px hit area; chips clear 44; "All genres" extends
+  its hit area with a pseudo-element.
+- **Hover regression fixed.** The desktop recent rail no longer ships a
+  permanently scaled cover; zoom happens only on hover.
+- **Duplicates removed**: the second `.sr-only`, the second pick-card trio,
+  three `shortIn` copies and the doubled genre-grid rules are consolidated.
+
+## iOS native pass (2026-12-10, evening)
+
+Supersedes the Ink & Ember material rules where they conflict.
+
+- **Ground is flat.** The ambient copper/ember washes and the 6% film grain
+  are gone (`body::before/after` removed): the page is a clean system
+  background (warm paper light / espresso dark), and depth comes from value
+  steps, hairlines and the glass chrome only.
+- **System type for chrome.** Large titles (34/700/−.032em), section heads
+  (21/700), sheet/player titles (22/700) and the wordmark run on the SF
+  stack. The display serif survives only in content artwork titles — the
+  banner and Today's pick. Chart ranks are system numerals, solid accent for
+  the top three.
+- **Solid tint buttons.** The vermilion gradient, inset rims and colored
+  under-glows are removed from every filled CTA (seal, banner Listen, demo
+  CTA, empty-state button): iOS fills are flat `--accent` with white text,
+  press feedback is brightness/scale only. The player progress bar is a flat
+  2px accent.
+- **Floating capsule dock (iOS 26).** The tab bar is a 460px-capped capsule,
+  inset 12px with 26px corners and glass fill; the active tab wears a 12%
+  accent tinted capsule behind icon and label. The player pill sits 8px above
+  the dock.
+- **System controls.** The segmented control is a raised `--surface` segment
+  on a `--surface-2` track; the reduce-motion switch is 51×31 with a 27px
+  thumb; "All genres" is a plain accent text action; grouped lists (pick
+  card, settings, genres, chapters, bookmarks, stats) are flat surfaces; the
+  chart leader's ember wash and gradient rank text are gone.
+- **No glows.** The brand mark's ember drop-shadow, the dark-mode aura cover
+  glow and the sheet-hero aura wash are removed.
+
+## Grouped home (2026-12-10, evening)
+
+The homepage adopts the Settings sheet's inset grouped language:
+
+- **Top this week** is one 16px-radius grouped card (`--panel-grad`, lit rim,
+  panel shadow) with rows separated by inset `.5px` hairlines starting after
+  the thumbnail column; press flashes `--surface-2`.
+- **Recently opened** is a grouped row list — 34×45 thumb, title, author, and
+  a right-aligned chapter value — not a cover rail. It still hides when empty.
+- **Browse** is one grouped card holding the genre strip (hairline beneath it)
+  and the cover grid; chip padding tightens to the card inset and the edge
+  fade follows.
+- Home section labels drop to the Settings sub-head scale (16/700) with a
+  26px section rhythm; Today's pick already used the same card material.
+- **Mini player redesigned (same pass):** a 60px editorial bar at radius 16 —
+  near-opaque `--bg-2` surface with a 9% aura whisper and hairline rim
+  (blur 20 / saturate 2.1); **progress is a 2px hairline across the top
+  edge** (accent fill on an 8% ink track), not an inset widget. 40px art at
+  radius 6–8, title 14.5/600, and a status micro-caps line (10/600/.08em,
+  tabular, leading dot that lights while playing). Playback is a plain 21px
+  glyph in a 44px hit area. Reference decisions: NTS/Apple status-line and
+  top-edge progress adopted; marquee titles, waveform fiction, blurred-art
+  backdrops and an expand chevron rejected (see the 2026-12-10 note below).
+  The accessible name carries the book title.
+- **Poster-derived player palette:** the full-screen player and the mini pill
+  both receive the book's chroma (`--aura`, written from its cover colour when
+  the player paints). The full player layers a 30% aura radial at the top over
+  a gradient mixing 15%→5% aura into near-black; the mini pill's glass carries
+  a 13% aura tint. The cover image itself is still never blurred — only its
+  palette lights the surface.

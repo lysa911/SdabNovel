@@ -1,12 +1,14 @@
 /* SdabNovel offline shell.
-   Network-first for the app shell so a new deploy is never trapped behind a stale
-   cache; stale-while-revalidate for covers, icons and web fonts. */
-const CACHE = "sdabnovel-v8";
+   The shell is stale-while-revalidate: an installed launch paints from cache
+   immediately and updates in the background. Covers, icons and the font
+   follow the same policy. */
+const CACHE = "sdabnovel-v22";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
    a cold offline boot renders with real art */
 const EXTRA = [
+  "assets/fonts/cormorant-garamond-latin.woff2",
   "assets/covers/renegade-immortal.webp",
   "assets/covers/remarried-empress.webp",
   "assets/covers/my-vampire-system.webp",
@@ -53,29 +55,31 @@ self.addEventListener("activate", event => {
   );
 });
 
-async function networkFirst(request){
-  const cache = await caches.open(CACHE);
-  try {
-    const fresh = await fetch(request);
-    if (fresh.ok) cache.put(request, fresh.clone());
-    return fresh;
-  } catch (error) {
-    const cached = await cache.match(request)
-      || await cache.match(new URL("index.html", self.location.href).pathname);
-    if (cached) return cached;
-    throw error;
-  }
-}
-
-async function staleWhileRevalidate(request){
-  const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
-  const network = fetch(request)
+function revalidate(request, cache){
+  return fetch(request)
     .then(response => {
       if (response.ok || response.type === "opaque") cache.put(request, response.clone());
       return response;
     })
     .catch(() => null);
+}
+
+async function shellResponse(request){
+  const cache = await caches.open(CACHE);
+  const index = new URL("index.html", self.location.href).pathname;
+  // deep links (?book=…) and a bare "/" resolve to the cached index
+  const cached = await cache.match(request)
+    || (request.mode === "navigate" ? await cache.match(index) : null);
+  const network = revalidate(request, cache);
+  if (cached) return cached;
+  const fresh = await network;
+  return fresh || Response.error();
+}
+
+async function staleWhileRevalidate(request){
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
+  const network = revalidate(request, cache);
   if (cached) return cached;
   const fresh = await network;
   return fresh || Response.error();
@@ -86,9 +90,8 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   const sameOrigin = url.origin === self.location.origin;
-  const font = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
-  if (!sameOrigin && !font) return;
+  if (!sameOrigin) return;
 
-  const shell = sameOrigin && (request.mode === "navigate" || SHELL_PATHS.has(url.pathname));
-  event.respondWith(shell ? networkFirst(request) : staleWhileRevalidate(request));
+  const shell = request.mode === "navigate" || SHELL_PATHS.has(url.pathname);
+  event.respondWith(shell ? shellResponse(request) : staleWhileRevalidate(request));
 });
