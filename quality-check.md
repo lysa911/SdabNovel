@@ -774,3 +774,19 @@ Kept from the attempt (quiet, no restructure):
 | Desktop 1440×1000 | Zero overflow; hero 680×268 inside 704 column; categories two centred rows (640px, 102px tall); Home scrollHeight 5019px |
 | Regression | `node --check app.js`, `node --check sw.js` clean; quote map 19/19; Shorts shuffle renumbering; player narration match; save → Library; Xianxia category filter → 3 books; service worker cache `sdabnovel-v154` controlled after reload; zero console/page errors |
 | Not changed | No new features, frameworks, or dependencies; cover art assets untouched; no deploy or remote publish performed |
+
+## Product-first neutral iOS pass — 2026-12-16 (third pass)
+
+| Check | Result |
+| --- | --- |
+| Mobile Home — 390×844 | Zero horizontal overflow; hero 350×208 at y82, pick card 350×140 at y401; Latest updates renders 5 grouped rows; Popular renders 10 rows with 5 visible and exposes the remaining 5 through the 44px Show all 10 control; page height 3939px |
+| Mobile Home — 320×568 | Zero overflow; search is 198×44 and swaps to “Search books”; hero 280×200; copy right edge 164, art left 174 (10px clear gap); category tabs are 44px tall and scroll horizontally with edge fade |
+| Explore interaction | Hidden gems shows 6 cover tiles; Completed shows 10 index rows; both segment buttons measure 44px, pressed state and sliding thumb move correctly; tapping a completed row opens the details sheet |
+| Desktop Home — 1440×1000 | Shell content width 1200px: 740px main + 36px gap + 360px rail; hero and pick are both 268px tall at y64; categories and Popular start at y376; Latest updates y443 (22px gap), Explore y842 (28px gap); Browse is a full-width 6-column wall; page height 2374px |
+| Desktop view switching | Verified `#viewHome` is `display:none` after selecting Library, Library starts at y64, active desktop nav mirrors the dock state, and returning to Discover restores the grid; regression originated in the desktop grid selector overriding `.view` hiding and was fixed with `#viewHome.is-active` |
+| Desktop Shorts | At 1080×720, 1280×720 and 1440×1000 the active story is a centered 340 / 480 / 48px grid with 56px gutters; cover, copy and action rail stay inside the viewport with zero page overflow; mobile 390 and 320 Shorts layout unchanged |
+| Theme and materials | Light `#f2f2f7` ground + white cards; dark `#000` ground + `#1c1c1e` cards; light accent `#c94817` (4.75:1 with white), dark accent `#d24618` (4.54:1 with white); no stale warm-paper literals remain in shipped CSS/JS/HTML; reduced-transparency media makes chrome and mini player opaque |
+| Mini player | Home and Library both show the same theme-matched bar: 88% white glass in light and 88% charcoal in dark, theme hairline/rim, accent play disc, cover thumb and sentence-case chapter status; no cover-aura wash remains |
+| Responsive sweep | 320, 350, 390, 430, 768, 1024 and 1440px wide: document overflow = 0; desktop grid activates only at ≥960px, Shorts feature grid only at ≥1080px |
+| Regression | `node --check app.js` and `node --check sw.js` clean; 19/19 quote map; Shorts shuffle/index labels; player narration; save → Library; Xianxia filter → 3 books; service worker cache `sdabnovel-v155` controlled after reload; zero console/page errors |
+| Not changed | No new product features, frameworks or dependencies; cover assets untouched; no deployment or Pages publish performed |

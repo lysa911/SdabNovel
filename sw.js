@@ -3,13 +3,12 @@
    deadline — a launch runs the build that is live now — and falls back to the
    precached copy when the network is slow or gone. Covers, icons and the font
    are stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v154";
+const CACHE = "sdabnovel-v155";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
    a cold offline boot renders with real art */
 const EXTRA = [
-  "assets/fonts/cormorant-garamond-latin.woff2",
   "assets/covers/renegade-immortal.webp",
   "assets/covers/remarried-empress.webp",
   "assets/covers/my-vampire-system.webp",
