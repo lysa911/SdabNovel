@@ -7,26 +7,33 @@ wrong; fix it.
 Scope: static HTML + CSS + vanilla JS. No framework, no build step, no package
 manager, no test suite. Do not introduce one.
 
-> **Current system snapshot (2026-12-16).** The dated sections below preserve
-> the design history; where an older section conflicts with this snapshot or
-> with the newest dated pass, the snapshot and newest pass win. Current build:
-> warm-paper light (`#f5efe4`) and true-black dark, with grouped surfaces
-> (`#fffdf9` / `#1c1c1e`), one vermilion accent (`#cf4a17` light / `#d24618`
-> dark, both clearing 4.5:1 with white), and no secondary category colours.
-> System SF type carries all chrome; self-hosted Cormorant Garamond survives
-> only in the banner title and Today's pick title. The dock is a 3-tab floating
-> glass capsule on equal thirds with icon + label. Home reads as an editorial
-> front page: a 366×292 cover-led hero, ink-selected category pills, an
-> asymmetric Today's pick card, a Fresh rail with a larger lead cover, Top
-> this week as three poster cards plus a two-column 4–10 index, editorial
-> Hidden gems cards, a two-column Completed index, and an open Browse grid.
-> The mini player shares the dock's theme glass (no cover wash) and carries a
-> 44px accent play disc with sentence-case status. The Library reader profile
-> is a compact system-type card (52px seal, stat row, daily goal, compact
-> weekly strip). Shorts uses a blurred aura backdrop, one crisp centred 3:4
-> cover, solid dark-glass controls and quotes keyed to each book. The details
-> sheet has no fabricated rank badge. Search uses a custom iOS clear control.
-> Interactive targets clear 44px.
+> **Current system snapshot (2026-12-16, Quiet Shelf pass).** The dated
+> sections below preserve the design history; where an older section conflicts
+> with this snapshot or with the newest dated pass, the snapshot and newest
+> pass win. Current build: iOS grouped neutrals (`#f2f2f7` light / `#000000`
+> dark ground, `#ffffff` / `#1c1c1e` surfaces, `#e9e9ee` / `#2c2c2e` wells), one
+> vermilion accent (`#c94817` / `#d24618`, 4.75:1 / 4.54:1 with white) and no
+> secondary hues. System SF type only; no webfonts. The toolbar is 48px on
+> mobile (brand mark, search glyph, settings glyph over a transparent ground
+> that turns frosted once content scrolls under) and 64px at ≥960px (wordmark,
+> Home / Listen / Library, 340px search field). Home opens on an iOS large
+> title, **Home**, then a quiet reading shelf in the Apple Books / Readwise
+> register: **Reading now** (one personal Continue card: cover, title, author,
+> 4px progress bar, chapter/time, one accent CTA) → **Today's pick** (cover, title,
+> author · shelf, 2-line blurb, rating) → **Latest updates** (cover-first rail of
+> ten fresh cards) → **Popular this week** (inset grouped chart, 5 rows + Show
+> all 10) → **Explore** (segmented Hidden gems / Completed) → **Browse** (filled
+> ink genre chips over the 39-cover wall). There is no rotating banner and no
+> second category rail. At ≥960px Home is a 1200px two-column reading shell:
+> Reading now + Today's pick share a 300px band, Latest updates (4 covers + 24px
+> peek) + Popular share the next, Explore and Browse span both columns. The dock
+> is a standard iOS tab bar (23px icon, 10.5px label, blur 24px, hairline). The
+> mini player shares the dock glass (88–90% theme fill, accent play disc). The
+> Library reader profile is a compact system-type card; Shorts uses a blurred
+> aura backdrop, one centred 3:4 cover, dark-glass controls and per-book quotes;
+> the details sheet has no fabricated rank badge; search uses a custom iOS clear
+> control. Covers are 8px (Continue 10px) with layered shadows and a 1px inner
+> outline. Interactive targets clear 44px; reading copy is selectable.
 
 ## The idea
 
@@ -1097,3 +1104,107 @@ This pass keeps the neutral iOS product language but rebalances Home so desktop 
 - **Cache.** Service worker bumped `sdabnovel-v156` → `sdabnovel-v157`.
 
 Exact coordinates and final measurements are in `quality-check.md`.
+
+## Quiet Shelf Home — Apple Books / Readwise register (2026-12-16, sixth pass)
+
+The user rejected the rotating dark hero and the grouped "dashboard" feed ("it
+looks ugly and not a premium mobile app at all", "the designs still AI slop")
+and picked the Apple Books / Readwise benchmark: a quiet native reading app,
+compact app bar, a Continue card, cover-first shelves, restrained accent, no
+giant hero. This pass rebuilds the front page of Home and audits it with Jakub
+Krehel's `better-interface` family (`better-accessibility`, `better-layout`,
+`better-typography`, `better-colors`, `better-ui`, `better-motion`,
+`viewport-audit`) and Emil Kowalski's `emil-design-eng`, `apple-design` and
+`mobile-native` skills. All other surfaces keep their behaviour.
+
+- **Home opens on your book, not an ad.** `#bannerSec` (5-book rotating hero +
+  dots) and `#catSec` (the duplicate category rail) are gone with
+  `buildBanner` / `buildCategories`. `#continueSec` ("Reading now") shows one
+  book — live player first, then newest saved progress, then the last opened
+  book, then the lead title — as a 350×175 card: 107×143 cover, 20–24px title,
+  author, 4px progress bar, `Chapter n of m · Xh left`, and one accent CTA
+  (`Start` / `Continue`). The bar uses `transform: scaleX()` and is kept
+  current from `paintProgress` (and `aria-valuenow`, `aria-label`) while audio
+  plays, so the card never lies about where you are.
+- **One genre control, at the foot of Home.** Browse keeps the nine curated
+  chips over the 39-book wall. Chips are now filled ink capsules when selected
+  (no sliding thumb), 36px tall with a 44px hit area via `::after` and
+  `.96` press scale. The legacy duplicate rail on top of Home is removed.
+- **Today's pick is a quiet editorial card** with its own section heading:
+  cover, title, `author · shelf`, 2-line blurb, rating. It carries a 12%
+  (light) / 20% (dark) whisper of the book's own `--aura` and a 24px radius.
+- **Latest updates is a cover-first shelf.** Ten fresh cards spanning four+
+  shelves (one per featured tag, then by freshness), each a 3:4 cover with a
+  2-line title, author and `+n ch · when` meta (12px floor). At 390px three
+  cards fit with a 24px peek of the fourth; at 600–959px cards are 120px; at
+  ≥960px the rail is four even columns plus a 24px peek of the fifth
+  (`grid-auto-columns: calc((100% - 88px) / 4)`).
+- **Popular this week** stays an inset grouped chart: 60px rows, rank / cover
+  / title+author+shelf / listens, inset separators, `Show all 10` disclosure.
+  Its section meta reads "Most listened".
+- **Desktop is the same reading surface, composed.** ≥960px: 1200px shell
+  (`padding: 0 32px`), `minmax(0,1fr) clamp(320px, 28vw, 360px)` columns and
+  `clamp(24px, 3vw, 36px)` gap. Reading now (740×300 at 1440) and Today's pick
+  (360×300) share row one and align to the pixel; Latest updates (163px cards +
+  24px peek) and Popular share row two; Explore (6-up) and Browse (6-up wall)
+  span both columns. 600–959px is a single column with the 32px gutter; 600px
+  gets 5-up Explore and 5-up wall.
+- **Quiet chrome.** The 48px toolbar is transparent at rest (no hairline) and
+  becomes `color-mix(bg 78%, transparent)` + `blur(22px) saturate(1.8)` + a
+  hairline at `scrollY > 6`; the large title hands over to the inline
+  `Home` title when it passes under the bar (`title-inline`). Mobile shows
+  brand mark + search glyph + settings glyph; ≥960px adds the wordmark,
+  Home / Listen / Library nav and the 340px search field. The dock is a
+  standard tab bar: 56px, 23px icons with outline/fill pairs, 10.5px labels,
+  `surface 84%` + `blur(24px) saturate(1.8)` + hairline. Bar, dock and player
+  drop blur and go opaque under `prefers-reduced-transparency`.
+- **Cover craft.** One 8px radius for shelf-size covers (Continue 10px),
+  layered shadows (0.5px ring + contact lift + ambient), a 1px inner
+  `outline` on every cover image (`rgba(0,0,0,.10)` / `rgba(255,255,255,.10)`),
+  and `border: 1px solid transparent` on cards that use a shadow ring so
+  forced-colors mode still draws an edge. Continue card radius 26 = 16 + 10
+  (concentric); pick card 24 = 16 + 8.
+- **Type, colour, targets.** Type scale: 34px/700 Home, 22px/700 section
+  headings (tracking -.028em), 19–22px pick title, 14px copy at 13.5–14px shelf
+  titles, 12–12.5px metadata with `tabular-nums` on every changing number; no
+  meta below 12px. The unselected Explore segment moved from `--muted` (4.37:1
+  on `--surface-2`, failing 1.4.3) to `--ink-2` (8.1:1+). Every text pair now
+  clears 4.5:1 (measured: light muted on bg 4.73 / on surface 5.28, link 5.36 /
+  5.98, white on accent 4.75; dark muted 7.33 / 5.94, link 8.12 / 6.58, white
+  on accent 4.54). Hit-area extensions: continue title button `::after`
+  -10px/-4px, genre chips -4px, "All genres" -5px/-8px, save disc 30px + -7px.
+- **What the skills audit caught and this pass fixed.**
+  - Legacy ≥760px `.bar-row` cap (704px/centred) left the brand 18px right of
+    the content edge at 760–959px; base is now full-width and the tablet block
+    pads by `--gutter`. Brand, h1, Continue and Pick share x=32 at 760px.
+  - Legacy ≥760px `.pick-card` `max-inline-size: 640px` left the pick card
+    640px, left-anchored, beside a 696px sibling; reset. `#pickCardWrap` now
+    flexes, so the desktop pick card fills its 300px band (was 223px).
+  - The desktop shelf was five 88px columns at 960px and hid half the ten
+    items with no cue; now four columns + 24px peek and a 320px right column
+    floor (covers 120px at 960, 163px at 1440).
+  - Long titles escaped the 2-line clamp because it sat on the `h2` wrapper,
+    not the button that wraps the text; moved to `.continue-title-btn`.
+  - `user-select: none` on `body` removed (reading copy is selectable again);
+    only controls/chrome opt out.
+  - All hover styling is inside `(hover: hover) and (pointer: fine)`;
+    progress animates `transform`, not width; press scales are .96–.99 with
+    `ease-out`; no colour transition uses a spring; reduced motion/motion
+    setting collapse durations.
+  - `html` scroll padding (56px top, `64px + safe` bottom; 72px / 24px on
+    desktop) keeps every tab stop clear of the sticky bar and dock — verified
+    across 26 keyboard stops.
+  - Icon strokes at 2px for the 17px semibold toolbar icons; CTA side padding
+    trimmed 2–3px on the icon side; genre chips moved from a width-animating
+    thumb to an ink-filled state.
+- **User direction kept for future passes.** Home never opens on a rotating
+  promotional hero or poster banner — the first thing is the reader's current
+  book with real progress (user: the old banner "looks ugly and not a premium
+  mobile app at all"). There is one genre control, in Browse; do not add a
+  second category rail at the top of Home (user: "the contents are repeat").
+  Chrome stays SF on iOS-grouped neutrals; covers carry the colour and the
+  accent is reserved for action and progress. No concept-card layer, no
+  cobalt-poster experiment.
+- **Cache.** Service worker `sdabnovel-v158` → `sdabnovel-v159`.
+
+Exact coordinates, contrast ratios and the 31-check audit are in `quality-check.md`.

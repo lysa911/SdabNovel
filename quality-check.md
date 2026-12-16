@@ -825,3 +825,32 @@ Kept from the attempt (quiet, no restructure):
 | Full-width Explore | Six equal 173px tiles at 1440px with 14.5px titles and 12.5px metadata; Completed is a four-column index; Hidden gems 6 and Completed 19 remain intact |
 | Cache + regression | `node --check app.js`, `node --check sw.js`, `git diff --check`; 39/39 catalog checks pass; show-all/Explore/shorts/player/library/search controls pass; service worker controls on `sdabnovel-v157` with all 39 covers cached; zero console/page errors |
 | Not changed | No data, copy, cover assets or product features changed in this pass; no framework/dependency added; no deployment |
+
+## Quiet Shelf Home + design-engineering audit — 2026-12-16 (sixth pass)
+
+Scope: Home at 320 / 350 / 390 / 430 / 599 / 600 / 759 / 760 / 959 / 960 / 1024 / 1280 / 1440 / 1920 / 844×390 landscape, light + dark; Library, Listen (Shorts), details, search, settings, genres sheet and the player as regression. Tools: Playwright Chromium 1255, `qa_skills.mjs` (31 checks), `qa_catalog.mjs` (24), `qa_regression.mjs` (9), `node --check app.js`, `git diff --check`. Design authority: Jakub Krehel's `better-interface` / `better-accessibility` / `better-layout` / `better-typography` / `better-colors` / `better-ui` / `better-motion` / `viewport-audit` and Emil Kowalski's `emil-design-eng`, `apple-design`, `mobile-native`.
+
+| Check | Result |
+| --- | --- |
+| Mobile 390×844 — light & dark | Home h1 34px; Reading now card 350×175 (cover 107×143, radius 26 = 16+10, progress bar 4px, CTA 44px); Today's pick 350×157 (cover 86×115); Latest updates = 10 cover cards, 101×135 covers, 3 visible + partial 4th; Explore 3-up × 6; Browse 3-up × 39 cards (108px tracks); page height 5357px; overflow 0 |
+| Compact 320×568 | Continue 280×189, title clamps to 2 lines, CTA 44px; pick 280 wide with 78px cover; 3-up wall 86px tracks; page height 4847px; overflow 0 |
+| 600×900 | Single column; Continue 560×237 (blurb joins); pick 560×182; Explore 6-up; wall 5-up; overflow 0 |
+| Tablet 760–959 | Gutter 32px; brand, h1, Continue, Pick and section heads all share x=32; Continue/Pick 696 wide; cards 120px; wall 5-up; overflow 0 |
+| Desktop 960×1000 | Two columns 547 + 320 (gap 29) inside 896 content; Reading now 547×300 and pick 320×300 align top/bottom; shelf 4 full cards + 24px peek; chart 320 wide; Explore/Browse full width; overflow 0 |
+| Desktop 1024×900 | Columns 609 + 320 (gap 31); Continue 609×300 (blurb clamped 2 lines with ellipsis + details path); pick title wraps to 2 lines and author to 2 lines; overflow 0 |
+| Desktop 1440×1000 | 1200 shell (content x=152, w=1136); columns 740 + 360, gap 36; Reading now 740×300 and Today's pick 360×300 both y159–459; Latest updates 740 wide, cards 163px + 24px peek of the 5th; Popular 360 wide, 5×60 rows + Show all 10; Explore 6-up (353px band); Browse 6-up wall; page height 4024px; overflow 0 |
+| Desktop 1920×1080 | Shell stays 1200px centred; same 740/360 columns; overflow 0. Landscape 844×390: overflow 0 |
+| Reading now behaviour | Default = Pride and Prejudice, "Start", "8 chapters · 12h left", bar scaleX(0). Seeded progress (3720s) = "Chapter 1 of 8 · 10h left", "Continue", aria-label "Listening progress", transform scaleX(0.09). CTA starts player, card updates live to "Chapter 1 of 8 · 11h left", "Continue", accessible name "Continue Pride and Prejudice" |
+| Genre chips + Browse | Business chip filters to 6 cards ("6 books"), aria-pressed true; All books restores 39; selected chip ink fill (`#111113`), no thumb; All genres opens the 33-row sheet |
+| Chart + Explore | Show all 10 → 10 visible, label "Show fewer" → back; Hidden gems 6 covers / Completed 19 rows |
+| Search + theme | Search glyph opens overlay, "immortal" → 2 hits, input 16px; Settings Dark → `theme-dark` + meta `#000000`; back to Light |
+| Contrast (measured, WCAG 2.2 1.4.3) | Light: ink/bg 16.90, ink-2/surface 10.94, muted/bg 4.73, muted/surface 5.28, link/bg 5.36, link/surface 5.98, white/accent 4.75; unselected Explore segment ink-2 on surface-2 8.1+ (was muted 4.37). Dark: ink/surface 15.63, ink-2/surface 10.10, muted/bg 7.33, muted/surface 5.94, link/surface 6.58, white/accent 4.54 |
+| Focus + keyboard (1.4.11 / 2.4.7 / 2.4.11) | 26 Tab stops in order: all have accessible names, all paint a 2px `var(--link)` outline; none sit under the 48px bar or the dock after adding `scroll-padding-block-start:56px` / `scroll-padding-block-end:64px` (desktop 72px / 24px); skip link works |
+| Hit areas (2.5.8 / 2.5.5) | CTA, glyph buttons, dock items, pop tabs, chips (44px via ±4px `::after`), title link (44px via `::after`), All genres (44px via `::after`), save disc (30 + 7px `::after` = 44) |
+| Mobile-native | `viewport-fit=cover`, `interactive-widget=resizes-content`, single `theme-color` updated with the theme; `overscroll-behavior:none` root, `contain` on inner scrollers; `touch-action:manipulation`; tap highlight transparent; body text selectable, controls `user-select:none`; no `100vh` |
+| Reduced motion / transparency / forced colors | `prefers-reduced-motion: reduce`: boot content opacity 1, transition durations 0.000001s; `prefers-reduced-transparency: reduce`: app-bar + dock blur = none; forced-colors: Continue card and chart list keep a 1px system border |
+| Interactions regression | Library/Home switch (`#viewHome` display none in Library, grid in Home); Shorts 39 cards + quotes; player narration matches quote; save → Library; settings, search, genres sheet all open/close; zero console/page errors |
+| Cache | Service worker `sdabnovel-v159` controls after reload; all 39 covers in cache |
+| Not verified here | Physical iPhone/iPad Safari (safe areas, tap highlight, scroll physics, keyboard) — no device attached; 200% browser zoom not emulated separately (320px reflow verified). Design-system tokens are still declared in px; a rem migration was not in scope |
+
+Outputs: `sdabnovel-home-mobile-light/dark.png`, `sdabnovel-home-mobile-full.png`, `sdabnovel-home-tablet-light.png`, `sdabnovel-home-desktop-light/dark/full.png`, `sdabnovel-browse-mobile.png`, `sdabnovel-explore-completed.png`, `sdabnovel-detail-business.png`, `sdabnovel-genres-sheet.png`, `sdabnovel-search-business.png`, `sdabnovel-library-mobile/desktop.png`, `sdabnovel-shorts-mobile/desktop.png`, `sdabnovel-player-mobile.png`.

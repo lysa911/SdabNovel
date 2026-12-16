@@ -213,7 +213,7 @@ let currentChapterNo = 1;
 const drawer = document.getElementById("drawer");
 const inner = document.getElementById("drawerInner");
 const barTitle = document.getElementById("barTitle");
-const VIEW_TITLES = { home: "Discover", library: "Library", shorts: "" };
+const VIEW_TITLES = { home: "Home", library: "Library", shorts: "" };
 
 /* scrollbar width is cached: reading clientWidth inside the view-transition
    callback forces a synchronous layout right when the snapshot is taken */
@@ -355,6 +355,7 @@ function setView(name){
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
+  if (name === "home") renderContinue();
   // tabs remember where you were, as on iOS — instant, never smooth
   if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
   if (name !== "shorts") window.scrollTo({ top: viewScroll[name] || 0, behavior: "instant" });
@@ -456,7 +457,7 @@ window.addEventListener("scroll", () => {
   if (scrollTick) return;
   scrollTick = true;
   requestAnimationFrame(() => {
-    document.documentElement.classList.toggle("is-scrolled", window.scrollY > 28);
+    document.documentElement.classList.toggle("is-scrolled", window.scrollY > 6);
     paintTitle();
     scrollTick = false;
   });
@@ -600,7 +601,7 @@ function buildGenreTabs(){
 function setGenre(tag){
   activeTag = tag;
   ensureTab(tag);
-  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag], .cat-item[data-tag]").forEach(el => {
+  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag]").forEach(el => {
     el.setAttribute("aria-pressed", String((el.dataset.tag || null) === activeTag));
   });
   syncThumb();
@@ -613,102 +614,104 @@ function setGenre(tag){
 const homeSearchBtn = document.getElementById("homeSearch");
 homeSearchBtn.addEventListener("click", () => openSearch());
 
-/* ---------- featured banner: a compact, rotating shelf of wide cards ---------- */
+/* ---------- reading now: the one book that is already yours ----------
+   A personal Continue surface replaces the rotating featured banner. The
+   book comes from the live player, then saved reading progress, then the
+   last opened book, and only then falls back to the shelf's lead title. */
 const featured = ["pride-and-prejudice", "the-richest-man-in-babylon", "as-a-man-thinketh", "renegade-immortal", "meditations"];
-const bannerTrack = document.getElementById("bannerTrack");
-const bannerDots = document.getElementById("bannerDots");
-let bannerIdx = 0;
-let bannerTick = false;
-let bannerStopped = false;
-let bannerTimerId = 0;
+const continueWrap = document.getElementById("continueWrap");
 
-function stopBanner(){
-  bannerStopped = true;
-  clearInterval(bannerTimerId);
+function shortLeft(sec){
+  const h = Math.floor(sec / 3600);
+  if (h >= 1) return h + "h left";
+  const m = Math.max(1, Math.round(sec / 60));
+  return m + "m left";
 }
 
-function bannerStep(){
-  const cards = bannerTrack.children;
-  if (cards.length > 1) return cards[1].offsetLeft - cards[0].offsetLeft;
-  return cards[0] ? cards[0].offsetWidth + 40 : 0;
+function continuePick(){
+  if (player && bySlug[player.slug]) return { b: bySlug[player.slug], pos: Math.max(0, player.pos || 0) };
+  const prog = readProgress();
+  const saved = Object.entries(prog)
+    .filter(([slug, v]) => bySlug[slug] && v && Number.isFinite(v.pos) && v.pos > 0)
+    .sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
+  if (saved.length){ const [slug, v] = saved[0]; return { b: bySlug[slug], pos: v.pos }; }
+  const recent = readRecentBooks();
+  if (recent.length) return { b: bySlug[recent[0]], pos: 0 };
+  return { b: bySlug[featured[0]], pos: 0 };
 }
 
-function syncBannerDots(){
-  [...bannerDots.children].forEach((dot, i) => {
-    const on = i === bannerIdx;
-    dot.classList.toggle("is-on", on);
-    if (on) dot.setAttribute("aria-current", "true"); else dot.removeAttribute("aria-current");
-  });
-}
-
-function goBanner(i, smooth){
-  const n = bannerTrack.children.length;
-  if (!n) return;
-  bannerIdx = ((i % n) + n) % n;
-  bannerTick = true;
-  bannerTrack.scrollTo({ left: bannerIdx * bannerStep(), behavior: smooth && !reduceMotion ? "smooth" : "auto" });
-  syncBannerDots();
-  clearTimeout(goBanner.t);
-  goBanner.t = setTimeout(() => { bannerTick = false; }, smooth && !reduceMotion ? 650 : 60);
-}
-
-function buildBanner(){
-  bannerTrack.innerHTML = "";
-  bannerDots.innerHTML = "";
-  featured.map(s => bySlug[s]).filter(Boolean).forEach((b, i) => {
-    const s = sampleStats(b);
-    const card = document.createElement("article");
-    card.className = "banner-card";
-    card.style.setProperty("--aura", b.c);
-    card.dataset.slug = b.slug;
-    card.innerHTML = `
-      <span class="banner-bg" aria-hidden="true"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" /></span>
-      <span class="banner-shade" aria-hidden="true"></span>
-      <span class="banner-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="banner-copy">
-        <span class="banner-kicker">${b.tags[0]} · ${b.a}</span>
-        <strong class="banner-title">${b.t}</strong>
-        <span class="banner-meta">${s.rating} <span class="star">★</span> · ${s.listens} listens</span>
-        <button class="banner-play" type="button" aria-label="Play simulated audio for ${b.t}">
+function renderContinue(){
+  if (!continueWrap) return;
+  const { b, pos } = continuePick();
+  if (!b) return;
+  const meta = metaFor(b.slug);
+  const total = meta.total;
+  const at = Math.min(total, Math.max(0, pos));
+  const ch = chapterAt(meta, at);
+  const started = at > 0;
+  const pct = Math.round((at / total) * 100);
+  const line = started
+    ? `Chapter ${ch.no} of ${meta.chapters.length} · ${shortLeft(total - at)}`
+    : `${meta.chapters.length} chapters · ${shortLeft(total)}`;
+  continueWrap.innerHTML = `
+    <article class="continue-card" data-slug="${b.slug}" style="--aura:${b.c}">
+      <button class="continue-art" type="button" data-slug="${b.slug}" aria-label="${b.t} by ${b.a} — open details">
+        <img src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
+      </button>
+      <div class="continue-body">
+        <h2 class="continue-title"><button class="continue-title-btn" type="button" aria-label="${b.t} by ${b.a} — open details">${b.t}</button></h2>
+        <p class="continue-author">${b.a}</p>
+        <p class="continue-blurb">${synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}.`}</p>
+        <div class="continue-progress">
+          <div class="continue-bar" role="progressbar" aria-label="${started ? "Listening progress" : "Not started"}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="transform:scaleX(${(pct / 100).toFixed(4)})"></i></div>
+          <p class="continue-meta">${line}</p>
+        </div>
+        <button class="continue-cta" type="button" aria-label="${started ? "Continue" : "Start"} ${b.t}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-          Listen
+          <span>${started ? "Continue" : "Start"}</span>
         </button>
-      </span>
-      <button class="banner-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>`;
-    card.querySelector(".banner-hit").addEventListener("click", () => openDrawer(b));
-    card.querySelector(".banner-play").addEventListener("click", () => {
-      if (player && player.slug === b.slug) setPlaying(true);
-      else startDemo(b.slug, 1, true);
-      /* the player always grows out of the dock bar: a slide-up here was a second
-         entrance for the same surface, and it read as a different screen */
-      openNpFromMini();
-    });
-    bannerTrack.appendChild(card);
-
-    const dot = document.createElement("button");
-    dot.type = "button";
-    dot.className = "banner-dot";
-    dot.setAttribute("aria-label", `Show ${b.t}`);
-    dot.addEventListener("click", () => { stopBanner(); goBanner(i, true); });
-    bannerDots.appendChild(dot);
+      </div>
+    </article>`;
+  const open = () => openDrawer(b);
+  continueWrap.querySelector(".continue-art").addEventListener("click", open);
+  continueWrap.querySelector(".continue-title-btn").addEventListener("click", open);
+  continueWrap.querySelector(".continue-cta").addEventListener("click", () => {
+    if (player && player.slug === b.slug){
+      if (!player.playing) setPlaying(true);
+    } else {
+      startDemo(b.slug, ch.no, true);
+    }
+    openNpFromMini();
   });
+}
 
-  bannerTrack.addEventListener("scroll", () => {
-    if (bannerTick) return;
-    requestAnimationFrame(() => {
-      const i = Math.round(bannerTrack.scrollLeft / Math.max(1, bannerStep()));
-      if (i !== bannerIdx){ bannerIdx = i; syncBannerDots(); }
-    });
-  }, { passive: true });
-  bannerTrack.addEventListener("pointerdown", stopBanner, { passive: true });
-  bannerTrack.addEventListener("wheel", stopBanner, { passive: true });
-
-  syncBannerDots();
-  if (!reduceMotion){
-    bannerTimerId = setInterval(() => {
-      if (bannerStopped || reduceMotion || document.hidden || document.querySelector("dialog[open]")) return;
-      goBanner(bannerIdx + 1, true);
-    }, 5200);
+/* while audio runs the player ticks every frame; keep the Reading-now card
+   honest in place instead of rebuilding it (and never move focus) */
+function syncContinue(){
+  const card = continueWrap && continueWrap.querySelector(".continue-card");
+  if (!card || !player || card.dataset.slug !== player.slug) return;
+  const meta = metaFor(player.slug);
+  const at = Math.min(meta.total, Math.max(0, player.pos));
+  const started = at > 0;
+  const ch = chapterAt(meta, at);
+  const pct = Math.round((at / meta.total) * 100);
+  const bar = card.querySelector(".continue-bar");
+  const fill = bar && bar.querySelector("i");
+  if (fill) fill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+  if (bar){
+    bar.setAttribute("aria-valuenow", String(pct));
+    bar.setAttribute("aria-label", started ? "Listening progress" : "Not started");
+  }
+  const mt = card.querySelector(".continue-meta");
+  const line = started
+    ? `Chapter ${ch.no} of ${meta.chapters.length} · ${shortLeft(meta.total - at)}`
+    : `${meta.chapters.length} chapters · ${shortLeft(meta.total)}`;
+  if (mt && mt.textContent !== line) mt.textContent = line;
+  const label = card.querySelector(".continue-cta span");
+  const word = started ? "Continue" : "Start";
+  if (label && label.textContent !== word){
+    label.textContent = word;
+    card.querySelector(".continue-cta").setAttribute("aria-label", `${word} ${bySlug[player.slug].t}`);
   }
 }
 
@@ -1210,6 +1213,7 @@ const moreTitle = document.getElementById("moreTitle");
 let moreSig = "";
 
 function renderHomeRows(){
+  renderContinue();
   const recent = readRecentBooks();
   recentSec.hidden = recent.length === 0;
   recentRow.innerHTML = "";
@@ -1235,63 +1239,25 @@ function renderHomeRows(){
   }
 }
 
-/* ---------- home shelves: categories, fresh chapters, completions ---------- */
-const catRail = document.getElementById("catRail");
+/* ---------- home shelves: fresh chapters, completions ---------- */
 const freshRail = document.getElementById("freshRail");
 const exploreSeg = document.getElementById("exploreSeg");
 const explorePanel = document.getElementById("explorePanel");
 let exploreTab = "gems";
 let exploreData = { gems: [], done: [] };
-const CAT_ALL_ICON = '<rect x="4.5" y="4.5" width="6" height="6" rx="1.6"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.6"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.6"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.6"/>';
 
-function buildCategories(){
-  const items = [{ tag: null, name: "All books", icon: CAT_ALL_ICON }]
-    .concat(FEATURED_TAGS.map(t => ({ tag: t, name: t, icon: GENRE_ICONS[t] || GENRE_ICON_DEFAULT })));
-  catRail.innerHTML = "";
-  items.forEach(it => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "cat-item" + (it.tag ? "" : " is-all");
-    btn.dataset.tag = it.tag || "";
-    btn.setAttribute("aria-pressed", String((it.tag || null) === activeTag));
-    const ic = document.createElement("span");
-    ic.className = "cat-ic";
-    ic.setAttribute("aria-hidden", "true");
-    ic.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${it.icon}</svg>`;
-    const nm = document.createElement("span");
-    nm.className = "cat-name";
-    nm.textContent = it.name;
-    btn.append(ic, nm);
-    btn.addEventListener("click", () => {
-      setGenre(it.tag);
-      navigator.vibrate?.(6);
-      document.querySelector(".genre-sec").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-    });
-    catRail.appendChild(btn);
-  });
-  enableDragScroll(catRail);
-  requestAnimationFrame(updateCatFade);
-}
-
-function updateCatFade(){
-  const overflow = catRail.scrollWidth > catRail.clientWidth + 1;
-  catRail.classList.toggle("has-overflow", overflow);
-  catRail.classList.toggle("is-end", !overflow || catRail.scrollLeft + catRail.clientWidth >= catRail.scrollWidth - 2);
-}
-catRail.addEventListener("scroll", updateCatFade, { passive: true });
-window.addEventListener("resize", updateCatFade);
-
-function updateRow(b, s){
+function coverCard(b, s){
   const el = document.createElement("button");
   el.type = "button";
-  el.className = "update-row";
+  el.className = "cover-card";
   el.dataset.slug = b.slug;
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
   const when = s.fresh === 0 ? "Today" : s.fresh + "d ago";
   el.innerHTML = `
-    <span class="update-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="update-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
-    <span class="update-side"><span class="update-chg">+${s.newCh} ch</span><small>${when}</small></span>`;
+    <span class="cover-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="cover-title">${b.t}</span>
+    <span class="cover-author">${b.a}</span>
+    <span class="cover-note">+${s.newCh} ch · ${when}</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1325,21 +1291,20 @@ function doneCard(b){
 
 function buildShelves(){
   const shelf = books.map(b => ({ b, s: sampleStats(b) }));
-  /* latest updates: five fresh rows, led by one from each lead shelf so a
-     single category never fills the whole list */
+  /* latest updates: up to ten fresh cards, led by one from each lead shelf so
+     a single category never fills the rail */
   const fresh = shelf.filter(x => x.s.fresh <= 2).sort((a, b) => a.s.fresh - b.s.fresh || b.s.listensN - a.s.listensN);
   const freshPicked = [];
   FEATURED_TAGS.forEach(tag => {
-    if (freshPicked.length >= 5) return;
     const hit = fresh.find(x => x.b.tags.includes(tag) && !freshPicked.includes(x));
     if (hit) freshPicked.push(hit);
   });
   for (const item of fresh){
-    if (freshPicked.length >= 5) break;
+    if (freshPicked.length >= 10) break;
     if (!freshPicked.includes(item)) freshPicked.push(item);
   }
   freshRail.innerHTML = "";
-  freshPicked.forEach(({ b, s }) => freshRail.appendChild(updateRow(b, s)));
+  freshPicked.slice(0, 10).forEach(({ b, s }) => freshRail.appendChild(coverCard(b, s)));
   /* explore: hidden gems and completed stories share one compact module */
   const gems = shelf.slice().sort((a, b) => a.s.listensN - b.s.listensN).slice(0, 6);
   const done = shelf.filter(x => x.s.done).sort((a, b) => b.s.listensN - a.s.listensN);
@@ -1403,11 +1368,11 @@ function buildDiscovery(){
   const pick = books[day % books.length];
   const ps = sampleStats(pick);
   pickWrap.innerHTML = `
-    <button class="pick-card" aria-label="Today's pick: ${pick.t} by ${pick.a} — open details">
+    <button class="pick-card" style="--aura:${pick.c}" aria-label="Today's pick: ${pick.t} by ${pick.a} — open details">
       <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
       <span class="pick-main">
-        <span class="pick-kicker"><b>Today's pick</b> · ${pick.tags[0]}</span>
         <strong class="pick-title">${pick.t}</strong>
+        <span class="pick-author">${pick.a} · ${pick.tags[0]}</span>
         <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} book by ${pick.a}.`}</span>
         <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
       </span>
@@ -2076,6 +2041,7 @@ function startDemo(slug, chNo, resume){
   const start = same ? player.pos : canResume ? Math.min(meta.total, saved.pos) : ch.start;
   player = { slug, pos: start, speed: same ? player.speed : canResume ? (saved.speed || 1) : 1, playing: true };
   savePlayer();
+  renderContinue();
   playerEl.hidden = false;
   root.classList.add("has-player");
   listBuiltFor = "";
@@ -2239,6 +2205,7 @@ function paintProgress(){
   const meta = metaFor(player.slug);
   const pct = meta.total ? player.pos / meta.total : 0;
   playerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
+  syncContinue();
   if (np.open){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
@@ -2802,6 +2769,7 @@ np.addEventListener("close", () => {
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
+  renderContinue();
   const op = np.__opener;
   if (op && op.isConnected) op.focus({ preventScroll: true });
 });
@@ -3874,7 +3842,7 @@ function bindSheetDismissDrag(dialog){
 const ctxMenu = document.getElementById("ctxMenu");
 let ctxSlug = null;
 let lpTimer = 0, lpStart = null, lpSuppressClick = false;
-const LP_TARGETS = ".grid-card, .banner-card, .chart-row, .mini-card, .update-row, .explore-book, .done-card";
+const LP_TARGETS = ".grid-card, .cover-card, .chart-row, .mini-card, .explore-book, .done-card, .continue-art";
 
 function openCtx(slug){
   const b = bySlug[slug];
@@ -4170,10 +4138,9 @@ paintMotion();
 watchImages();
 buildGenreTabs();
 renderGrid();
-buildBanner();
-buildCategories();
 buildShelves();
 buildDiscovery();
+renderContinue();
 renderHomeRows();
 restorePlayer();
 setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");
@@ -4271,7 +4238,7 @@ function enableDragScroll(el, snapStep){
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
 }
-enableDragScroll(bannerTrack, bannerStep);
+enableDragScroll(freshRail);
 enableDragScroll(genreRail);
 
 /* ?player opens the player straight away, used for layout screenshots */
