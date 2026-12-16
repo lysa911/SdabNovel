@@ -1083,3 +1083,17 @@ The app no longer reads as a single-genre fiction feed. The original 19 web nove
 - **Product chrome:** `<title>`, meta description, manifest description/categories and the footer now speak about novels, classics, business and motivation books; the footer credits both WuxiaClick and Standard Ebooks. The `SdabNovel` wordmark remains for continuity. Shorts total is driven from `books.length` (`/ 39`), and the service-worker cache is `sdabnovel-v156` with all 39 covers precached.
 
 See `quality-check.md` for the final catalog matrix and measurements.
+
+## Homepage premium composition pass (2026-12-16, fifth pass)
+
+This pass keeps the neutral iOS product language but rebalances Home so desktop reads like a composed publication dashboard and mobile feels denser and more deliberate.
+
+- **Desktop becomes a balanced three-band grid.** At ≥960px the top band stays 740px hero + 360px Today’s pick. Categories move to a full-width 1136px rail, with the nine labels distributed evenly by `justify-content: space-between` (78px visual steps at 1440). Latest updates and Popular this week become a paired second band, both starting at y443 and ending within 44px of each other. Explore moves out of the left-only column into a full-width six-up cover band. Browse remains a full-width six-column wall.
+- **Today’s pick is now a true sidebar feature.** The card grows to 360×300 so it ends exactly with the hero section (card + dots) at y364. It uses a 104×139 cover, 18px gutter, 20px padding, 22px title, 3-line blurb and an 18px radius. It keeps the existing neutral surface and adds only a quiet elevation shadow that deepens on hover.
+- **Mobile hero gains presence.** At 390px the feature card is 350×220 with a 20px radius, 184px cover and 23px system title; the 320px mode stays 280×200. Dot spacing increases by 2px. The pick strip grows its cover from 64 to 72px, radius from 14 to 16px, and title from 16 to 17px, while 320px keeps its compact 56px-cover fallback.
+- **Browse grid is now truly three-up from 320px.** The grid breakpoint moves 340 → 320 and every track uses `minmax(0, 1fr)` with `min-inline-size: 0`; titles, authors and ratings are width-constrained to their card so ellipsis works instead of text colliding across columns. At 320 the tracks are exactly 86px / 86px / 86px and the full 39-book page drops from ~7,600px to 4,912px. At 390 they are 108px each and the page is 5,418px.
+- **Explore is a full-width editorial shelf on desktop.** The six covers grow to about 173px each with 14.5px titles, 12.5px metadata and 18/20px gaps. Completed expands to a four-column index. On mobile the established 3-column, 6-item collection remains unchanged.
+- **Pointer polish without noise.** Under `(hover: hover) and (pointer: fine)`, cover tiles lift 2px with a soft shadow while their artwork scales to 1.035, chart and update rows tint to a 72% surface-2 mix, pick cards deepen their shadow, category tabs shift to ink, more buttons shift to ink, and play discs brighten by 6%. Touch press states remain unchanged.
+- **Cache.** Service worker bumped `sdabnovel-v156` → `sdabnovel-v157`.
+
+Exact coordinates and final measurements are in `quality-check.md`.

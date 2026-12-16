@@ -810,3 +810,18 @@ Kept from the attempt (quiet, no restructure):
 | Offline | Service worker controls the page on `sdabnovel-v156` and its cache contains all 39 cover requests |
 | Regression | `node --check app.js`, `node --check sw.js`, `git diff --check`; 39/39 quote map; save → Library; category filter; player narration; dark accent contrast 4.54:1; zero console/page errors |
 | Not changed | No framework or dependency added; existing web-novel cover assets untouched; `SdabNovel` wordmark retained for continuity; no deployment or publish performed |
+
+## Homepage premium composition pass — 2026-12-16 (fifth pass)
+
+| Check | Result |
+| --- | --- |
+| Desktop grid — 1440×1000 | 1200px shell (152px content origin). Hero 740×268 and pick card 360×300 share y64; pick ends at y364 with hero card+dots. Categories span x152–1288 (1136px); nine tabs have even 78px steps. Latest updates 740px and Popular 360px both start at y443. Explore spans x152–1288 starting y886, 28px below the taller second-band list. Browse remains a six-column wall. Overflow 0; page height 3223px |
+| Pick card (desktop) | 360×300, radius 18px, 20px padding, 104×139 cover, 18px gap, 22px title; aligned to the hero section bottom. Hover changes box-shadow while preserving geometry |
+| Pointer feedback | Hovering the first Browse card moves `.grid-art` by `translateY(-2px)` and applies a 16/28px shadow + 1.035 image scale; Popular row background changes from transparent to the surface-2 mix; pick card shadow changes on hover; category and more links shift to ink; no console/page errors |
+| Mobile — 390×844 | Hero 350×220 with 20px radius and 184px cover; pick strip 72×96 cover, radius 16px, 17px title; grid tracks 108px × 3 equal; 39-card page height 5418px; overflow 0 |
+| Mobile — 320×568 | Hero 280×200; pick fallback keeps 56px cover and compact padding; Browse tracks 86px × 3 equal (previously 2 columns); all first nine grid cards constrain title/author/meta inside their 86px column; page height 4912px; overflow 0 |
+| Tablet — 768×900 | Hero 640×220; 3-column Browse wall; 39 cards; overflow 0 |
+| Desktop — 1024×900 | Categories span x32–992 evenly; hero 564×268, pick 360×300, Explore full-width 960px; overflow 0 |
+| Full-width Explore | Six equal 173px tiles at 1440px with 14.5px titles and 12.5px metadata; Completed is a four-column index; Hidden gems 6 and Completed 19 remain intact |
+| Cache + regression | `node --check app.js`, `node --check sw.js`, `git diff --check`; 39/39 catalog checks pass; show-all/Explore/shorts/player/library/search controls pass; service worker controls on `sdabnovel-v157` with all 39 covers cached; zero console/page errors |
+| Not changed | No data, copy, cover assets or product features changed in this pass; no framework/dependency added; no deployment |
