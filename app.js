@@ -1208,6 +1208,37 @@ function shelfCard(b, note, badge){
   return el;
 }
 
+function gemCard(b, s){
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "gem-card";
+  el.dataset.slug = b.slug;
+  el.style.setProperty("--aura", b.c);
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.innerHTML = `
+    <span class="gem-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="gem-main">
+      <strong class="gem-title">${b.t}</strong>
+      <span class="gem-blurb">${synopses[b.slug] || `A ${b.tags.join(" / ")} web novel.`}</span>
+      <span class="gem-meta"><span class="star">★</span> ${s.rating} · ${s.listens} listens</span>
+    </span>`;
+  el.addEventListener("click", () => openDrawer(b));
+  return el;
+}
+
+function doneCard(b){
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "done-card";
+  el.dataset.slug = b.slug;
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.innerHTML = `
+    <span class="done-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="done-main"><strong>${b.t}</strong><small>${b.a}</small></span>`;
+  el.addEventListener("click", () => openDrawer(b));
+  return el;
+}
+
 function buildShelves(){
   const shelf = books.map(b => ({ b, s: sampleStats(b) }));
   /* fresh this week: the newest chapters first (0-2 days old) */
@@ -1220,13 +1251,12 @@ function buildShelves(){
   /* hidden gems: the quietest corners of the catalogue, still rated high */
   const gems = shelf.slice().sort((a, b) => a.s.listensN - b.s.listensN).slice(0, 8);
   gemsRail.innerHTML = "";
-  gems.forEach(({ b, s }) => gemsRail.appendChild(shelfCard(b, `<span class="star">★</span> ${s.rating} · ${s.listens} listens`)));
+  gems.forEach(({ b, s }) => gemsRail.appendChild(gemCard(b, s)));
   enableDragScroll(gemsRail);
   /* completed: whole stories to read straight through */
   const done = shelf.filter(x => x.s.done).sort((a, b) => b.s.listensN - a.s.listensN);
   doneRail.innerHTML = "";
-  done.forEach(({ b }) => doneRail.appendChild(shelfCard(b, chapters.length + " chapters", "Full")));
-  enableDragScroll(doneRail);
+  done.forEach(({ b }) => doneRail.appendChild(doneCard(b)));
 }
 
 /* Recently opened uses the Settings row rhythm: thumb, title, value */
@@ -1259,10 +1289,10 @@ function buildDiscovery(){
   const pick = books[day % books.length];
   const ps = sampleStats(pick);
   pickWrap.innerHTML = `
-    <button class="pick-card" aria-label="Editor's pick: ${pick.t} by ${pick.a} — open details">
+    <button class="pick-card" style="--aura:${pick.c}" aria-label="Today's pick: ${pick.t} by ${pick.a} — open details">
       <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
       <span class="pick-main">
-        <span class="pick-kicker"><b>Editor's pick</b> · ${pick.tags[0]}</span>
+        <span class="pick-kicker"><b>Today's pick</b> · ${pick.tags[0]}</span>
         <strong class="pick-title">${pick.t}</strong>
         <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} web novel by ${pick.a}.`}</span>
         <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
@@ -1274,14 +1304,32 @@ function buildDiscovery(){
     .map(b => ({ b, s: sampleStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 10);
-  topList.innerHTML = ranked.map(({ b, s }, i) => `
-    <li><button class="chart-row${i === 0 ? " is-first" : ""}" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
-      <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
-      <span class="chart-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="chart-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
-      <span class="chart-listens" aria-hidden="true">${s.listens}</span>
-    </button></li>`).join("");
-  topList.querySelectorAll(".chart-row").forEach(row => {
+  const poster = ranked.slice(0, 3);
+  const rest = ranked.slice(3);
+  topList.innerHTML = poster.map(({ b, s }, i) => `
+    <li class="chart-poster">
+      <button class="chart-poster-btn" data-slug="${b.slug}" aria-label="Number ${i + 1} this week — ${b.t} by ${b.a}, ${s.listens} listens">
+        <span class="chart-poster-art">
+          <img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
+          <span class="chart-poster-rank" aria-hidden="true">${i + 1}</span>
+        </span>
+        <span class="chart-poster-title">${b.t}</span>
+        <span class="chart-poster-meta">${b.a} · ${s.listens}</span>
+      </button>
+    </li>`).join("") + `
+    <li class="chart-rest">
+      <ol class="chart-rest-list" aria-label="Ranks 4 through 10">
+        ${rest.map(({ b, s }, j) => `
+          <li><button class="chart-rest-row" data-slug="${b.slug}" aria-label="Rank ${j + 4} — ${b.t} by ${b.a}, ${s.listens} listens">
+            <span class="chart-rest-rank" aria-hidden="true">${j + 4}</span>
+            <span class="chart-rest-main">
+              <span class="chart-rest-title">${b.t}</span>
+              <small>${b.a} · ${s.listens}</small>
+            </span>
+          </button></li>`).join("")}
+      </ol>
+    </li>`;
+  topList.querySelectorAll("[data-slug]").forEach(row => {
     row.addEventListener("click", () => openDrawer(bySlug[row.dataset.slug]));
   });
 }
@@ -3717,7 +3765,7 @@ function bindSheetDismissDrag(dialog){
 const ctxMenu = document.getElementById("ctxMenu");
 let ctxSlug = null;
 let lpTimer = 0, lpStart = null, lpSuppressClick = false;
-const LP_TARGETS = ".grid-card, .banner-card, .chart-row, .mini-card";
+const LP_TARGETS = ".grid-card, .banner-card, .chart-poster-btn, .chart-rest-row, .gem-card, .done-card, .mini-card";
 
 function openCtx(slug){
   const b = bySlug[slug];

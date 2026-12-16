@@ -757,3 +757,20 @@ Kept from the attempt (quiet, no restructure):
 | Desktop | 1440×1000: zero overflow, dock `149.33px × 3` symmetric, categories fit without overflow mask (`.has-overflow` false), header/search/hero aligned on 640px column |
 | Regression | `node --check app.js`, `node --check sw.js` clean; quote map 19/19; search clear; save → Library updated; category Xianxia → 3 books; player narration matched; SW cache `sdabnovel-v153` verified after reload; zero console/page errors |
 | Not changed | No new features, frameworks, or dependencies; cover art sources remain the original assets; no deploy or remote publish performed in this pass |
+
+## Editorial layout + theme-matched mini player — 2026-12-16 (second pass)
+
+| Check | Result |
+| --- | --- |
+| Hero composition | 390×844: `.banner-card` 366×292 at x12–378; art 192×256 at x170–362; copy box x12–162 (8px to art), title 32px / 2 lines. Pager click dot 2 lands at `scrollLeft 390 = step 390`, active dot 1. 320×568: card 296×252, art 131×174, copy ends x158, art starts x166 (8px gap), title 26px / 2 lines |
+| Category pills | First `.cat-item` starts at x20 (scroll-snap removed after it pulled the first pill flush to x0). 44px pills, 8 items; mobile scrollWidth > clientWidth with `.has-overflow` fade; desktop ≥760 wraps within 640px to 102px height, all 8 items visible, `.has-overflow` false |
+| Today's pick | No section heading; card 350×161 at 390, 88px art, 22px Cormorant title, 22px radius, 8% `--aura` tint (12% dark); label reads “Today's pick · Xianxia”; click opens details sheet |
+| Top this week | Open on page (transparent list, no panel): 3 `.chart-poster` cards + 7 `.chart-rest-row` items = all 10 entries. Poster cards 3-up, Cormorant rank numerals over darkened cover gradient; rest list 2 columns × 50px rows with two-line titles and author · listens |
+| Hidden gems + Completed | 8 `.gem-card` editorial cards (310px wide, 72px covers, 2-line synopsis + rating) replacing the third identical rail; 10 `.done-card` rows in a 2-column index (3 columns ≥760) with 34×45 covers and author only |
+| Browse de-card | `.genre-panel` background resolves to `rgba(0,0,0,0)`; filter tabs 54px high (44px chips + 10px pad), ink sliding thumb + page-colour active text; grid sits directly on paper; zero horizontal page overflow |
+| Mini player | 366×62 at top 704 / bottom 766 (390×844). Light surface `oklab(... / .88)` ≈ `#fffdf9` at 88%, blur 22px; dark `rgba(28,28,30,.86)`; accent play disc `rgb(207,74,23)` light / `rgb(210,70,24)` dark with white glyph; status string “Chapter 1 · 8h 08m left” (sentence case). `npBarClone` visible after minimize, play button toggles `player.playing`, tapping bar reopens full player (`np.open true`, body `has-player has-modal`, clone hidden) |
+| 390×844 page height | 4053px, down 325px from 4378px pre-pass; overflow 0; zero console/page errors |
+| 320×568 geometry | Header swaps to “Search books” (200×44 single line); zero overflow; Home scrollHeight 5049px; hero/copy/art as above |
+| Desktop 1440×1000 | Zero overflow; hero 680×268 inside 704 column; categories two centred rows (640px, 102px tall); Home scrollHeight 5019px |
+| Regression | `node --check app.js`, `node --check sw.js` clean; quote map 19/19; Shorts shuffle renumbering; player narration match; save → Library; Xianxia category filter → 3 books; service worker cache `sdabnovel-v154` controlled after reload; zero console/page errors |
+| Not changed | No new features, frameworks, or dependencies; cover art assets untouched; no deploy or remote publish performed |

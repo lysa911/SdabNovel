@@ -15,13 +15,18 @@ manager, no test suite. Do not introduce one.
 > dark, both clearing 4.5:1 with white), and no secondary category colours.
 > System SF type carries all chrome; self-hosted Cormorant Garamond survives
 > only in the banner title and Today's pick title. The dock is a 3-tab floating
-> glass capsule on equal thirds with icon + label. Home section labels are
-> 16px for utility shelves and 20px for discovery moments. The Library reader
-> profile is a compact system-type card (52px seal, one stat row, daily goal,
-> compact weekly strip). Shorts uses a blurred aura backdrop, one crisp
-> centred 3:4 cover, solid dark-glass controls and quotes keyed to each book.
-> The details sheet has no fabricated rank badge. Search uses a custom iOS
-> clear control. Interactive targets clear 44px.
+> glass capsule on equal thirds with icon + label. Home reads as an editorial
+> front page: a 366×292 cover-led hero, ink-selected category pills, an
+> asymmetric Today's pick card, a Fresh rail with a larger lead cover, Top
+> this week as three poster cards plus a two-column 4–10 index, editorial
+> Hidden gems cards, a two-column Completed index, and an open Browse grid.
+> The mini player shares the dock's theme glass (no cover wash) and carries a
+> 44px accent play disc with sentence-case status. The Library reader profile
+> is a compact system-type card (52px seal, stat row, daily goal, compact
+> weekly strip). Shorts uses a blurred aura backdrop, one crisp centred 3:4
+> cover, solid dark-glass controls and quotes keyed to each book. The details
+> sheet has no fabricated rank badge. Search uses a custom iOS clear control.
+> Interactive targets clear 44px.
 
 ## The idea
 
@@ -994,3 +999,58 @@ removed decorative noise without adding a new feature or dependency.
   on one line at 320px.
 - **Cache + docs.** Service worker cache bumped `sdabnovel-v152` → `v153`.
   `quality-check.md` records the pass; no framework or dependency was added.
+
+## Editorial layout pass (2026-12-16, second pass)
+
+The first polish pass fixed components but left the Home page as a vertical
+stack of near-identical cards and cover rails. This pass changes the
+composition so every screenful has a clear editorial role.
+
+- **Hero becomes the anchor.** `#bannerSec` / `.banner-card` grew from a
+  350×212 inset card to 366×292 with 12px gutters, a 24px radius, 192×256
+  cover art and a 31–36px display title in a 162px copy column. Kickers are
+  sentence case (no tracked all-caps), CTA grows to 46px, and the five-page
+  snap step stays 390px at a 390px viewport. Compact ≤350px mode keeps a
+  296×252 card, 131×174 cover and 150px copy column.
+- **Categories become filter pills.** Removed the visible "Categories"
+  heading (`aria-label` carries the section name). Each `.cat-item` is a
+  44px capsule with an 18px glyph and label; selected state is ink fill with
+  page-colour text, unselected is theme surface with hairline. The overflow
+  fade stays and the rail no longer uses scroll-snap (which was snapping the
+  first pill flush off the left edge). On ≥760px the rail wraps to two centred
+  rows within the 640px column so every genre is visible without scrolling.
+- **Today's pick drops its heading and becomes an editorial panel.** Removed
+  the repeated section head; the card now owns the "Today's pick" label.
+  Art grew 72 → 88px, title to 22px Cormorant, card to 22px radius, and the
+  surface carries an 8% light / 12% dark tint of the book's own `--aura`.
+- **Fresh gets a lead card.** The first cover in Fresh this week is 152px;
+  the rest stay 128px, creating a visual entry point without changing data.
+- **Top this week is no longer a 10-row slab.** The list opens on the page
+  (no white panel): ranks 1–3 are poster cards in a three-column grid with a
+  large Cormorant numeral over the lower cover gradient, title and
+  author · listens beneath; ranks 4–10 live in a two-column index with short
+  50px rows (rank, two-line title, author · listens). This cuts roughly 200px
+  of vertical repetition while keeping all ten entries.
+- **Hidden gems gets a different rhythm.** Instead of an eighth cover rail,
+  `#gemsRail` now holds 310px-wide editorial cards: 72×96 cover, 15px title,
+  two-line synopsis and rating/listens. Completed becomes a two-column index
+  of compact 34×45-thumbnail rows (3 columns ≥760px), not a third identical rail.
+- **Browse is de-carded.** Removed the white `.genre-panel` box and its
+  padding. Filter tabs sit directly on the paper at 44px height with an ink
+  sliding thumb and page-colour active text; the cover grid begins on the page
+  beneath them with the standard gutter. The panel edge fade now tracks the
+  tab row only.
+- **Mini player matches the theme.** Removed the cover-tinted gradient wash
+  (which turned light mode olive-beige and pulled dark mode off its neutral
+  surface ramp). Light uses `#fffdf9` at 88% with blur 22px, dark uses
+  `rgba(28,28,30,.86)`; both use the dock's hairline/rim language. The play
+  control is now a 44px `--accent` disc with white glyph (matching the full
+  player's disc), the cover is 42×42 with a theme ring, the article is
+  "Chapter 1 · 8h 08m left" in sentence case (no micro-caps), and the 2px top
+  progress hairline uses the accent. Both mini-player variants and the
+  full-player morph clone use the same `.player` rules.
+- **Cache + QA.** Service worker cache bumped `sdabnovel-v153` → `v154`.
+  Re-captured 390 light/dark, 320×568, Shorts and 1440 desktop; Home measures
+  4053px at 390×844 (down 325px from 4378px in the previous pass), 5049px at
+  320×568 and 5019px at 1440×1000 while keeping all ten chart entries and all
+  Book/Gem/Completed items.
