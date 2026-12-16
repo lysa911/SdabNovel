@@ -58,6 +58,17 @@ function readMotionPref(){
 }
 const systemReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let reduceMotion = systemReduce || readMotionPref();
+/* ?slow=8 stretches the player morph so it can be inspected frame by frame.
+   Every duration in that transition reads --mo, so nothing is left running at
+   normal speed while the rest is dragged out. */
+const MOTION_SLOW = (() => {
+  const v = new URLSearchParams(location.search).get("slow");
+  if (v === null) return 1;
+  const n = parseFloat(v);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 40) : 8;
+})();
+const moMs = ms => Math.round(ms * MOTION_SLOW);
+document.documentElement.style.setProperty("--mo", String(MOTION_SLOW));
 
 /* ---------- saved library (localStorage) ---------- */
 const SAVED_KEY = "sdabnovel-saved";
@@ -136,20 +147,33 @@ const modalStack = [];
 let modalSession = false;
 let suppressPop = false;
 let endSessionTimer = 0;
+let scrollLockY = 0;
+/* the player is outside the modal stack, so it keeps its own history entry:
+   back minimises it instead of leaving the app */
+let npHistory = false;
+/* inside a host frame (the Sites preview) history belongs to the host: pushing
+   and popping entries there walks out of the app and reloads it on close */
+const framedApp = (() => { try { return window.top !== window; } catch (e) { return true; } })();
 
 function openSheet(dialog, opener){
   clearTimeout(dialog.__closeTimer);
   dialog.classList.remove("is-closing");
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open){
+    // the player lives outside the modal layer: it has to rest as the mini
+    // player while the page underneath stays interactive
+    if (dialog === np) dialog.show(); else dialog.showModal();
+  }
   if (!root.classList.contains("has-modal")){
-    if (sbw > 0) root.style.paddingInlineEnd = sbw + "px";
+    scrollLockY = window.scrollY;
     root.classList.add("has-modal");
   }
-  if (!modalStack.includes(dialog)) modalStack.push(dialog);
-  clearTimeout(endSessionTimer);
-  if (!modalSession){
-    modalSession = true;
-    history.pushState({ sdabModal: 1 }, "");
+  if (dialog !== np){
+    if (!modalStack.includes(dialog)) modalStack.push(dialog);
+    clearTimeout(endSessionTimer);
+    if (!modalSession){
+      modalSession = true;
+      if (!framedApp) history.pushState({ sdabModal: 1 }, "");
+    }
   }
 }
 function closeSheet(dialog){
@@ -158,7 +182,9 @@ function closeSheet(dialog){
   if (dialog.open) dialog.close();
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
-    root.style.paddingInlineEnd = "";
+      /* the scroll lock must hand the page back exactly where it was left,
+       or the feed jumps under the player as it closes */
+    if (scrollLockY){ window.scrollTo(0, scrollLockY); scrollLockY = 0; }
   }
   if (!modalStack.length && modalSession){
     // defer the history pop a tick so close-then-open (menu → sheet) reuses
@@ -166,6 +192,10 @@ function closeSheet(dialog){
     clearTimeout(endSessionTimer);
     endSessionTimer = setTimeout(() => {
       if (modalStack.length || !modalSession) return;
+      if (framedApp){ modalSession = false; return; }
+      // only ever pop the entry this session pushed: a blind back() can leave
+      // the app and reload it when the entry is already gone
+      if (!history.state || !history.state.sdabModal){ modalSession = false; return; }
       suppressPop = true;
       history.back();
       setTimeout(() => { suppressPop = false; }, 500);
@@ -196,6 +226,11 @@ window.addEventListener("popstate", () => {
   }
   const top = modalStack.pop();
   if (!top){
+    if (np.open && npHistory && !np.classList.contains("is-bar")){
+      npHistory = false;
+      enterBar();
+      return;
+    }
     modalSession = false;
     return;
   }
@@ -208,7 +243,7 @@ window.addEventListener("popstate", () => {
     modalSession = false;
   }
 });
-function animateClose(dialog, ms = 240){
+function animateClose(dialog, ms = 260){
   if (!dialog.open) return;
   if (reduceMotion){ closeSheet(dialog); return; }
   dialog.classList.add("is-closing");
@@ -223,6 +258,9 @@ function setView(name){
   const prev = currentView;
   const prevY = window.scrollY; // read before hiding the old view clamps it
   currentView = name;
+  // the bar title changes with the view: it must land, not animate as if the
+  // page had scrolled under it
+  themeRoot.classList.add("is-switching");
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));
   root.classList.toggle("view-home", name === "home");
   barTitle.textContent = VIEW_TITLES[name] || "";
@@ -231,13 +269,8 @@ function setView(name){
     btn.classList.toggle("is-active", active);
     if (active) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
     if (active && prev !== name) navigator.vibrate?.(8);
-    if (active && prev !== name && !reduceMotion){
-      btn.classList.remove("is-popping");
-      void btn.offsetWidth;
-      btn.classList.add("is-popping");
-      setTimeout(() => btn.classList.remove("is-popping"), 460);
-    }
   });
+  syncDockThumb();
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
@@ -245,6 +278,7 @@ function setView(name){
   if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
   if (name !== "shorts") window.scrollTo({ top: viewScroll[name] || 0, behavior: "instant" });
   paintTitle();
+  requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList.remove("is-switching")));
 }
 document.querySelectorAll("[data-view-btn]").forEach(b => b.addEventListener("click", () => {
   // tapping the active tab again returns to the top, as on iOS
@@ -255,6 +289,21 @@ document.querySelectorAll("[data-view-btn]").forEach(b => b.addEventListener("cl
   }
   setView(b.dataset.viewBtn);
 }));
+
+/* iOS 26 tab selection: a tinted capsule slides between dock items */
+const dockItemsEl = document.querySelector(".dock-items");
+const dockThumb = document.createElement("span");
+dockThumb.className = "dock-thumb";
+dockThumb.setAttribute("aria-hidden", "true");
+dockItemsEl.insertBefore(dockThumb, dockItemsEl.firstChild);
+function syncDockThumb(){
+  const on = dockItemsEl.querySelector('[aria-current="page"]');
+  if (!on || !on.offsetWidth) return;
+  dockThumb.style.inlineSize = on.offsetWidth + "px";
+  dockThumb.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+syncDockThumb();
+setTimeout(() => dockThumb.classList.add("is-ready"), 40);
 
 /* ---------- pull to refresh (home) ---------- */
 const workspace = document.querySelector(".workspace");
@@ -298,6 +347,7 @@ window.addEventListener("touchend", () => {
     const wait = reduceMotion ? 80 : 650;
     setTimeout(() => {
       buildDiscovery();
+      buildShelves();
       renderGrid();
       showToast("Up to date");
       workspace.style.transform = "";
@@ -333,6 +383,9 @@ window.addEventListener("scroll", () => {
 window.addEventListener("resize", () => {
   paintTitle();
   syncThumb();
+  syncDockThumb();
+  syncSegThumb(document.getElementById("libSeg"));
+  syncSegThumb(document.getElementById("themeSeg"));
   updateRailFade();
 });
 
@@ -458,7 +511,7 @@ function buildGenreTabs(){
 function setGenre(tag){
   activeTag = tag;
   ensureTab(tag);
-  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag]").forEach(el => {
+  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag], .cat-item[data-tag]").forEach(el => {
     el.setAttribute("aria-pressed", String((el.dataset.tag || null) === activeTag));
   });
   syncThumb();
@@ -537,7 +590,9 @@ function buildBanner(){
     card.querySelector(".banner-play").addEventListener("click", () => {
       if (player && player.slug === b.slug) setPlaying(true);
       else startDemo(b.slug, 1, true);
-      openNp();
+      /* the player always grows out of the dock bar: a slide-up here was a second
+         entrance for the same surface, and it read as a different screen */
+      openNpFromMini();
     });
     bannerTrack.appendChild(card);
 
@@ -612,8 +667,15 @@ function gridCard(b, mark = false, resume = ""){
   return el;
 }
 
+let gridSig = "";
 function renderGrid(){
   const list = activeTag ? genreBooks(activeTag) : books;
+  gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
+  // an unchanged shelf keeps its cards: rebuilding them replayed the stagger
+  // and re-faded every cover
+  const sig = (activeTag || "*") + "|" + list.length;
+  if (sig === gridSig) return;
+  gridSig = sig;
   gridEl.classList.remove("grid-entering");
   gridEl.innerHTML = "";
   list.forEach((b, i) => {
@@ -621,7 +683,6 @@ function renderGrid(){
     card.style.setProperty("--i", Math.min(i, 8));
     gridEl.appendChild(card);
   });
-  gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
   // the head never animates — only the covers ease in, briefly and staggered
   if (!reduceMotion){
     void gridEl.offsetWidth;
@@ -645,7 +706,32 @@ function paintThemeSeg(){
   themeSeg.querySelectorAll("[data-theme-mode]").forEach(btn => {
     btn.setAttribute("aria-pressed", String(btn.dataset.themeMode === mode));
   });
+  syncSegThumb(themeSeg);
 }
+
+/* segmented thumbs: the selected plate slides between cells on the spring */
+function syncSegThumb(seg){
+  const thumb = seg && seg.__thumb;
+  const on = seg && seg.querySelector('button[aria-pressed="true"]');
+  if (!thumb || !on || !on.offsetWidth) return;
+  thumb.style.inlineSize = on.offsetWidth + "px";
+  thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  // enable motion only after the plate has been placed once
+  if (!thumb.classList.contains("is-ready")){
+    setTimeout(() => thumb.classList.add("is-ready"), 40);
+  }
+}
+function initSegThumb(seg){
+  if (!seg || seg.__thumb) return;
+  const thumb = document.createElement("span");
+  thumb.className = "seg-thumb";
+  thumb.setAttribute("aria-hidden", "true");
+  seg.appendChild(thumb);
+  seg.__thumb = thumb;
+  syncSegThumb(seg);
+}
+initSegThumb(document.getElementById("libSeg"));
+initSegThumb(themeSeg);
 
 themeSeg.addEventListener("click", e => {
   const btn = e.target.closest("[data-theme-mode]");
@@ -664,10 +750,12 @@ themeSeg.addEventListener("click", e => {
   paintThemeSeg();
 });
 
-document.getElementById("settingsBtn").addEventListener("click", () => {
+function openSettings(){
   paintThemeSeg();
   openSheet(settingsSheet);
-});
+  setTimeout(() => syncSegThumb(themeSeg), 40);
+}
+document.getElementById("settingsBtn").addEventListener("click", openSettings);
 document.getElementById("settingsClose").addEventListener("click", () => animateClose(settingsSheet));
 settingsSheet.addEventListener("click", e => { if (e.target === settingsSheet) animateClose(settingsSheet); });
 settingsSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(settingsSheet); });
@@ -692,11 +780,15 @@ document.getElementById("setList").addEventListener("click", e => {
   localStorage.removeItem(CLEAR_KEYS[key]);
   if (key === "progress"){
     localStorage.removeItem("sdabnovel-player");
+    /* the day log is the listening story itself, so a reset clears it too */
+    try { localStorage.removeItem(DAYS_KEY); } catch {}
+    listenBuf = 0;
     stopEngine();
     keepAwake(false);
     player = null;
     playerEl.hidden = true;
     root.classList.remove("has-player");
+    if (currentView === "library") renderLibrary();
   }
   if (key === "saved"){
     savedSlugs.clear();
@@ -736,7 +828,7 @@ function tagCounts(){
 
 function selectGenre(tag){
   setGenre(tag);
-  animateClose(genresSheet, 180);
+  animateClose(genresSheet);
   genreHead.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
 }
 
@@ -755,9 +847,182 @@ genresSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(g
 
 /* ---------- library ---------- */
 let libTab = "saved";
+let libSig = "", libSigTab = "";
+/* ---------- the reader's own numbers (all local, all real) ----------
+   Listening time is counted from the playback clock itself: every frame the
+   engine advances, the wall-clock delta is added to today's bucket, so a seek
+   never inflates it and a paused player never earns it. */
+const DAYS_KEY = "sdabnovel-days";
+const GOAL_KEY = "sdabnovel-goal";
+const GOALS = [15, 30, 60, 0];
+function readDays(){
+  try {
+    const m = JSON.parse(localStorage.getItem(DAYS_KEY) || "{}");
+    return m && typeof m === "object" ? m : {};
+  } catch { return {}; }
+}
+function dayKey(t = Date.now()){
+  const d = new Date(t);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function readGoal(){
+  const raw = localStorage.getItem(GOAL_KEY);
+  if (raw == null) return 30;
+  const v = Number(raw);
+  return Number.isFinite(v) && v >= 0 ? v : 30;
+}
+let listenBuf = 0;
+function addListened(sec){
+  listenBuf += sec;
+  if (listenBuf >= 10) flushListened();
+}
+function flushListened(){
+  if (listenBuf < 1) return;
+  const days = readDays();
+  const k = dayKey();
+  days[k] = Math.round((days[k] || 0) + listenBuf);
+  listenBuf = 0;
+  try { localStorage.setItem(DAYS_KEY, JSON.stringify(days)); } catch {}
+  if (currentView === "library") paintLibUser();
+}
+window.addEventListener("pagehide", flushListened);
+function streakOf(days){
+  const d = new Date();
+  if (!((days[dayKey(d.getTime())] || 0) > 0)) d.setDate(d.getDate() - 1);
+  let run = 0;
+  while ((days[dayKey(d.getTime())] || 0) > 0){ run++; d.setDate(d.getDate() - 1); }
+  return run;
+}
+function bestStreak(days){
+  const dayNum = k => {
+    const [y, m, d] = k.split("-").map(Number);
+    return Date.UTC(y, m - 1, d) / 864e5;
+  };
+  const ks = Object.keys(days).filter(k => (days[k] || 0) > 0).sort();
+  let best = 0, run = 0, prev = null;
+  for (const k of ks){
+    const t = dayNum(k);
+    run = prev != null && t - prev === 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = t;
+  }
+  return best;
+}
+const LV_MIN = 30; /* one level per half hour of listening */
+const NAME_KEY = "sdabnovel-name";
+function readName(){
+  const v = (localStorage.getItem(NAME_KEY) || "").trim().slice(0, 24);
+  return v || "Reader";
+}
+const libUserEls = {
+  card: document.getElementById("libUser"),
+  name: document.getElementById("libName"),
+  monogram: document.getElementById("libMonogram"),
+  saved: document.getElementById("libSaved"),
+  progress: document.getElementById("libProgress"),
+  listened: document.getElementById("libListened"),
+  ring: document.getElementById("libRing"),
+  level: document.getElementById("libLevel"),
+  next: document.getElementById("libNext"),
+  goal: document.getElementById("libGoal"),
+  goalValue: document.getElementById("libGoalValue"),
+  bar: document.getElementById("libBarFill"),
+  streak: document.getElementById("libStreakText"),
+  best: document.getElementById("libBest"),
+  days: document.getElementById("libDays"),
+};
+let libUserLast = "";
+/* the reader's own hue: hashed from the display name, so the seal reads as
+   personal without anything leaving the device */
+const READER_AURAS = ["#a8434f", "#9a6a1f", "#2f8a74", "#3f7fbf", "#7a5cc4", "#c0562b", "#b2487b", "#4d7f3f"];
+function readerAura(name){
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)) | 0;
+  return READER_AURAS[Math.abs(h) % READER_AURAS.length];
+}
+/* one bar per day of the current week (Mon–Sun): that day's listening measured
+   against the reader's own goal */
+function weekBars(){
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7;
+  const days = readDays();
+  const target = (readGoal() || 30) * 60;
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow + i);
+    const sec = days[dayKey(d.getTime())] || 0;
+    return { l: "MTWTFSS"[i], sec, today: i === dow, future: i > dow, h: Math.min(1, sec / target) };
+  });
+}
+function fmtListened(sec){
+  const m = Math.floor(Math.max(0, sec) / 60);
+  if (m < 60) return m + "m";
+  const h = Math.floor(m / 60);
+  return h + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
+}
+function paintLibUser(){
+  let savedN = 0;
+  for (const b of books) if (savedSlugs.has(b.slug)) savedN++;
+  let progN = 0;
+  for (const [slug, v] of Object.entries(readProgress())){
+    if (bySlug[slug] && v && Number.isFinite(v.pos) && v.pos > 0) progN++;
+  }
+  const days = readDays();
+  let total = 0;
+  for (const k in days) total += days[k] || 0;
+  const today = days[dayKey()] || 0;
+  const goal = readGoal();
+  const run = streakOf(days), best = bestStreak(days);
+  const min = Math.floor(total / 60);
+  const lv = 1 + Math.floor(min / LV_MIN);
+  const into = min % LV_MIN;
+  const name = readName();
+  const week = weekBars();
+  const key = [name, savedN, progN, total, today, goal, run, best, lv, week.map(d => d.h.toFixed(2)).join(",")].join("/");
+  if (key === libUserLast) return;
+  libUserLast = key;
+  const put = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  put(libUserEls.name, name);
+  put(libUserEls.monogram, Array.from(name)[0].toUpperCase());
+  libUserEls.card.style.setProperty("--aura", readerAura(name));
+  put(libUserEls.saved, String(savedN));
+  put(libUserEls.progress, String(progN));
+  put(libUserEls.listened, fmtListened(total));
+  put(libUserEls.level, "Level " + lv);
+  put(libUserEls.next, (LV_MIN - into) + " min to Level " + (lv + 1));
+  libUserEls.ring.style.setProperty("--p", (into / LV_MIN).toFixed(4));
+  const tMin = Math.round(today / 60);
+  put(libUserEls.goalValue, goal ? tMin + " of " + goal + " min" : tMin + " min · goal off");
+  libUserEls.goal.setAttribute("aria-label",
+    (goal ? "Daily goal: " + tMin + " of " + goal + " minutes" : "Daily goal off") + ". Tap to change goal");
+  const fill = goal ? Math.min(1, today / (goal * 60)) : 0;
+  libUserEls.bar.style.transform = "scaleX(" + fill.toFixed(3) + ")";
+  put(libUserEls.streak, run ? run + "-day streak" : "Start a streak");
+  put(libUserEls.best, best > run ? "Best " + best + " days" : "");
+  libUserEls.days.innerHTML = week.map(d =>
+    `<span class="acct-day${d.today ? " is-today" : ""}${d.future ? " is-future" : ""}${d.sec > 0 ? " is-on" : ""}"><span class="acct-day-track"><i style="--h:${d.h.toFixed(2)}"></i></span><em>${d.l}</em></span>`).join("");
+}
+document.getElementById("libEdit").addEventListener("click", () => openSettings());
+document.getElementById("libGoal").addEventListener("click", () => {
+  const next = GOALS[(GOALS.indexOf(readGoal()) + 1) % GOALS.length];
+  try { localStorage.setItem(GOAL_KEY, String(next)); } catch {}
+  navigator.vibrate?.(6);
+  announce(next ? "Daily goal " + next + " minutes" : "Daily goal off");
+  paintLibUser();
+});
+/* the display name lives here, not in a cloud: the monogram follows it */
+const setNameInput = document.getElementById("setName");
+setNameInput.value = localStorage.getItem(NAME_KEY) || "";
+setNameInput.addEventListener("input", () => {
+  const v = setNameInput.value.trim().slice(0, 24);
+  try {
+    if (v) localStorage.setItem(NAME_KEY, v);
+    else localStorage.removeItem(NAME_KEY);
+  } catch {}
+  paintLibUser();
+});
 function renderLibrary(){
   const grid = document.getElementById("libraryGrid");
-  grid.innerHTML = "";
+  paintLibUser();
   let entries = [];
   if (libTab === "history"){
     const prog = readProgress();
@@ -768,6 +1033,14 @@ function renderLibrary(){
   } else {
     entries = books.filter(b => savedSlugs.has(b.slug)).map(b => ({ b }));
   }
+  paintLibSeg();
+  // a tab you come back to must look exactly as you left it
+  const sig = libTab + "|" + entries.map(e => e.b.slug + ":" + (e.v ? Math.round(e.v.pos) : "")).join(",");
+  if (sig === libSig) return;
+  const animate = !reduceMotion && (libTab !== libSigTab || !grid.children.length);
+  libSig = sig;
+  libSigTab = libTab;
+  grid.innerHTML = "";
   if (!entries.length){
     const savedTab = libTab === "saved";
     grid.innerHTML = `
@@ -777,24 +1050,31 @@ function renderLibrary(){
         <button class="btn" data-empty-home>Browse books</button>
       </div>`;
     grid.querySelector("[data-empty-home]").addEventListener("click", () => setView("home"));
-    paintLibSeg();
     return;
   }
-  entries.forEach(({ b, v }) => {
+  entries.forEach(({ b, v }, i) => {
     let resume = "";
     if (v){
       const meta = metaFor(b.slug);
       const ch = chapterAt(meta, v.pos);
       resume = `Chapter ${ch.no} of ${meta.chapters.length}`;
     }
-    grid.appendChild(gridCard(b, false, resume));
+    const card = gridCard(b, false, resume);
+    card.style.setProperty("--i", Math.min(i, 8));
+    grid.appendChild(card);
   });
-  paintLibSeg();
+  // new content rises in; a refresh of what is already on screen does not
+  if (animate){
+    void grid.offsetWidth;
+    grid.classList.add("grid-entering");
+    setTimeout(() => grid.classList.remove("grid-entering"), 480);
+  }
 }
 function paintLibSeg(){
   document.querySelectorAll("#libSeg [data-lib]").forEach(btn => {
     btn.setAttribute("aria-pressed", String(btn.dataset.lib === libTab));
   });
+  syncSegThumb(document.getElementById("libSeg"));
 }
 document.querySelectorAll("#libSeg [data-lib]").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -835,11 +1115,110 @@ function miniCard(b){
   return el;
 }
 
+const moreSec = document.getElementById("moreSec");
+const moreRail = document.getElementById("moreRail");
+const moreTitle = document.getElementById("moreTitle");
+let moreSig = "";
+
 function renderHomeRows(){
   const recent = readRecentBooks();
   recentSec.hidden = recent.length === 0;
   recentRow.innerHTML = "";
   recent.forEach(s => recentRow.appendChild(recentRowCard(bySlug[s])));
+  /* because you opened <book>: the newest arrival in your history picks the
+     next shelf, the way a bookseller would hand you the neighbour of what you
+     just picked up */
+  const seed = recent.length ? bySlug[recent[0]] : null;
+  const sig = seed ? seed.slug : "";
+  if (sig === moreSig) return;
+  moreSig = sig;
+  const more = seed
+    ? books.filter(x => x.slug !== seed.slug && x.tags.some(t => seed.tags.includes(t)))
+        .sort((a, b) => sampleStats(b).listensN - sampleStats(a).listensN)
+        .slice(0, 8)
+    : [];
+  moreSec.hidden = more.length === 0;
+  moreRail.innerHTML = "";
+  if (more.length){
+    moreTitle.textContent = "More like " + seed.t;
+    more.forEach(b => moreRail.appendChild(miniCard(b)));
+    enableDragScroll(moreRail);
+  }
+}
+
+/* ---------- home shelves: categories, fresh chapters, completions ---------- */
+const catRail = document.getElementById("catRail");
+const freshRail = document.getElementById("freshRail");
+const gemsRail = document.getElementById("gemsRail");
+const doneRail = document.getElementById("doneRail");
+const CAT_ALL_ICON = '<rect x="4.5" y="4.5" width="6" height="6" rx="1.6"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.6"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.6"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.6"/>';
+
+function buildCategories(){
+  const items = [{ tag: null, name: "All books", icon: CAT_ALL_ICON }]
+    .concat(topTags(7).map(t => ({ tag: t, name: t, icon: GENRE_ICONS[t] || GENRE_ICON_DEFAULT })));
+  catRail.innerHTML = "";
+  items.forEach(it => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cat-item" + (it.tag ? "" : " is-all");
+    btn.dataset.tag = it.tag || "";
+    if (it.tag) btn.style.setProperty("--aura", genreAura(it.tag));
+    btn.setAttribute("aria-pressed", String((it.tag || null) === activeTag));
+    const ic = document.createElement("span");
+    ic.className = "cat-ic";
+    ic.setAttribute("aria-hidden", "true");
+    ic.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${it.icon}</svg>`;
+    const nm = document.createElement("span");
+    nm.className = "cat-name";
+    nm.textContent = it.name;
+    btn.append(ic, nm);
+    btn.addEventListener("click", () => {
+      setGenre(it.tag);
+      navigator.vibrate?.(6);
+      document.querySelector(".genre-sec").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    });
+    catRail.appendChild(btn);
+  });
+  enableDragScroll(catRail);
+}
+
+function shelfCard(b, note, badge){
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "shelf-card";
+  el.dataset.slug = b.slug;
+  el.style.setProperty("--aura", b.c);
+  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.innerHTML = `
+    <span class="shelf-art">
+      <img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
+      ${badge ? `<span class="shelf-badge">${badge}</span>` : ""}
+    </span>
+    <span class="shelf-title">${b.t}</span>
+    <span class="shelf-meta">${note}</span>`;
+  el.addEventListener("click", () => openDrawer(b));
+  return el;
+}
+
+function buildShelves(){
+  const shelf = books.map(b => ({ b, s: sampleStats(b) }));
+  /* fresh this week: the newest chapters first (0-2 days old) */
+  const fresh = shelf.filter(x => x.s.fresh <= 2).sort((a, b) => a.s.fresh - b.s.fresh || b.s.listensN - a.s.listensN);
+  freshRail.innerHTML = "";
+  fresh.forEach(({ b, s }) => {
+    freshRail.appendChild(shelfCard(b, s.fresh === 0 ? "Updated today" : "Updated " + s.fresh + "d ago", "+" + s.newCh + " ch"));
+  });
+  enableDragScroll(freshRail);
+  /* hidden gems: the quietest corners of the catalogue, still rated high */
+  const gems = shelf.slice().sort((a, b) => a.s.listensN - b.s.listensN).slice(0, 8);
+  gemsRail.innerHTML = "";
+  gems.forEach(({ b, s }) => gemsRail.appendChild(shelfCard(b, `<span class="star">★</span> ${s.rating} · ${s.listens} listens`)));
+  enableDragScroll(gemsRail);
+  /* completed: whole stories to read straight through */
+  const done = shelf.filter(x => x.s.done).sort((a, b) => b.s.listensN - a.s.listensN);
+  doneRail.innerHTML = "";
+  done.forEach(({ b }) => doneRail.appendChild(shelfCard(b, chapters.length + " chapters", "Full")));
+  enableDragScroll(doneRail);
 }
 
 /* Recently opened uses the Settings row rhythm: thumb, title, value */
@@ -886,7 +1265,7 @@ function buildDiscovery(){
   const ranked = books
     .map(b => ({ b, s: sampleStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
-    .slice(0, 6);
+    .slice(0, 10);
   topList.innerHTML = ranked.map(({ b, s }, i) => `
     <li><button class="chart-row${i === 0 ? " is-first" : ""}" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
       <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
@@ -912,6 +1291,7 @@ function openSearch(){
   searchInput.value = "";
   searchHits = [];
   searchHl = -1;
+  searchEnter = true;
   searchInput.setAttribute("aria-expanded", "false");
   renderSearch();
   requestAnimationFrame(() => searchInput.focus());
@@ -941,12 +1321,15 @@ function matchBooks(q){
   ).slice(0, 8);
 }
 
+/* results enter once, on the first hit set after the field opens: replaying a
+   stagger on every keystroke made the list flicker as you typed */
+let searchEnter = true;
 function renderSearch(){
   const q = searchInput.value;
   searchHits = matchBooks(q);
   searchHl = -1;
   searchInput.setAttribute("aria-expanded", String(!!q.trim()));
-  if (!q.trim()){ renderSearchEmpty(); return; }
+  if (!q.trim()){ renderSearchEmpty(); searchEnter = true; return; }
   const query = q.trim();
   const hi = text => {
     const i = text.toLowerCase().indexOf(query.toLowerCase());
@@ -969,6 +1352,8 @@ function renderSearch(){
       <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
       <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(", ")}</small></span>
     </button>`).join("");
+  searchResults.classList.toggle("is-entering", searchEnter);
+  searchEnter = false;
   if (searchHits.length){
     searchResults.innerHTML = sugHTML + rowsHTML;
   } else {
@@ -1021,46 +1406,57 @@ function rememberQuery(q){
   } catch {}
 }
 
+function searchChipRow(title, items, onPick, tail){
+  const wrap = document.createElement("div");
+  wrap.className = "recent";
+  const head = document.createElement("div");
+  head.className = "recent-head";
+  const label = document.createElement("span");
+  label.textContent = title;
+  head.append(label);
+  if (tail) head.append(tail);
+  const chips = document.createElement("div");
+  chips.className = "recent-chips";
+  items.forEach(text => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = text;
+    chip.addEventListener("click", () => onPick(text));
+    chips.appendChild(chip);
+  });
+  wrap.append(head, chips);
+  return wrap;
+}
+
 function renderSearchEmpty(){
   searchResults.innerHTML = "";
   const hint = document.createElement("p");
   hint.className = "search-hint";
   hint.textContent = "Search by title, author, or genre.";
   searchResults.appendChild(hint);
-  const recent = readRecent();
-  if (!recent.length) return;
-  const wrap = document.createElement("div");
-  wrap.className = "recent";
-  const head = document.createElement("div");
-  head.className = "recent-head";
-  const label = document.createElement("span");
-  label.textContent = "Recent";
-  const clear = document.createElement("button");
-  clear.type = "button";
-  clear.className = "text-btn recent-clear";
-  clear.textContent = "Clear";
-  clear.addEventListener("click", () => {
-    try { localStorage.removeItem(RECENT_KEY); } catch {}
+  const pick = q => {
+    searchInput.value = q;
     renderSearch();
     searchInput.focus();
-  });
-  head.append(label, clear);
-  const chips = document.createElement("div");
-  chips.className = "recent-chips";
-  recent.forEach(q => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "chip";
-    chip.textContent = q;
-    chip.addEventListener("click", () => {
-      searchInput.value = q;
+  };
+  const recent = readRecent();
+  if (recent.length){
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "text-btn recent-clear";
+    clear.textContent = "Clear";
+    clear.addEventListener("click", () => {
+      try { localStorage.removeItem(RECENT_KEY); } catch {}
       renderSearch();
       searchInput.focus();
     });
-    chips.appendChild(chip);
-  });
-  wrap.append(head, chips);
-  searchResults.appendChild(wrap);
+    searchResults.appendChild(searchChipRow("Recent", recent, pick, clear));
+  }
+  /* a first-open search has nothing to show without history, so the catalogue
+     itself becomes the starting point */
+  searchResults.appendChild(searchChipRow(
+    "Browse genres", tagCounts().slice(0, 8).map(([t]) => t), pick));
 }
 
 function highlightSearch(i){
@@ -1085,7 +1481,7 @@ searchInput.addEventListener("keydown", e => {
   }
 });
 document.getElementById("searchCancel").addEventListener("click", closeSearch);
-document.getElementById("dockSearch").addEventListener("click", openSearch);
+document.getElementById("barSearch").addEventListener("click", openSearch);
 document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"){ e.preventDefault(); openSearch(); }
 });
@@ -1121,6 +1517,14 @@ function showToast(msg){
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+}
+/* a value that changed in place gives one soft pop */
+function bumpValue(el){
+  if (!el || reduceMotion) return;
+  el.classList.remove("is-bumped");
+  void el.offsetWidth;
+  el.classList.add("is-bumped");
+  setTimeout(() => el.classList.remove("is-bumped"), 300);
 }
 async function copyBookLink(slug){
   const url = location.origin + location.pathname + "?book=" + encodeURIComponent(slug);
@@ -1300,6 +1704,7 @@ function savePlayer(){
   if (!player) return;
   try { localStorage.setItem(PLAYER_KEY, JSON.stringify({ slug: player.slug, pos: player.pos, speed: player.speed })); } catch {}
   writeProgress(player.slug, player.pos, player.speed);
+  flushListened();
 }
 
 /* one clock for the demo: rAF while visible, a 1s interval while hidden —
@@ -1324,6 +1729,7 @@ function advance(now){
   }
   const meta = metaFor(player.slug);
   player.pos = Math.min(meta.total, player.pos + dt * player.speed);
+  addListened(dt);
   if (player.pos >= meta.total){
     player.playing = false;
     savePlayer();
@@ -1381,7 +1787,14 @@ const pTitle = document.getElementById("pTitle");
 const pSub = document.getElementById("pSub");
 const pPlay = document.getElementById("pPlay");
 const playerFill = document.getElementById("playerFill");
+let cloneLive = null;
 const np = document.getElementById("np");
+const npPlate = document.getElementById("npPlate");
+const npBg = document.getElementById("npBg");
+const npScrim = document.getElementById("npScrim");
+const npBarClone = document.getElementById("npBarClone");
+const npTop = np.querySelector(".np-top");
+const npFly = document.getElementById("npFly");
 const npArt = document.getElementById("npArt");
 const npTitle = document.getElementById("npTitle");
 const npAuthor = document.getElementById("npAuthor");
@@ -1390,7 +1803,6 @@ const npPassage = document.getElementById("npPassage");
 const npPassageBase = document.getElementById("npPassageBase");
 const npPassageRead = document.getElementById("npPassageRead");
 const npLabel = document.getElementById("npLabel");
-const npBlurb = document.getElementById("npBlurb");
 const npPages = document.getElementById("npPages");
 const npDots = document.getElementById("npDots");
 const pagePoster = document.getElementById("pagePoster");
@@ -1440,7 +1852,7 @@ function renderBookmarks(){
     if (!bm) return;
     seek(bm.pos);
     if (!player.playing) setPlaying(true);
-    animateClose(toc, 180);
+    animateClose(toc);
   }));
   bmList.querySelectorAll("[data-bmdel]").forEach(btn => btn.addEventListener("click", () => {
     const bm = list[+btn.dataset.bmdel];
@@ -1534,6 +1946,7 @@ function skip(sec){ if (player) seek(player.pos + sec); }
 
 let npShownCh = 0;
 let paintedSlug = "";
+const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
 function paintPlayer(){
   if (!player) return;
   const b = bySlug[player.slug];
@@ -1549,6 +1962,10 @@ function paintPlayer(){
   }
   paintedSlug = player.slug;
   pArt.src = `${C}${b.slug}.webp`;
+  /* the flyer is the same book: keeping its source set and decoded while the
+     sheet is at rest means the cover changes hands at either end of the trip
+     without waiting for a load, which is a blink on the first frame otherwise */
+  if (npFly.getAttribute("src") !== pArt.src) npFly.src = pArt.src;
   pTitle.textContent = b.t;
   pSub.textContent = `Chapter ${ch.no} · ${fmtLeft(meta.total - player.pos)}`;
   playerOpen.setAttribute("aria-label", `Open now playing: ${b.t}`);
@@ -1556,16 +1973,23 @@ function paintPlayer(){
   playerEl.style.setProperty("--aura", b.c);
   np.style.setProperty("--aura", b.c);
   playerFill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+  cloneSync();
   playerEl.classList.toggle("is-playing", player.playing);
   pPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
   npPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
 
   if (np.open){
-    npArt.src = `${C}${b.slug}.webp`;
-    npArt.alt = `${b.t} cover`;
-    npTitle.textContent = b.t;
-    npAuthor.textContent = b.a;
-    npChapter.textContent = `Chapter ${ch.no} of ${meta.chapters.length}`;
+    /* Re-writing the same cover or title replaces the image source and the text
+       node, which repaints the poster and the heading for nothing — on the frame
+       the sheet lifts off, that reads as the title and the poster refreshing. */
+    const cover = `${C}${b.slug}.webp`;
+    if (npArt.getAttribute("src") !== cover){
+      npArt.src = cover;
+      npArt.alt = `${b.t} cover`;
+    }
+    setText(npTitle, b.t);
+    setText(npAuthor, b.a);
+    setText(npChapter, `Chapter ${ch.no} of ${meta.chapters.length}`);
     if (ch.no !== npShownCh){
       npShownCh = ch.no;
       np.classList.remove("is-turning");
@@ -1573,12 +1997,11 @@ function paintPlayer(){
       np.classList.add("is-turning");
       setTimeout(() => np.classList.remove("is-turning"), 320);
     }
-    npLabel.textContent = `Chapter ${ch.no} · ${ch.t}`;
+    setText(npLabel, `Chapter ${ch.no} · ${ch.t}`);
     const bookIdx = books.findIndex(x => x.slug === b.slug);
     const quote = shortsQuotes[(bookIdx < 0 ? 0 : bookIdx) % shortsQuotes.length];
-    npPassageBase.textContent = quote;
-    npPassageRead.textContent = quote;
-    npBlurb.textContent = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}.`;
+    setText(npPassageBase, quote);
+    setText(npPassageRead, quote);
     const readPct = Math.min(100, Math.max(0, (player.pos - ch.start) / ch.dur * 100));
     npPassageRead.style.setProperty("--read", readPct.toFixed(2) + "%");
     npRange.max = String(Math.round(meta.total));
@@ -1613,7 +2036,7 @@ function paintPlayer(){
         const no = +row.dataset.ch;
         seek(metaFor(player.slug).chapters[no - 1].start);
         if (!player.playing) setPlaying(true);
-        animateClose(toc, 180);
+        animateClose(toc);
       }));
     }
     if (toc.open){
@@ -1663,15 +2086,540 @@ function paintClock(){
   }
 }
 
-function openNp(){
+/* the player never tears down to reach the mini player: the same surface just
+   parks on the bar's box, so there is no second thing to fade in */
+function enterBar(){
+  if (!np.open) return;
+  /* a surface with nothing to show is debris: with no player there is no bar
+     to rest on, so the dialog simply goes away */
+  if (playerEl.hidden){ dismissNp(); return; }
+  cancelSpring();
+  const r = np.getBoundingClientRect();
+  const b = barBox();
+  if (!npBarClone.innerHTML || cloneSlug !== (player && player.slug)) cloneSetup(b, r);
+  np.classList.add("is-bar", "is-morph");
+  np.classList.remove("is-morph-in", "is-morph-out", "is-npdrag", "is-artflying");
+  npPlate.style.transition = "none";
+  applyPlate(r, b, 16, 1);
+  // at rest the bar's copy is the only visible player
+  npInner.style.transition = "none";
+  npInner.style.opacity = "0";
+  weldRelease();
+  depthClear();
+  root.style.setProperty("--npdim", "0");
+  npScrim.style.opacity = "";
+  npBarClone.style.transition = "none";
+  npBarClone.style.opacity = "";
+  npBarClone.style.translate = "";
+  npBarClone.classList.add("is-up");
+  cloneSync();
+  // gesture springs need the base transition back
+  npBarClone.style.transition = "";
+  npFly.hidden = true;
+  npFly.style.clipPath = "";
+  root.classList.remove("has-modal");
+  root.classList.add("np-bar");
+  npScrim.style.transition = "";
+  popNpEntry();
+  if (scrollLockY){ window.scrollTo(0, scrollLockY); scrollLockY = 0; }
+  /* parked on the bar: the next grab reads its start from the plate's live box,
+     so the progress bookkeeping has to agree with where the surface now is */
+  plateP = 1;
+}
+/* reopening is the collapse played backwards: the same surface, the same spring,
+   the same painter, pointed at the other end */
+function expandFromBar(){
+  if (!np.open || !np.classList.contains("is-bar")) return;
+  np.classList.remove("is-bar");
+  scrollLockY = window.scrollY;
+  root.classList.remove("np-bar");
+  root.classList.add("has-modal");
+  if (!refuseNpEntry()){ npHistory = true; history.pushState({ sdabModal: 1 }, ""); }
+  if (!canMorph()){ openNp(); return; }
+  morphTo(0);
+}
+function dismissNp(){
+  if (!np.open) return;
+  popNpEntry();
+  /* while the surface is parked, the bar on screen is the dialog's copy and the
+     page's own bar is stood down. Taking the parked state off here would bring
+     that bar back for the length of the dismissal, sliding out from under the
+     dock after the copy the finger was holding had already gone */
+  if (np.classList.contains("is-bar")) playerEl.hidden = true;
+  root.classList.remove("np-bar");
+  np.classList.remove("is-bar");
+  /* the bar the user was holding is the one that leaves: without this the page's
+     own bar blinked back in at the dock as the surface went, which read as a
+     second mini player waiting underneath the whole time */
+  dismissMiniPlayer();
+  closeSheet(np);
+  endMorph();
+}
+/* One entry per surface. The player does not push its own while a modal sheet
+   already owns the current entry, and never pushes inside a host frame. */
+function refuseNpEntry(){
+  /* The player keeps no history entry at all. Its own pop was the only thing in
+     the whole app that could ever call history.back(), and in a host preview or a
+     reloading tab that pop lands on whatever entry is underneath — which reloads
+     or leaves the app. A surface that never writes history can never navigate. */
+  return true;
+}
+
+/* The player only ever pops an entry it pushed itself. Opening it from a book
+   drawer used to leave two competing entries: the drawer's deferred pop took the
+   player's entry, and the player's own close then walked back past the app's base
+   entry — the browser left the app, and coming back looked like a reload. */
+function popNpEntry(){
+  if (!npHistory) return;
+  npHistory = false;
+  if (framedApp) return;
+  if (!history.state || !history.state.sdabModal) return;
+  suppressPop = true;
+  history.back();
+  setTimeout(() => { suppressPop = false; }, 500);
+}
+
+function openNp(keepClone){
   if (!player) return;
+  if (np.open && np.classList.contains("is-bar")){ expandFromBar(); return; }
+  cancelSpring();
   np.style.removeProperty("--npdrag");
   np.style.removeProperty("--npprog");
+  root.style.setProperty("--npdim", "1");
+  npScrim.style.opacity = "";
+  npInner.style.opacity = "";
+  weldRelease();
+  depthClear();
+  npInner.style.clipPath = "";
+  npInner.style.transition = "";
+  np.classList.remove("is-artflying");
+  if (!keepClone) cloneEnd();
   openSheet(np);
+  if (!refuseNpEntry()){ npHistory = true; history.pushState({ sdabModal: 1 }, ""); }
   paintPlayer();
+  // the poster must never cross-fade: the flyer hands over to it at the exact
+  // same rect, and a fade there reads as the cover flickering
+  npArt.style.transition = "none";
+  // the player always opens at the top: a remembered scroll would put the
+  // poster off-screen and break the cover's flight out of the mini bar
+  npInner.scrollTop = 0;
+}
+
+/* ---------- mini ⇄ full: the player expands out of the mini bar ---------- */
+let plateLast = "";
+let flyLast = "";
+/* how far down the pull the sheet currently is, 0 = the full player. The gesture
+   and the release spring share it so an interrupted spring hands its exact
+   position and speed back to the next grab */
+let plateP = 0;
+let innerLast = "";
+let dimLast = "";
+let flyClip = "";
+let depthLast = "";
+/* the room behind the sheet: the bar and the workspace are the two planes a
+   presenting surface pushes back, and both scale about the same viewport point so
+   they recede as one plane instead of parting company */
+const DEPTH = .042;
+const DEPTH_Y = .42;
+let depthEls = null;
+let plateSpring = null;
+function cancelSpring(){
+  if (plateSpring){
+    plateSpring.stop = true;
+    cancelAnimationFrame(plateSpring.raf);
+    plateSpring = null;
+    np.classList.remove("is-springing");
+  }
+}
+
+function endMorph(keepDepth){
+  cancelSpring();
+  plateP = 0;
+  morphG = null;
+  /* the inline geometry goes with the classes, so the frame caches have to go
+     with it or the next pull would start from a stale box */
+  plateLast = "";
+  flyLast = "";
+  flyClip = "";
+  innerLast = "";
+  dimLast = "";
+  cloneLast = "";
+  np.classList.remove("is-morph", "is-morph-in", "is-morph-out", "is-artflying");
+  for (const el of [npPlate, npBg]){
+    el.style.transition = "";
+    el.style.opacity = "";
+  }
+  npPlate.style.transform = "";
+  npPlate.style.borderRadius = "";
+  npPlate.style.left = "";
+  npPlate.style.top = "";
+  npPlate.style.right = "";
+  npPlate.style.bottom = "";
+  npPlate.style.width = "";
+  npPlate.style.height = "";
+  npPlate.style.clipPath = "";
+  npInner.style.transition = "";
+  npInner.style.opacity = "";
+  weldRelease();
+  /* an open that landed leaves the room exactly where the painter put it: a full
+     sheet always has the page recessed behind it, and holding that value is what
+     makes the next pull start from the state the eye is already looking at */
+  if (!keepDepth) depthClear();
+  npInner.style.clipPath = "";
+  /* the sheet is the whole screen here, so the dim behind it stays where the
+     painter left it: taking the property away would hand the scrim to its own
+     transition and fade the room out under a full-screen card */
+  root.style.setProperty("--npdim", "1");
+  npScrim.style.opacity = "";
+  npScrim.style.transition = "";
+  npFly.hidden = true;
+  npFly.style.transition = "";
+  npFly.style.transform = "";
+  npFly.style.inlineSize = "";
+  npFly.style.blockSize = "";
+  npFly.style.borderRadius = "";
+  npFly.style.opacity = "";
+  npTop.style.opacity = "";
+  playerEl.classList.remove("is-hiding", "is-morphing");
+  playerEl.style.translate = "";
+  playerEl.style.transform = "";
+  np.classList.remove("is-npdrag", "is-springing");
+  cloneEnd();
+}
+
+let cloneSlug = "";
+/* a true copy of the bar, laid out at the bar's own box: the surface carries
+   the bar the whole way, so the pull never ends with two different things */
+function clonePlace(b, d){
+  const l = (b.left - d.left) + "px", t = (b.top - d.top) + "px",
+        w = b.width + "px", h = b.height + "px";
+  if (npBarClone.style.left !== l) npBarClone.style.left = l;
+  if (npBarClone.style.top !== t) npBarClone.style.top = t;
+  if (npBarClone.style.width !== w) npBarClone.style.width = w;
+  if (npBarClone.style.height !== h) npBarClone.style.height = h;
+}
+function cloneSetup(b, d){
+  npBarClone.className = "player np-barclone" +
+    (playerEl.classList.contains("is-playing") ? " is-playing" : "");
+  npBarClone.innerHTML = playerEl.innerHTML.replace(/\sid="[^"]*"/g, "");
+  cloneSlug = player ? player.slug : "";
+  clonePlace(b, d);
+  cloneLive = {
+    title: npBarClone.querySelector("strong"),
+    sub: npBarClone.querySelector("small"),
+    fill: npBarClone.querySelector(".player-fill span"),
+  };
+  npBarClone.classList.remove("is-up");
+  npBarClone.style.translate = "";
+  npBarClone.style.transform = "";
+}
+function cloneSync(){
+  if (!cloneLive) return;
+  if (cloneLive.title) setText(cloneLive.title, pTitle.textContent);
+  if (cloneLive.sub) setText(cloneLive.sub, pSub.textContent);
+  if (cloneLive.fill && cloneLive.fill.style.transform !== playerFill.style.transform) cloneLive.fill.style.transform = playerFill.style.transform;
+  npBarClone.classList.toggle("is-playing", playerEl.classList.contains("is-playing"));
+}
+function cloneEnd(){
+  /* disarmed, not erased: clearing the markup reloads the copy's cover and
+     rewrites its title on the next trip, which is the bar's book visibly
+     reloading as the surface lands */
+  npBarClone.style.transition = `opacity ${moMs(110)}ms linear`;
+  npBarClone.style.opacity = "";
+  npBarClone.classList.remove("is-up");
+  npBarClone.style.translate = "";
+}
+
+/* the surface box and the content clip are one thing: while the surface is
+   reshaping, nothing may paint outside it.
+   Geometry is quantised to a tenth of a pixel and cached: whole pixels made the
+   shrink stair-step on a high-density screen, and a finger that creeps by a third
+   of a pixel used to re-run layout for the sheet, the flyer and the page behind
+   them, which is most of what made the pull feel heavy. */
+const DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+/* Every painted box snaps to whole DEVICE pixels. A tenth of a CSS pixel is
+   often a fraction of a device pixel, so at fractional display scaling the card's
+   edge and corner antialiasing were recomputed at a slightly different phase on
+   every frame of a trip — a shimmer on the very edge the eye is following. */
+function q1(v){ return Math.round(v * DPR) / DPR; }
+
+/* The sheet's content is a child of the surface, so the card's box is what moves
+   it. Pinned to the screen size for the length of a trip, the controls ride the
+   card and are cut by it; unpinned they would be re-laid out into the bar's shape
+   on every frame, which is what made a pull look like scattered widgets. */
+function weldPin(dR){
+  npInner.style.width = q1(dR.width) + "px";
+  npInner.style.height = q1(dR.height) + "px";
+}
+function weldRelease(){
+  npInner.style.width = "";
+  npInner.style.height = "";
+  npInner.style.transform = "";
+}
+
+function applyPlate(r, box, radius, opacity){
+  const l = q1(box.left - r.left);
+  const t = q1(box.top - r.top);
+  const w = q1(box.width);
+  const h = q1(box.height);
+  const rad = q1(radius);
+  const key = [l, t, w, h, rad, Math.round(opacity * 100)].join('/');
+  if (key === plateLast) return;
+  plateLast = key;
+  /* The surface never changes size. It is the whole dialog, and its shape is a
+     clip in the layer's own coordinates: one composited property per frame, no
+     layout, no re-raster of the gradient or the shadow underneath. */
+  const right = q1(r.width - l - w);
+  const bottom = q1(r.height - t - h);
+  const clip = 'inset(' + t + 'px ' + right + 'px ' + bottom + 'px ' + l + 'px round ' + rad + 'px)';
+  if (npPlate.style.clipPath !== clip) npPlate.style.clipPath = clip;
+  /* the block is pinned to the viewport, so it rides the card by a translate —
+     the clip decides what of it shows */
+  const tf = 'translate(' + l + 'px, ' + t + 'px)';
+  if (npInner.style.transform !== tf) npInner.style.transform = tf;
+  npPlate.style.opacity = String(opacity);
+}
+
+function placeFlyer(r, box, radius){
+  /* the box is resized, never scaled: a non-uniform scale squashes the cover,
+     while object-fit only crops when the box itself changes */
+  const l = q1(box.left - r.left);
+  const t = q1(box.top - r.top);
+  const w = q1(box.width);
+  const h = q1(box.height);
+  const rad = q1(radius);
+  const key = [l, t, w, h, rad].join("/");
+  if (key === flyLast) return;
+  flyLast = key;
+  npFly.style.transform = `translate(${l}px, ${t}px)`;
+  npFly.style.inlineSize = w + "px";
+  npFly.style.blockSize = h + "px";
+  npFly.style.borderRadius = rad + "px";
+}
+
+/* Depth is the one motion the surface cannot make for itself. A sheet that only
+   translates is a sticker on glass: nothing states that it sits above a room. The
+   page behind therefore recedes while the sheet is up and returns on a span a beat
+   longer than the plate's, so the two never share a graph and the trip reads as
+   foreground leaving background. u = 1 parked on the bar, 0 fully expanded. */
+function depthPrepare(){
+  if (!depthEls) depthEls = [appBar, workspace].filter(el => el && !el.hidden);
+  const y = innerHeight * DEPTH_Y;
+  for (const el of depthEls){
+    const r = el.getBoundingClientRect();
+    el.style.transformOrigin = "50% " + (y - r.top).toFixed(1) + "px";
+    el.style.willChange = "transform";
+  }
+}
+function depthTiming(ms){
+  if (!depthEls) return;
+  for (const el of depthEls){
+    el.style.transition = ms == null ? "none"
+      : `transform ${ms}ms var(--ease-drawer)`;
+  }
+}
+function paintDepth(up){
+  if (!depthEls) return;
+  const s = (1 - DEPTH * Math.max(0, Math.min(1, up))).toFixed(4);
+  if (s === depthLast) return;
+  depthLast = s;
+  for (const el of depthEls) el.style.transform = "scale(" + s + ")";
+}
+/* a trip that reverses while its own transition is still running has to turn around
+   from the scale on screen, not from the value the last target asked for: killing the
+   transition first snaps the page to that target and the reversal reads as a jump */
+function depthStart(from){
+  depthPrepare();
+  if (!depthEls) return;
+  let held = false;
+  for (const el of depthEls){
+    el.style.transition = "none";
+    const t = getComputedStyle(el).transform;
+    if (!t || t === "none") continue;
+    const a = new DOMMatrixReadOnly(t).a;
+    if (!a) continue;
+    el.style.transform = "scale(" + a.toFixed(4) + ")";
+    held = true;
+  }
+  if (!held) paintDepth(from);
+  depthLast = "";
+}
+function depthClear(){
+  if (!depthEls) return;
+  for (const el of depthEls){
+    el.style.transition = "";
+    el.style.transform = "";
+    el.style.transformOrigin = "";
+    el.style.willChange = "";
+  }
+  depthLast = "";
+}
+
+function canMorph(){  return !reduceMotion && !!player && !playerEl.hidden &&
+    !playerEl.classList.contains("is-dismissing");
+}
+
+/* ---------- mini ⇄ full: one container, one progress, one spring ----------
+   The surface is the only thing that moves. Everything on screen is a pure
+   function of one progress value — plateP, 0 the whole screen and 1 the mini
+   bar — painted by dragPaint(): the card's box and corner, the content's alpha,
+   the dim, the room's depth, the bar's copy and the cover. A finger writes that
+   value directly and the release springs it; a tap springs it from wherever the
+   surface already is. There is no second clock on any path, so nothing can
+   arrive before or after the thing it belongs to, and a tap that lands in the
+   middle of a trip turns it around instead of restarting it. */
+
+let morphG = null;
+let cloneLast = "";
+let cloneOx = null;
+let cloneOy = null;
+
+/* The bar's box as it rests. Its own entrance animation and the settle after a
+   swipe both move it by transform, and a morph aimed at the box it happens to be
+   drawn at would land off the dock and snap onto it. The offset box is immune to
+   both, so the surface always travels to where the bar is going to be. */
+function barBox(){
+  const s = playerEl.offsetParent.getBoundingClientRect();
+  return {
+    left: s.left + playerEl.offsetLeft,
+    top: s.top + playerEl.offsetTop,
+    width: playerEl.offsetWidth,
+    height: playerEl.offsetHeight,
+  };
+}
+/* the cover's slot in the bar, re-based on the same resting box */
+function barThumb(){
+  const t = pArt.getBoundingClientRect(), live = playerEl.getBoundingClientRect(), b = barBox();
+  return {
+    left: b.left + (t.left - live.left),
+    top: b.top + (t.top - live.top),
+    width: t.width,
+    height: t.height,
+  };
+}
+
+/* The geometry of a trip, measured once. The poster's rect is taken as its offset
+   inside the content block rather than off the screen, so it stays the expanded
+   slot wherever the card has got to: measured live, a sheet caught half way down
+   would send the cover flying from the wrong place. The block is pinned first, so
+   the poster is laid out at the size it has on the full screen. */
+function morphGeo(){
+  /* a pull that starts while the sheet is still sliding in would measure its box
+     through that transform, and the whole trip would be built on a dialog that is
+     not where it is about to be */
+  if (np.getAnimations){
+    for (const anim of np.getAnimations()){ try { anim.finish(); } catch {} }
+  }
+  const r = np.getBoundingClientRect();
+  weldPin(r);
+  const i = npInner.getBoundingClientRect();
+  const a = npArt.getBoundingClientRect();
+  return {
+    r,
+    b: barBox(),
+    /* the poster's offset inside the block, which is pinned to the card: the slot
+       travels with the card and the flyer reads its place off this */
+    art: {
+      left: r.left + (a.left - i.left),
+      top: r.top + (a.top - i.top),
+      width: a.width,
+      height: a.height,
+    },
+    thumb: barThumb(),
+    /* the cover only flies while the slot it leaves is on screen: a sheet scrolled
+       past the poster has nowhere to fly from, and there the poster simply rides
+       the card out */
+    fly: pageIdx === 0 && a.height > 8 && a.top >= i.top - 2 && a.bottom <= i.bottom + 2,
+  };
+}
+
+/* What has to be true before the first painted frame, in either direction: no CSS
+   transition anywhere on the path (the painter owns every property), the content
+   pinned to the screen box so the card carries and cuts it, the room frozen at
+   the depth it is actually at, and the bar's copy built and in step with the
+   page's own bar. */
+function morphBegin(g){
+  cancelSpring();
+  np.classList.add("is-morph");
+  np.classList.remove("is-morph-in", "is-morph-out", "is-artflying", "is-npdrag");
+  np.style.removeProperty("--npdrag");
+  np.style.removeProperty("--npprog");
+  for (const el of [npPlate, npInner, npScrim, npBarClone, npFly]) el.style.transition = "none";
+  /* the page's own bar leaves before the first painted frame, not on the frame
+     that happens to leave a parked p of 1: a trip that starts on the dock would
+     otherwise show the page bar under the surface for one frame and blink it out */
+  playerEl.classList.add("is-morphing");
+  weldPin(g.r);
+  /* the block is solid for the whole trip — only the chrome row fades — and a
+     trip that starts on the dock finds it parked at zero */
+  npInner.style.opacity = "1";
+  depthStart(1 - Math.max(0, Math.min(1, plateP)));
+  depthTiming(null);
+  plateLast = innerLast = dimLast = flyLast = flyClip = cloneLast = "";
+  cloneOx = cloneOy = null;
+  /* the copy is re-laid out, not rebuilt: replacing its markup mid-trip reloads
+     the thumbnail and rewrites the title, which shows up as the bar's book
+     refreshing on the first frame */
+  if (!npBarClone.innerHTML || cloneSlug !== (player && player.slug)) cloneSetup(g.b, g.r);
+  else clonePlace(g.b, g.r);
+  cloneSync();
+  if (g.fly){
+    const fsrc = pArt.currentSrc || pArt.src;
+    if (npFly.src !== fsrc) npFly.src = fsrc;
+    npFly.style.opacity = "1";
+    npFly.style.clipPath = "";
+  }
+}
+
+/* the one spring: a flick and a tap are the same motion, the flick only starts
+   with the speed the finger gave it */
+function morphSpring(g, to, v){
+  /* the open lands on a sheet that is still up: the room stays receded behind it,
+     or the first frame of the next pull would push it back all at once and the
+     whole page would jump before the surface had moved */
+  springSheet(g, to, to ? .44 : .4, to ? .1 : 0, v, to ? enterBar : () => endMorph(true));
+}
+
+function morphTo(to){
+  /* a trip caught in flight keeps the geometry it started with, so the cover stays
+     on the path it is already on instead of jumping to a new one */
+  const flying = !!plateSpring;
+  const g = flying && morphG ? morphG : morphGeo();
+  morphG = g;
+  /* and it keeps the speed it already has: a reversal that starts from rest stops
+     the surface dead and then crawls the rest of the way, which under a run of
+     taps turns one trip into a string of restarts */
+  const v = flying ? plateSpring.v : 0;
+  morphBegin(g);
+  if (!flying) plateP = to ? 0 : 1;
+  dragPaint(g, plateP);
+  morphSpring(g, to, v);
+}
+
+/* the page's own bar, dialog closed: the sheet is opened on the bar's box and
+   sprung out of it, so the bar is the same surface the player was parked on */
+function openNpFromMini(){
+  if (!player) return;
+  if (np.open){ expandFromBar(); return; }
+  if (!canMorph()){ openNp(); return; }
+  np.classList.add("is-morph");
+  openNp(true);
+  morphTo(0);
+}
+
+/* and the mirror: the surface is sprung onto the bar and parks there */
+function closeNpToMini(){
+  if (!np.open) return;
+  if (!canMorph()){ animateClose(np); return; }
+  morphTo(1);
 }
 
 np.addEventListener("close", () => {
+  root.classList.remove("np-bar");
+  np.classList.remove("is-bar");
+  /* the dim is a page sibling now, so it does not go away with the dialog:
+     it has to be put back on the page's own clock or the room stays dark */
+  root.style.setProperty("--npdim", "0");
   np.style.removeProperty("--npdrag");
   np.style.removeProperty("--npprog");
   if (!document.querySelector("dialog[open]")){
@@ -1681,8 +2629,152 @@ np.addEventListener("close", () => {
   const op = np.__opener;
   if (op && op.isConnected) op.focus({ preventScroll: true });
 });
-np.addEventListener("click", e => { if (e.target === np) animateClose(np); });
-np.addEventListener("cancel", e => { e.preventDefault(); animateClose(np); });
+np.addEventListener("click", e => {
+  if (np.classList.contains("is-bar")) return;
+  if (!e.target.closest(".np-inner")) closeNpToMini();
+});
+/* on desktop the card leaves the room visible around it, and the dim is the only
+   thing a tap outside the sheet can land on: it puts the player away the same way
+   the dialog box does on a phone */
+npScrim.addEventListener("click", () => {
+  if (!np.open || np.classList.contains("is-bar")) return;
+  closeNpToMini();
+});
+/* resting as the bar: a tap reopens the player, a pull down puts it away */
+/* the resting bar is an object again: flick it sideways to skip a chapter,
+   pull it up to reopen, pull it down to put the player away */
+let barDrag = null;
+let barDragAt = 0;
+npBarClone.addEventListener("click", e => {
+  // the dialog also listens for clicks to collapse; a tap on the resting bar
+  // must not fall through to it
+  e.stopPropagation();
+  if (Date.now() - barDragAt < 350) return;
+  if (e.target.closest(".player-btn")){ togglePlay(); return; }
+  expandFromBar();
+});
+npBarClone.addEventListener("pointerdown", e => {
+  if (e.target.closest(".player-btn")) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  barDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0 };
+});
+/* ---------- the bar pulled up is the morph under the finger ----------
+   Same painter, same progress, same spring as the sheet's own pull-down, run
+   from the dock: the finger writes plateP and the bar reshapes into the player
+   as it travels, instead of rubber-banding and then playing a canned trip. */
+let barMorph = null;
+
+function barMorphStart(pid, y){
+  if (barMorph || !canMorph()) return null;
+  /* the dialog is the surface, so it has to exist to be measured: on the very
+     first pull the page's own bar stands in for the parked one */
+  if (!np.open) openNp();
+  if (np.classList.contains("is-bar")){
+    np.classList.remove("is-bar");
+    scrollLockY = window.scrollY;
+    root.classList.remove("np-bar");
+    root.classList.add("has-modal");
+    if (!refuseNpEntry()){ npHistory = true; history.pushState({ sdabModal: 1 }, ""); }
+  }
+  const g = morphGeo();
+  morphG = g;
+  morphBegin(g);
+  npBarClone.style.translate = "";
+  npBarClone.style.transform = "";
+  dragPaint(g, 1);
+  return {
+    g, pid, startY: y, lastY: y, lastT: performance.now(), v: null, p: 1,
+    dist: Math.max(240, g.b.top - g.r.top),
+  };
+}
+function barMorphMove(d, y){
+  d.p = Math.max(0, Math.min(1, 1 - Math.max(0, d.startY - y) / d.dist));
+  const now = performance.now();
+  const inst = (y - d.lastY) / Math.max(16, now - d.lastT);
+  d.v = d.v == null ? inst : d.v * .6 + inst * .4;
+  d.lastY = y;
+  d.lastT = now;
+  if (!d.queued){
+    d.queued = true;
+    requestAnimationFrame(() => {
+      d.queued = false;
+      if (barMorph === d) dragPaint(d.g, d.p);
+    });
+  }
+}
+function barMorphEnd(d){
+  barMorph = null;
+  /* a flick can be released inside a single frame: paint the last finger value
+     first, or the spring starts from the pre-drag progress and the sheet snaps
+     back and replays its whole trip */
+  if (d.p != null) dragPaint(d.g, d.p);
+  const idle = performance.now() - d.lastT;
+  const vraw = d.v == null ? 0 : (idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v);
+  /* the finger's speed is screen px/s, up negative here; the spring wants
+     progress per second, where up is toward zero */
+  const v = Math.max(-3.2, Math.min(3.2, (vraw * 1000) / d.dist));
+  if (d.p < .68 || (d.p < .88 && vraw < -.6)){
+    navigator.vibrate?.(6);
+    morphSpring(d.g, 0, v);
+  } else {
+    morphSpring(d.g, 1, v);
+  }
+}
+
+npBarClone.addEventListener("pointermove", e => {
+  if (barMorph && e.pointerId === barMorph.pid){ e.preventDefault(); barMorphMove(barMorph, e.clientY); return; }
+  const d = barDrag;
+  if (!d || e.pointerId !== d.pid) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (!d.axis){
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
+    try { npBarClone.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+  e.preventDefault();
+  if (d.axis === "y"){
+    /* up is the player coming out of the dock: take the trip over */
+    if (dy < 0){
+      barDrag = null;
+      barMorph = barMorphStart(d.pid, d.y);
+      if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+      barDrag = d;
+    }
+    d.dy = dy < 0 ? Math.max(-18, dy * .5) : Math.min(46, dy * .5);
+    npBarClone.style.translate = "0 " + d.dy.toFixed(1) + "px";
+  } else {
+    d.dx = Math.max(-28, Math.min(28, dx * .6));
+    npBarClone.style.transform = "translateX(" + d.dx.toFixed(1) + "px)";
+  }
+});
+function endBarDrag(e){
+  if (barMorph && e.pointerId === barMorph.pid){
+    barDragAt = Date.now();
+    barMorphEnd(barMorph);
+    return;
+  }
+  const d = barDrag;
+  if (!d || e.pointerId !== d.pid) return;
+  barDrag = null;
+  npBarClone.style.translate = "";
+  npBarClone.style.transform = "";
+  if (!d.axis) return;
+  barDragAt = Date.now();
+  if (d.axis === "y"){
+    if (d.dy >= 30){ navigator.vibrate?.(8); dismissNp(); }
+    else if (d.dy <= -12){ navigator.vibrate?.(6); expandFromBar(); }
+  } else if (Math.abs(d.dx) >= 16){
+    navigator.vibrate?.(8);
+    jumpChapter(d.dx < 0 ? 1 : -1);
+  }
+}
+npBarClone.addEventListener("pointerup", endBarDrag);
+npBarClone.addEventListener("pointercancel", endBarDrag);
+np.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (np.classList.contains("is-bar")) expandFromBar(); else closeNpToMini();
+});
+np.addEventListener("cancel", e => { e.preventDefault(); closeNpToMini(); });
 
 toc.addEventListener("close", () => {
   if (!document.querySelector("dialog[open]")){
@@ -1705,6 +2797,7 @@ playerEl.addEventListener("pointerdown", e => {
   playerSwipe = { pid: e.pointerId, x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0, lastY: e.clientY, lastT: performance.now(), vy: 0 };
 });
 playerEl.addEventListener("pointermove", e => {
+  if (barMorph && e.pointerId === barMorph.pid){ e.preventDefault(); barMorphMove(barMorph, e.clientY); return; }
   const d = playerSwipe;
   if (!d || e.pointerId !== d.pid) return;
   const dx = e.clientX - d.x;
@@ -1716,13 +2809,21 @@ playerEl.addEventListener("pointermove", e => {
     try { playerEl.setPointerCapture(e.pointerId); } catch {}
   }
   e.preventDefault();
+  if (d.axis === "y" && dy < 0){
+    /* the bar pulled up is the player coming out of the dock: the finger drives
+       the reshape, and the page's own bar hands its box to the surface */
+    playerSwipe = null;
+    barMorph = barMorphStart(d.pid, d.y);
+    if (barMorph){ barMorphMove(barMorph, e.clientY); playerEl.classList.remove("is-pdrag"); return; }
+    playerSwipe = d;
+  }
   if (d.axis === "y"){
     // up = hint toward the full player (clamped); down = sink toward the
-    // dock's top edge — the clip keeps it from ever entering the dock body
+    // dock's top edge — the slot's clip keeps it from ever entering the dock
     d.dy = dy < 0
       ? Math.max(-22, dy * .5)
-      : Math.min(68, dy * .5);
-    playerEl.style.setProperty("--sink", d.dy.toFixed(1) + "px");
+      : Math.min(78, dy * .5);
+    playerEl.style.translate = `0 ${d.dy.toFixed(1)}px`;
     const nowT = performance.now();
     d.vy = (e.clientY - d.lastY) / Math.max(16, nowT - d.lastT);
     d.lastY = e.clientY;
@@ -1733,12 +2834,17 @@ playerEl.addEventListener("pointermove", e => {
   }
 });
 function endPlayerSwipe(e){
+  if (barMorph && e.pointerId === barMorph.pid){
+    playerSwipeAt = Date.now();
+    barMorphEnd(barMorph);
+    return;
+  }
   const d = playerSwipe;
   if (!d || e.pointerId !== d.pid) return;
   playerSwipe = null;
   playerEl.classList.remove("is-pdrag");
   if (!d.axis){
-    playerEl.style.removeProperty("--sink");
+    playerEl.style.translate = "";
     playerEl.style.transform = "";
     return;
   }
@@ -1746,15 +2852,15 @@ function endPlayerSwipe(e){
   if (d.axis === "y"){
     // a committed pull or a quick downward flick sinks into the dock
     if (d.dy >= 30 || (d.dy > 12 && d.vy > .6)){
-      playerEl.style.removeProperty("--sink");
+      playerEl.style.translate = "";
       navigator.vibrate?.(8);
       dismissMiniPlayer();
     } else {
-      // springs back through the base --sink transition
-      playerEl.style.removeProperty("--sink");
+      // springs back through the base translate transition
+      playerEl.style.translate = "";
       if (d.dy <= -14){
         navigator.vibrate?.(6);
-        openNp();
+        openNpFromMini();
       }
     }
   } else {
@@ -1777,7 +2883,7 @@ function dismissMiniPlayer(){
   setTimeout(() => {
     playerEl.hidden = true;
     playerEl.classList.remove("is-dismissing");
-    playerEl.style.removeProperty("--sink");
+    playerEl.style.translate = "";
     playerEl.style.transform = "";
     root.classList.remove("has-player");
     announce("Player closed");
@@ -1788,9 +2894,9 @@ playerEl.addEventListener("pointercancel", endPlayerSwipe);
 
 document.getElementById("playerOpen").addEventListener("click", () => {
   if (Date.now() - playerSwipeAt < 400) return;
-  openNp();
+  openNpFromMini();
 });
-document.getElementById("npClose").addEventListener("click", () => animateClose(np));
+document.getElementById("npClose").addEventListener("click", () => closeNpToMini());
 
 /* pull the player down anywhere it isn't a control — header strip, title,
    artwork — and it minimizes with a spring, the way music apps behave */
@@ -1799,51 +2905,290 @@ const npInner = np.querySelector(".np-inner");
 npInner.addEventListener("pointerdown", e => {
   // the pages area is a pager/scroller now — pull-to-minimize starts from
   // the header strip and the title block only
-  if (e.target.closest("button, input, label, .np-pages")) return;
+  if (e.target.closest("button, input, label")) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
+  /* one sheet, one finger: a second pointer down takes over the drag would make
+     the surface jump to the new hand, so it is ignored until the first is up */
+  if (npDrag) return;
   // capture only once a drag actually locks, so plain taps still deliver
   // their click to the artwork/controls underneath
-  npDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), dy: 0, v: 0, active: false };
+  /* A touch that never travels is not a grab, so it leaves the flight it landed
+     on alone: stopping the spring on touch-down and handing it back on release
+     turned a run of taps into a run of holds, and the surface spent the whole
+     spam test standing still. The lock below still picks the sheet up exactly
+     where the finger finds it. */
+  const d = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), dy: 0, v: null, p: 0, active: false };
+  /* iOS refreshes the page on a downward pull and decides at touch-down, so
+     the touch stream has to be claimed before the drag even locks */
+  d.block = ev => { if (ev.cancelable) ev.preventDefault(); };
+  document.addEventListener("touchmove", d.block, { passive: false });
+  /* the drag has to end wherever the finger comes up: without capture a release
+     outside the sheet never reaches it, and the stale drag then swallows every
+     later touch on the surface */
+  d.end = ev => { if (ev.pointerId === d.pid) endNpDrag(ev); };
+  window.addEventListener("pointerup", d.end);
+  window.addEventListener("pointercancel", d.end);
+  npDrag = d;
 });
+/* one painter for one frame of the trip. The finger, the release spring and a tap
+   all go through it, so a sheet caught mid-flight keeps the geometry it actually
+   has instead of snapping back to wherever the last transition left it. */
+/* Diagnostic switches: ?fx=clip,depth,fly,fade turns one paint layer off at a
+   time so a visual defect can be attributed to it instead of guessed at. */
+const FX = new Set((new URLSearchParams(location.search).get("fx") || "").split(",").filter(Boolean));
+
+function dragPaint(g, p){
+  plateP = Math.max(-.012, Math.min(1.06, p));
+  const { r, b } = g;
+  /* the surface tracks the finger one for one: a pull that covers the distance in
+     four fifths of the travel has the sheet outrunning the hand, which reads as
+     floaty no matter how good the curve is */
+  const boxP = Math.min(1, plateP);
+  const m = (a, c) => a + (c - a) * boxP;
+  /* the pull moves the sheet as a rigid body. It travels toward the bar whole and
+     only takes the bar's shape over the last fifth of the distance: sized to the
+     bar from the first frame, a quarter of a pull had already put the heading, the
+     transport and the pills under the card's own edge, and a surface that eats its
+     own content reads as broken rather than as a sheet leaving. */
+  const fold = Math.max(0, (boxP - .8) / .2);
+  /* the close settles rather than snaps: squaring the window the other way made the
+     card accelerate into its last pixels, which is the frame the eye is watching */
+  const close = 1 - (1 - fold) * (1 - fold);
+  const cardTop = m(r.top, b.top);
+  const cardLeft = m(r.left, b.left);
+  const cardH = r.height - (r.height - b.height) * close;
+  applyPlate(r, {
+    left: cardLeft,
+    top: cardTop,
+    width: m(r.width, b.width),
+    height: cardH,
+  }, 16 * boxP, 1);
+  /* The block hangs inside the card, so the plate's box above is the only thing
+     that moves it — the heading, the poster, the dots and the pills travel with
+     the surface and are cut by its edges, exactly like the sheet they belong to.
+     Nothing inside the block is re-painted per frame: every alpha the trip used to
+     write here was a second thing moving on the same pixels, and a fading grabber
+     row read as the sheet's chrome reloading. The copy takes the box over at the
+     landing and covers it. */
+  /* The dim goes straight onto the scrim rather than through a custom property on
+     the dialog: a variable write invalidates the style of every descendant, so the
+     plate, the block, the copy and the flyer were all being recalculated each
+     frame of the trip for a value only the scrim reads. */
+  const dim = Math.max(0, 1 - plateP).toFixed(3);
+  if (dim !== dimLast){
+    dimLast = dim;
+    npScrim.style.opacity = dim;
+  }
+  /* the room opens as the sheet leaves: same progress, opposite direction, and it
+     is the one thing behind the surface so it cannot fall out of step with it */
+  if (!FX.has("depth")) paintDepth(1 - boxP);
+  /* The bar's copy is chrome of the surface, not of the room: until the card has
+     actually arrived it stays out of the picture, and while it is there it rides
+     the card instead of sitting at the bar's resting box. Fading it in under a
+     card that is still twenty pixels short shows the mini player before the trip
+     has landed, which reads as a cross-fade rather than a reshape. */
+  /* The copy is the bar and the card is one pixel away from being the bar: it
+     fades in over the last two percent while riding the card's remaining offset,
+     so the hand-off lands on identical pixels instead of three layers switching
+     on one frame after the card has been creeping. */
+  const ca = Math.max(0, Math.min(1, (plateP - .98) / .02)).toFixed(2);
+  if (ca !== cloneLast){
+    cloneLast = ca;
+    npBarClone.style.transition = "none";
+    npBarClone.style.opacity = ca;
+  }
+  const ox = q1(cardLeft - b.left), oy = q1(cardTop - b.top);
+  if (ca !== "0.00" && (ox !== cloneOx || oy !== cloneOy)){
+    cloneOx = ox;
+    cloneOy = oy;
+    npBarClone.style.transition = "none";
+    npBarClone.style.translate = ox + "px " + oy + "px";
+  }
+  /* the surface carries the bar's own gradient, rim and shadow for the whole
+     trip: the page's bar is stood down in morphBegin and only returns in
+     endMorph, so the frame that paints the copy never also paints the bar
+     underneath it mid-entrance */
+  if (g.fly && !FX.has("fly")){
+    /* the flyer and the bar's copy are the same book in the same slot, so they
+       swap at one progress and never share a frame */
+    const onBar = plateP >= 1;
+    if (npFly.hidden !== onBar) npFly.hidden = onBar;
+    /* the class is the poster's only guard against a second book on screen, and
+       every path that starts a trip takes it off first: it has to be re-asserted
+       from the state, not only when the state happens to change, or a trip turned
+       around in flight leaves the poster painted under the cover that is still
+       flying to the thumb */
+    np.classList.toggle("is-artflying", !onBar);
+    const { art, thumb } = g;
+    /* The cover changes hands over the same window and the same easing as the
+       card's own height. Linear in the fold, its size ran at full speed into the
+       last frame — the thumb is forty pixels and the first frame of a trip put it
+       at eighty — which the eye reads as the cover flicking. Eased like the card,
+       it settles into the thumb with no velocity left. */
+    /* cubic, not squared: the spring's first frame jumps straight past the last
+       two percent, so the cover has to leave the thumb nearly flat or its first
+       painted frame is already several pixels bigger than the bar's thumbnail */
+    const w = 1 - (1 - fold) ** 3;
+    const sx = cardLeft + (art.left - r.left);
+    const sy = cardTop + (art.top - r.top);
+    const ft = sy + (thumb.top - sy) * w;
+    const fh = art.height + (thumb.height - art.height) * w;
+    /* the book lives outside the surface, so the card's edge has to be handed to it:
+       an uncut flyer paints cover below a sheet that is already gone, and the
+       hand-off reads as a copy of the book rather than the one you were looking at */
+    const cut = Math.max(0, cardTop - ft).toFixed(1) + "px 0px " +
+      Math.max(0, ft + fh - (cardTop + cardH)).toFixed(1) + "px 0px";
+    if (!FX.has("clip") && cut !== flyClip){
+      flyClip = cut;
+      npFly.style.clipPath = `inset(${cut})`;
+    }
+    placeFlyer(r, {
+      left: sx + (thumb.left - sx) * w,
+      top: ft,
+      width: art.width + (thumb.width - art.width) * w,
+      height: fh,
+    }, 18 + (8 - 18) * w);
+  } else if (!npFly.hidden || np.classList.contains("is-artflying")){
+    /* a trip that does not fly the cover has no cover to show: a page turned in
+       the middle of a flight would otherwise leave the last one painted on top of
+       a sheet that no longer has a slot for it */
+    npFly.hidden = true;
+    np.classList.remove("is-artflying");
+  }
+}
+
+/* the release is a spring, not a duration: a flicked sheet has to leave at the
+   speed it was let go at, which is the whole difference between a native sheet
+   and a CSS transition that starts from standing still every time */
+function springSheet(g, to, dur, bounce, v, end){
+  cancelSpring();
+  if (reduceMotion){ plateP = to; end(); return; }
+  np.classList.add("is-springing");
+  const w = 2 * Math.PI / (dur * (MOTION_SLOW || 1));
+  const k = w * w;
+  const c = 2 * (1 - bounce) * w;
+  let x = plateP, vel = v, last = performance.now();
+  const sp = { raf: 0, stop: false, g, to, end, dur, bounce, v: vel, x };
+  plateSpring = sp;
+  const tick = now => {
+    if (sp.stop) return;
+    let dt = Math.min(.064, (now - last) / 1000);
+    last = now;
+    /* landing is one-way: a sheet thrown at its dock stops there instead of
+       sailing past it and spending half a second crawling back, which is what
+       made a hard flick feel slower than a soft one */
+    let landed = false;
+    while (dt > 0 && !landed){
+      const h = Math.min(1 / 240, dt);
+      dt -= h;
+      vel += (-k * (x - to) - c * vel) * h;
+      x += vel * h;
+      if (to === 1 ? x >= 1 : x <= 0) landed = true;
+    }
+    if (landed) x = to;
+    sp.v = vel;
+    sp.x = x;
+    dragPaint(g, x);
+    if (landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02)){
+      plateSpring = null;
+      np.classList.remove("is-springing");
+      end();
+      return;
+    }
+    sp.raf = requestAnimationFrame(tick);
+  };
+  sp.raf = requestAnimationFrame(tick);
+}
 npInner.addEventListener("pointermove", e => {
   const d = npDrag;
   if (!d || e.pointerId !== d.pid) return;
-  const total = e.clientY - d.y;
+  const travel = e.clientY - d.y;
   if (!d.active){
-    if (total < 6 || total <= Math.abs(e.clientX - d.x)) return;
+    if (travel < 6 || travel <= Math.abs(e.clientX - d.x)) return;
     d.active = true;
-    np.classList.add("is-npdrag");
+    cancelSpring();
+    np.classList.remove("is-npdrag");
+    np.style.removeProperty("--npdrag");
+    np.style.removeProperty("--npprog");
     try { npInner.setPointerCapture(e.pointerId); } catch {}
+    /* the same geometry a tap would use, so a sheet grabbed in the middle of a
+       trip keeps the cover on the curve it is already on and a sheet at rest
+       starts from the slot: both are the one path, measured the one way */
+    d.geo = morphGeo();
+    morphBegin(d.geo);
+    np.classList.add("is-npdrag");
+    /* how far the surface has already gone, read off its live box: a grab in the
+       middle of a morph or a spring picks the sheet up where the finger finds it */
+    d.dist = Math.max(240, d.geo.b.top - d.geo.r.top);
+    /* the grab picks the sheet up where the finger finds it, which is the progress
+       of the last painted frame. The plate is a full-bleed layer that only changes
+       shape, so its box never moves: a box reading reset every mid-flight grab to
+       the top of the screen, and a touch during the spring tail snapped the whole
+       surface back up under the finger */
+    d.base = Math.max(0, Math.min(1, plateP)) * d.dist;
+    morphG = null;
   }
   e.preventDefault();
   const now = performance.now();
-  d.v = (e.clientY - d.lastY) / Math.max(16, now - d.lastT);
+  /* one event is a sample, not a speed: a single stuttered frame used to be handed
+     straight to the release, so a slow pull could throw the sheet like a flick */
+  const inst = (e.clientY - d.lastY) / Math.max(16, now - d.lastT);
+  d.v = d.v == null ? inst : d.v * .6 + inst * .4;
   d.lastY = e.clientY;
   d.lastT = now;
-  d.dy = total < 180 ? total : 180 + (total - 180) * .35;
-  np.style.setProperty("--npdrag", d.dy.toFixed(1) + "px");
-  np.style.setProperty("--npprog", Math.min(1, d.dy / 240).toFixed(3));
+  /* friction, not a wall: past the travel the sheet keeps moving but slows, so a
+     long pull reads as the surface resisting rather than as a clamp */
+  const total = travel + d.base;
+  d.dy = total < d.dist ? total : d.dist + (total - d.dist) * .25;
+  d.p = Math.max(0, Math.min(1, d.dy / d.dist));
+  /* one write per frame: pointermove arrives faster than the display does, and
+     every extra write re-runs layout for the whole sheet */
+  if (!d.queued){
+    d.queued = true;
+    requestAnimationFrame(() => {
+      d.queued = false;
+      if (npDrag === d && d.active) dragPaint(d.geo, d.p);
+    });
+  }
 });
 function endNpDrag(e){
   const d = npDrag;
   if (!d || e.pointerId !== d.pid) return;
   npDrag = null;
+  document.removeEventListener("touchmove", d.block);
+  window.removeEventListener("pointerup", d.end);
+  window.removeEventListener("pointercancel", d.end);
+  /* a touch that never travelled is not a grab: the flight it landed on was never
+     stopped, so there is nothing to hand back */
   if (!d.active) return;
-  np.classList.remove("is-npdrag");
-  // a drag over the artwork must not also register as a tap-to-flip
   pagerSwallowedAt = Date.now();
-  const dismiss = d.dy > 120 || (d.dy > 60 && d.v > .9);
+  /* the release springs from the finger, not from the last painted frame: a
+     flick that ended inside one frame would otherwise spring from the pre-drag
+     progress, snap back and replay the whole trip. Paint first, then read. */
+  if (d.p != null) dragPaint(d.geo, d.p);
+  const p = plateP;
+  /* a finger that rests on the sheet before letting go has no speed to hand over:
+     the last sample was taken a while ago, and throwing it forward is what made a
+     parked release lurch */
+  const idle = performance.now() - d.lastT;
+  const vraw = d.v == null ? 0 : (idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v);
+  // a flick dismisses as surely as a distance does
+  const dismiss = p > .32 || (p > .12 && vraw > .6);
+  np.classList.remove("is-npdrag");
+  /* a hard flick tops out near two thousand px/s; past that a bigger number only
+     inflates the overshoot, it cannot read as faster */
+  const v = Math.max(-3.2, Math.min(3.2, (vraw * 1000) / d.dist));
   if (dismiss){
     navigator.vibrate?.(10);
-    np.classList.add("is-closing");
-    np.style.removeProperty("--npdrag");
-    setTimeout(() => {
-      closeSheet(np);
-      np.classList.remove("is-closing");
-    }, 260);
+    // the touch that ended the drag must not also click through to the page
+    const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); };
+    document.addEventListener("click", swallow, true);
+    setTimeout(() => document.removeEventListener("click", swallow, true), 400);
+    morphG = d.geo;
+    morphSpring(d.geo, 1, v);
   } else {
-    np.style.removeProperty("--npdrag");
-    np.style.removeProperty("--npprog");
+    morphG = d.geo;
+    morphSpring(d.geo, 0, v);
   }
 }
 npInner.addEventListener("pointerup", endNpDrag);
@@ -1879,6 +3224,10 @@ npDots.addEventListener("click", e => {
 });
 npArt.addEventListener("click", () => {
   if (Date.now() - pagerSwallowedAt < 350) return;
+  /* a tap that lands on the cover while the surface is travelling is a tap on a
+     moving card, not a request for the text page: the page would slide away under
+     a card that is still on its way somewhere else */
+  if (plateSpring || np.classList.contains("is-npdrag")) return;
   setNpPage("text");
 });
 paintPages();
@@ -1964,6 +3313,7 @@ npTimer.addEventListener("click", () => {
   timerMin = cycle[(cycle.indexOf(timerMin) + 1) % cycle.length];
   timerEnd = timerMin ? Date.now() + timerMin * 60000 : 0;
   paintPlayer();
+  bumpValue(npTimerVal);
   announce(timerMin ? `Sleep timer ${timerMin} minutes` : "Sleep timer off");
 });
 npSpeed.addEventListener("click", () => {
@@ -1972,6 +3322,7 @@ npSpeed.addEventListener("click", () => {
   player.speed = SPEEDS[(i + 1) % SPEEDS.length];
   savePlayer();
   paintPlayer();
+  bumpValue(npSpeedVal);
 });
 
 function restorePlayer(){
@@ -2005,7 +3356,10 @@ function sampleStats(b){
     rank: 3 + (h % 97),
     rating: (9 + (h % 9) / 10).toFixed(1),
     listensN,
-    listens: listensN.toFixed(1) + "K"
+    listens: listensN.toFixed(1) + "K",
+    fresh: hashStr(b.slug + "fresh") % 7,
+    newCh: 1 + hashStr(b.slug + "upd") % 6,
+    done: hashStr(b.slug + "done") % 100 < 45
   };
 }
 
@@ -2069,7 +3423,9 @@ function renderSheet(b){
     if (player && player.slug === b.slug) setPlaying(true);
     else startDemo(b.slug, currentChapterNo, true);
     animateClose(drawer);
-    openNp();
+    /* the drawer steps aside while the surface itself grows out of the bar,
+       instead of a full-screen player sliding up behind it */
+    openNpFromMini();
   });
   inner.querySelector("#drawerSave").addEventListener("click", () => {
     const nowSaved = toggleSaved(b.slug);
@@ -2172,7 +3528,11 @@ function openDrawer(b){
   resetSheetOffset();
   rememberOpened(b.slug);
   renderHomeRows();
-  inner.querySelector("#drawerClose").focus({ preventScroll: true });
+  /* land inside the sheet rather than on its close glyph: focusing a button makes
+     the accent ring paint on the first thing the user sees, and Tab from here
+     reaches that same control in order */
+  if (inner.tabIndex < 0) inner.tabIndex = -1;
+  inner.focus({ preventScroll: true });
 }
 
 function requestCloseDrawer(){
@@ -2263,9 +3623,8 @@ function endSheetDrag(e){
   const dismiss = d.dy > half + 120 || (d.dy > half + 60 && d.v > .9);
   if (dismiss && !reduceMotion){
     drawer.classList.add("is-closing");
-    drawer.style.setProperty("--drag", (inner.offsetHeight + 24) + "px");
-    drawer.style.setProperty("--bd", "0");
-    setTimeout(() => closeSheet(drawer), 240);
+    clearTimeout(drawer.__closeTimer);
+    drawer.__closeTimer = setTimeout(() => closeSheet(drawer), 260);
   } else if (dismiss){
     closeSheet(drawer);
   } else {
@@ -2315,7 +3674,6 @@ function bindSheetDismissDrag(dialog){
     dialog.classList.remove("is-dragging");
     if (done.dy > 110 || (done.dy > 56 && done.v > .9)){
       navigator.vibrate?.(8);
-      dialog.style.setProperty("--bd", "0");
       animateClose(dialog);
       setTimeout(() => {
         dialog.style.removeProperty("--drag");
@@ -2353,7 +3711,7 @@ function openCtx(slug){
   ctxMenu.querySelector('[data-ctx="save"]').textContent = savedSlugs.has(slug) ? "Remove from library" : "Save to library";
   openSheet(ctxMenu);
 }
-function closeCtx(){ closeSheet(ctxMenu); }
+function closeCtx(){ animateClose(ctxMenu); }
 ctxMenu.addEventListener("cancel", e => { e.preventDefault(); closeCtx(); });
 ctxMenu.addEventListener("click", e => {
   const act = e.target.closest("[data-ctx]")?.dataset.ctx;
@@ -2436,14 +3794,13 @@ function buildShort(slug, i){
     <img class="short-bg" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" />
     <div class="short-shade" aria-hidden="true"></div>
     <div class="short-copy">
-      <p class="short-kicker"><span class="short-idx">${String(i + 1).padStart(2, "0")}</span>Sample text · not an excerpt</p>
+      <p class="short-kicker"><span class="short-idx">${String(i + 1).padStart(2, "0")}</span>Sample narration</p>
       <p class="short-quote">${shortsQuotes[i % shortsQuotes.length]}</p>
       <button class="short-book" data-act="info" aria-label="${b.t} by ${b.a} — open details">
         <span class="short-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" /></span>
-        <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a}</small></span>
+        <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
         <span class="short-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
       </button>
-      <p class="short-tags">${b.tags.join(" · ")}</p>
     </div>
     <div class="short-actions">
       <button class="short-act" data-act="save" aria-label="Save to library" aria-pressed="${savedSlugs.has(b.slug)}">
@@ -2608,6 +3965,8 @@ watchImages();
 buildGenreTabs();
 renderGrid();
 buildBanner();
+buildCategories();
+buildShelves();
 buildDiscovery();
 renderHomeRows();
 restorePlayer();
@@ -2627,6 +3986,9 @@ else requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList
 
 /* ---------- installable app: offline shell ---------- */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  /* the shell itself loads fresh (see sw.js), so nothing here reloads the page:
+     a reload fired from a worker taking over lands in the middle of whatever the
+     user is doing and reads as the app blinking out */
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }
 
@@ -2705,3 +4067,12 @@ function enableDragScroll(el, snapStep){
 }
 enableDragScroll(bannerTrack, bannerStep);
 enableDragScroll(genreRail);
+
+/* ?player opens the player straight away, used for layout screenshots */
+if (new URLSearchParams(location.search).has("player")){
+  window.__playerShot = 1;
+  setTimeout(() => {
+    try { startDemo("renegade-immortal", 1, true); } catch (e) {}
+    setTimeout(() => { try { openNp(); } catch (e) {} }, 250);
+  }, 350);
+}

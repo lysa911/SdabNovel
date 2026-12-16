@@ -1,8 +1,9 @@
 /* SdabNovel offline shell.
-   The shell is stale-while-revalidate: an installed launch paints from cache
-   immediately and updates in the background. Covers, icons and the font
-   follow the same policy. */
-const CACHE = "sdabnovel-v22";
+   The shell (page, styles, script, manifest) is network-first with a short
+   deadline — a launch runs the build that is live now — and falls back to the
+   precached copy when the network is slow or gone. Covers, icons and the font
+   are stale-while-revalidate: they never change under a fixed catalogue. */
+const CACHE = "sdabnovel-v152";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
@@ -28,10 +29,10 @@ const EXTRA = [
   "assets/covers/alchemy-emperor-of-the-divine-dao.webp",
   "assets/covers/path-to-immortality-begins-with-marriage.webp",
   "assets/covers/reincarnation-of-the-strongest-sword-god.webp",
-  "assets/icons/icon-192.png",
-  "assets/icons/icon-512.png",
-  "assets/icons/maskable-512.png",
-  "assets/icons/apple-touch-icon.png",
+  "assets/icons/icon-192-v2.png",
+  "assets/icons/icon-512-v2.png",
+  "assets/icons/maskable-512-v2.png",
+  "assets/icons/apple-touch-icon-v2.png",
   "assets/icons/brand.svg",
   "assets/icons/favicon.svg"
 ];
@@ -64,6 +65,11 @@ function revalidate(request, cache){
     .catch(() => null);
 }
 
+/* The shell is network-first with a short deadline: a launch after a deploy runs
+   the build that is live right now, so a fix never hides behind a cache, and a
+   launch with no network still paints the precached copy. Only a request the
+   network did not answer inside the deadline is served from cache. */
+const SHELL_DEADLINE = 1200;
 async function shellResponse(request){
   const cache = await caches.open(CACHE);
   const index = new URL("index.html", self.location.href).pathname;
@@ -71,9 +77,12 @@ async function shellResponse(request){
   const cached = await cache.match(request)
     || (request.mode === "navigate" ? await cache.match(index) : null);
   const network = revalidate(request, cache);
-  if (cached) return cached;
-  const fresh = await network;
-  return fresh || Response.error();
+  if (!cached) return (await network) || Response.error();
+  const winner = await Promise.race([
+    network,
+    new Promise(resolve => setTimeout(() => resolve(null), SHELL_DEADLINE))
+  ]);
+  return winner || cached;
 }
 
 async function staleWhileRevalidate(request){

@@ -768,6 +768,27 @@ Supersedes the Ink & Ember material rules where they conflict.
 - **No glows.** The brand mark's ember drop-shadow, the dark-mode aura cover
   glow and the sheet-hero aura wash are removed.
 
+## Motion pass (2026-12-10, night)
+
+- **The dock selects like iOS 26.** A tinted capsule (`--link` 12%) slides
+  between items on the 240ms sampled spring; the per-item background flash is
+  gone, so only one capsule moves.
+- **Segmented controls slide.** Library Saved/History and Settings
+  appearance use a raised `--surface` plate that travels and resizes on the
+  spring (the chairs behind it go transparent; only the plate is lit). The
+  plate arms itself after its first placement so first open never flies in.
+- **Glyphs crossfade.** Play ⇄ pause is a 140ms opacity/scale crossfade in
+  both the mini bar and the white player disc (stacked grid-area SVGs), not a
+  display swap.
+- **Values pop when they change.** Sleep-timer and speed pills bump their
+  value (`bumpPop`, 260ms) each time they cycle.
+- **Library staggers.** Switching Saved/History or opening the tab rises the
+  cards on the same 12ms stagger as catalogue filtering (capped at 9).
+- **Tab switches fade only.** View changes are a 180ms opacity fade — the
+  6px rise read as a page reload.
+- **Chapter fills ease.** The 目录 row progress fill transitions 420ms
+  instead of jumping.
+
 ## Grouped home (2026-12-10, evening)
 
 The homepage adopts the Settings sheet's inset grouped language:
@@ -798,3 +819,102 @@ The homepage adopts the Settings sheet's inset grouped language:
   a gradient mixing 15%→5% aura into near-black; the mini pill's glass carries
   a 13% aura tint. The cover image itself is still never blurred — only its
   palette lights the surface.
+
+## Transition architecture (2026-12-10, late)
+
+The app was flickering, not stuttering: frame time was already ~7ms. What read
+as jank was motion that started from nothing, replayed on content that had not
+changed, or left a surface and its scrim out of step. These rules replaced the
+per-component animation tweaks, and every new transition follows them.
+
+**Rules**
+
+1. Animate only `transform`, `translate` and `opacity`, on a composited layer.
+   No `clip-path`, `inline-size`, `height` or `filter` in a per-frame path.
+2. Nothing replays unless the content is genuinely new. Returning to a tab, or
+   re-rendering the same list, must paint the same pixels with no entrance.
+3. Every enter has a matching exit, and a scrim always fades with its surface —
+   a scrim that pops, hard-cuts, or lags a drag is the loudest flicker there is.
+4. Clip statically, move with transforms. The clip lives on a wrapper that
+   never animates; the moving element sits inside it.
+5. Programmatic scrolls land in one frame — no global `scroll-behavior: smooth`.
+
+**Timing tokens.** `--d-out: 260ms` for dismissals (short, so the surface is
+gone before it lands) and `--d-in: 440ms` for presentations, paired with
+`--ease` for exits and `--spring` for entrances.
+
+**Dialogs** (`.sheet`, `#np`, `#ctx`) are transition-based, not keyframe-based:
+the closed state is the base rule, `[open]` is the open state, and
+`@starting-style` supplies the first frame. That makes enter and exit
+interruptible and symmetric, with no JS double-`requestAnimationFrame` hacks.
+`@starting-style` cascades at normal specificity, so its rules must come
+**after** the `[open]` rules they override — placed before them, the scrim
+starts fully opaque and snaps. Closing adds `.is-closing` for `--d-out`, then
+`close()`; a drag-dismiss must not touch the scrim (`--bd`) while the finger is
+down.
+
+**Dragged dismissals keep their offset.** On release, the dragged element holds
+where the finger left it and the surface carries it out. Springing the inner
+back to zero first made the player hop *upward* before leaving; holding the
+offset keeps total travel monotonic. Verified: full player 170→820px and book
+sheet 362→934px with no reversal.
+
+**The player expands out of the mini bar.** Tapping the mini player does not
+slide a sheet up: it runs Material 3's container transform, so the surface is
+never an empty container. Timing comes from the M3 tokens rather than taste —
+the container enters on **emphasized decelerate** (`cubic-bezier(.05,.7,.1,1)`)
+over 400ms, and leaves on **emphasized accelerate**
+(`cubic-bezier(.3,0,.8,.15)`) over 260ms.
+
+Only the artwork can be shared. The mini bar is light glass with dark text and
+the player is near-black with white text, so morphing the bar's chrome into the
+player's would cross a colour scheme; Apple Music and Spotify resolve the same
+case by sharing the artwork alone. The cover therefore **leads**: it runs its
+400ms container curve in 300ms, so at 55ms the surface is already 72% tall with
+a 144px cover inside it instead of a blank slab. The plate reaches full opacity
+in 80ms, because a half-transparent plate lets the page read straight through it
+and that is the cheapest-looking frame in the sequence.
+
+The chrome does not slide in — it resolves out of 92% (`npContentIn`, 300ms
+after a 90ms beat), which is Material's fade-through and keeps the eye on the
+cover. Both the plate and the flying cover wear the rim the bar and the poster
+already wear, and the cover carries the poster's shadow for the whole trip, so
+it is the same physical object at both ends.
+
+The surface is split so the shape can change without wrecking the paint.
+`.np-plate` carries the vertical gradient — which survives a non-uniform scale,
+since only its stops move — and the aura radial, which cannot survive that scale
+(a stretched radial is the giveaway that a card is being resized), lives on
+`.np-bg` and blooms in at rest size. The radius is a plain 16px → 0; dividing it
+by the scale to hold it constant made the corners bulge to ~80px mid-flight.
+
+The scrim reaches 52% in 250ms: enough that the page never competes with the
+growing surface, but never full black, or a near-black plate would have nothing
+to grow against.
+
+Closing mirrors all of it. The pager's text page falls back to the same growth
+without the flying cover (no poster is on screen to leave from), and opening
+from the banner or the detail sheet still uses the plain spring entrance — the
+expansion is reserved for the mini player, the only surface the player is
+literally growing out of.
+
+**The mini player** lives in a fixed `.player-slot` whose bottom sits on the
+dock's top lip, with `overflow: clip` and a fixed block size. The bar is
+`position: absolute` inside it and moves only with `translate`, so a swipe-down
+dismiss is clipped by the dock edge instead of animating `clip-path` on a
+`backdrop-filter` element.
+
+**Tabs swap instantly.** A fade on every switch reads as a flash when the
+content is already there; a native tab bar does not animate. The bar title is
+also frozen (`html.is-switching`, two frames) so it does not re-blur on a view
+change — it only animates when the page scrolls under it.
+
+**Staggers are gated by content signature.** `renderGrid` and `renderLibrary`
+early-return when the rendered signature is unchanged, and search rows stagger
+only on a fresh open or a cleared query — never on a keystroke that returns the
+same list.
+
+**The dock** moves its selection capsule with `transform` only (`will-change:
+transform`, no `inline-size` transition) and crossfades outline ⇄ filled glyphs
+that are stacked in one grid area, so selecting a tab changes no layout and no
+glyph pops.

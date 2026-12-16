@@ -11,13 +11,6 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* animatable sink distance for the mini player's dock dismissal */
-@property --sink{
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-
 :root{
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans Khmer", Arial, sans-serif;
   --font-display: "Cormorant Garamond", "Noto Serif Khmer", "Playfair Display", Georgia, "Times New Roman", serif;
@@ -28,6 +21,7 @@
   --glow: #ff6a2b;
   --ease: cubic-bezier(.4,0,.2,1);
   --ease-out: cubic-bezier(.16,1,.3,1);
+  --ease-in-out: cubic-bezier(.77,0,.175,1);
   /* duration scale — every transition/entrance uses one of these */
   --d-1: 120ms;   /* press / colour shifts */
   --d-2: 180ms;   /* hover, small fades, row stagger body */
@@ -35,8 +29,21 @@
   --d-4: 320ms;   /* larger moves, pager slide */
   --d-5: 480ms;   /* crossfades, image settles */
   --d-6: 640ms;   /* choreography (boot, burst) */
+  --d-out: 260ms; /* dismissals: short, and the surface is gone before it lands */
+  --d-in: 440ms;  /* presentations: a sheet or player rising from below */
   /* damped spring, zeta .85 / omega 30, sampled at 60fps — overshoot 0.6% */
   --spring: cubic-bezier(.16,1,.3,1);
+  /* Material 3 emphasized curves: things entering the screen decelerate fast,
+     things leaving accelerate away. A container transform lives on both. */
+  --emph-dec: cubic-bezier(.05,.7,.1,1);
+  --emph-acc: cubic-bezier(.3,0,.8,.15);
+  /* a long, even decelerate: the surface settles instead of snapping to rest */
+  --settle: cubic-bezier(.22,.61,.16,1);
+  /* the sheet curve: quick off the finger, long glide to the landing — what makes
+     a pull-to-dismiss read as a real panel instead of a CSS transition */
+  --ease-drawer: cubic-bezier(.32,.72,0,1);
+  /* stretched by ?slow= to inspect the player morph */
+  --mo: 1;
   --r-cover: 12px;
   --r-card: 16px;
   --r-sheet: 24px;
@@ -77,38 +84,37 @@
 }
 
 .theme-dark{
-  /* ink-soot: a warm black (espresso, not violet) — the ramp carries copper
-     chroma so it never reads as grey wireframe, but stays out of purple */
-  --bg: #0c0a09;
-  --bg-2: #141110;
-  --surface: #1d1815;
-  --surface-2: #2b2521;
-  --ink: #f4f1ec;
-  --ink-2: #b8b2ab;
-  --muted: #9c918a;
-  --line: rgba(255,224,208,.13);
-  --line-soft: rgba(255,224,208,.08);
+  /* black ground, neutral grouped steps: the paper theme's value ladder inverted —
+     ground darkest, card one step up, well another — so a card reads by value the
+     way a white card reads against paper. No brown cast anywhere: warmth comes from
+     the accent and the covers, and a tinted black only ever reads as mud. */
+  --bg: #000000;
+  --bg-2: #141416;
+  --surface: #1c1c1e;
+  --surface-2: #2c2c2e;
+  --ink: #f5f5f7;
+  --ink-2: #c7c7cc;
+  --muted: #8e8e93;
+  --line: rgba(255,255,255,.12);
+  --line-soft: rgba(255,255,255,.07);
   /* the fill accent needs to be luminous over black — the light-theme
      vermilion turns to brick down here; white text stays at 4.6:1 */
   --accent: #e04a1c;
   --link: #ff7a45;
   --edge: rgba(255,255,255,.10);
-  --ambient: #5a3218;
-  /* no var() here: the chroma glow is composed at the card, where --aura lives */
-  --shadow-card: 0 1px 2px rgba(0,0,0,.75), 0 8px 18px -12px rgba(0,0,0,.8);
-  --shadow-panel: 0 1px 2px rgba(0,0,0,.6), inset 0 .5px 0 rgba(255,255,255,.06);
-  --thumb: #4a423c;
-  --shadow-thumb: 0 1px 2px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,228,212,.10);
-  --glass-fill: rgba(23,18,15,.80);
-  --glass-line: rgba(255,228,212,.13);
-  --panel-grad: #1d1815;
-  --rim-hi: rgba(255,226,208,.10);
-  --panel-shadow: 0 1px 2px rgba(0,0,0,.5), 0 18px 38px -30px rgba(0,0,0,.9);
-  /* a warm hearth, not a purple wash: copper bloom, faint ember, soot anchor */
-  --ambient-field:
-    radial-gradient(92% 56% at 88% -8%, rgba(100,55,30,.26), transparent 68%),
-    radial-gradient(70% 46% at -12% 20%, rgba(255,106,43,.05), transparent 70%),
-    radial-gradient(120% 62% at 50% 110%, rgba(70,42,26,.20), transparent 76%);
+  --ambient: #1c1c1e;
+  /* a shadow cannot be seen on black, so the card's edge is a hairline ring: the
+     ring plus the value step is the whole separation, and nothing floats */
+  --shadow-card: 0 0 0 .5px rgba(255,255,255,.07), 0 12px 28px -20px rgba(0,0,0,.9);
+  --shadow-panel: 0 0 0 .5px rgba(255,255,255,.07);
+  --thumb: #636366;
+  --shadow-thumb: 0 1px 2px rgba(0,0,0,.6), 0 0 0 .5px rgba(255,255,255,.10);
+  --glass-fill: rgba(28,28,30,.80);
+  --glass-line: rgba(255,255,255,.12);
+  --panel-grad: #1c1c1e;
+  --rim-hi: rgba(255,255,255,.10);
+  --panel-shadow: 0 0 0 .5px rgba(255,255,255,.07), 0 20px 40px -30px rgba(0,0,0,.95);
+  --ambient-field: none;
 }
 
 @supports (animation-timing-function: linear(0, 1)){
@@ -120,9 +126,13 @@
 *,*::before,*::after{ box-sizing: border-box; }
 
 html{
+  /* the scrollbar gutter is always reserved, so opening a modal (which locks
+     the body) never reflows the page and the bar never jumps on handover */
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scroll-behavior: smooth;
+  /* no global smooth scrolling: a programmatic jump (tab restore, sheet
+     scrollTop reset) must land in one frame, not glide */
   background: var(--bg);
   -webkit-tap-highlight-color: transparent;
   scrollbar-width: none;
@@ -148,6 +158,10 @@ body{
   overscroll-behavior-y: none;
 }
 body.has-modal{ overflow: hidden; }
+/* the shell must never hand a gesture to the browser's pull-to-refresh: a
+   downward pull is the player's, all the way to the bottom of the page */
+html,
+body{ overscroll-behavior-y: none; }
 
 /* iOS ground: flat system background, no ambient washes or grain */
 
@@ -311,8 +325,13 @@ html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; filter: blur(2
   outline: none;
 }
 
+/* tabs swap instantly, as a native tab bar does: a fade on every switch
+   reads as a flash, and the content is already there */
 .view{ display: none; }
-.view.is-active{ display: block; animation: viewIn var(--d-3) var(--ease-out); }
+.view.is-active{ display: block; }
+/* the bar title only animates when the page scrolls under it, never when the
+   view itself changes */
+html.is-switching .bar-title{ transition: none; }
 
 /* pull-to-refresh: the indicator hides above the content; the pull reveals it */
 #viewHome{ position: relative; }
@@ -338,9 +357,9 @@ html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; filter: blur(2
 .workspace.is-pulling{ transition: none; }
 .workspace{ transition: transform .38s var(--spring); }
 
-/* rows enter as they are built (list surfaces only — the detail sheet has
-   its own rise/morph and does not stagger its 16 chapters) */
-.search-row,
+/* rows enter only when a list is genuinely new: search results replayed this
+   stagger on every keystroke, which read as flicker */
+.search-results.is-entering .search-row,
 .np-ch{
   animation: rowIn var(--d-2) var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 8ms);
@@ -355,21 +374,39 @@ html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; filter: blur(2
 
 /* first paint: the content arrives in order */
 html.boot:not(.boot-in) #bannerSec,
+html.boot:not(.boot-in) #catSec,
 html.boot:not(.boot-in) #pickSec,
+html.boot:not(.boot-in) #freshSec,
 html.boot:not(.boot-in) #topSec,
+html.boot:not(.boot-in) #gemsSec,
+html.boot:not(.boot-in) #doneSec,
+html.boot:not(.boot-in) #recentSec,
+html.boot:not(.boot-in) #moreSec,
 html.boot:not(.boot-in) .genre-sec{
   opacity: 0;
   translate: 0 16px;
 }
 #bannerSec,
+#catSec,
 #pickSec,
+#freshSec,
 #topSec,
+#gemsSec,
+#doneSec,
+#recentSec,
+#moreSec,
 .genre-sec{
   transition: opacity var(--d-5) var(--ease-out), translate var(--d-6) var(--spring);
 }
+#catSec{ transition-delay: .03s; }
 #pickSec{ transition-delay: .06s; }
+#freshSec{ transition-delay: .09s; }
 #topSec{ transition-delay: .12s; }
-.genre-sec{ transition-delay: .18s; }
+#gemsSec{ transition-delay: .15s; }
+#doneSec{ transition-delay: .18s; }
+#recentSec{ transition-delay: .18s; }
+#moreSec{ transition-delay: .18s; }
+.genre-sec{ transition-delay: .24s; }
 
 /* ---------- demo player ---------- */
 .demo-note{
@@ -392,12 +429,23 @@ html.boot:not(.boot-in) .genre-sec{
 }
 .btn-demo svg{ inline-size: 16px; block-size: 16px; }
 
-.player{
+/* the slot owns the placement and clips statically at the dock's top lip, so
+   the bar only ever moves by transform: sinking it costs one composited
+   property instead of a re-rasterised clip-path on every frame */
+.player-slot{
   position: fixed;
-  inset: auto 12px calc(78px + var(--safe-bottom));
+  inset: auto 12px calc(70px + var(--safe-bottom));
   z-index: 49;
   max-inline-size: 460px;
   margin-inline: auto;
+  block-size: 112px;
+  overflow: clip;
+  pointer-events: none;
+}
+.player{
+  position: absolute;
+  inset: auto 0 8px 0;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -456,7 +504,7 @@ html.boot:not(.boot-in) .genre-sec{
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -489,10 +537,10 @@ html.boot:not(.boot-in) .genre-sec{
   background: color-mix(in oklab, var(--ink) 10%, transparent);
   transform: scale(.92);
 }
-.player-btn svg{ inline-size: 21px; block-size: 21px; }
-.player .i-pause,
-.player.is-playing .i-play{ display: none; }
-.player.is-playing .i-pause{ display: block; }
+.player-btn svg{ inline-size: 21px; block-size: 21px; grid-area: 1 / 1; transition: opacity 140ms var(--ease), scale 140ms var(--ease-out); }
+.player .i-pause{ opacity: 0; scale: .7; }
+.player.is-playing .i-play{ opacity: 0; scale: .7; }
+.player.is-playing .i-pause{ opacity: 1; scale: 1; }
 .shorts-open .player{ display: none; }
 body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom)); }
 
@@ -502,6 +550,7 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
 .mini-rail{
   display: flex;
   scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--gutter);
   gap: 12px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -524,7 +573,11 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
   aspect-ratio: 3 / 4;
   border-radius: 10px;
   overflow: hidden;
-  background: var(--surface);
+  /* a cover-shaped void rather than a slab of the panel's colour */
+  background: linear-gradient(155deg,
+    color-mix(in oklab, var(--aura, var(--accent)) 11%, var(--surface-2)) 0%,
+    var(--surface-2) 58%,
+    color-mix(in oklab, var(--ink) 4%, var(--surface)) 100%);
   box-shadow: var(--shadow-card);
 }
 .mini-card:active .mini-art img{ transform: scale(.98); }
@@ -716,9 +769,11 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -.01em;
-  white-space: nowrap;
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .chart-main small{
   font-size: 12px;
@@ -783,9 +838,11 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -.01em;
-  white-space: nowrap;
+  text-wrap: pretty;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .recent-sub{
   font-size: 12px;
@@ -816,6 +873,9 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
 .chip:active{ background: color-mix(in oklab, var(--ink) 10%, var(--surface-2)); }
 
 /* ---------- home header: the search lives in the sticky bar ---------- */
+/* one entry per screen: Home wears the field, the other views the bar glyph */
+#barSearch{ display: none; }
+body:not(.view-home) #barSearch{ display: grid; }
 .home-search{ display: none; }
 body.view-home .home-search{
   display: flex;
@@ -867,20 +927,37 @@ body.view-home .bar-title{ display: none; }
   margin-inline: var(--gutter);
   block-size: 212px;
   border-radius: 18px;
-  background: #0d0a09;
+  /* the plate carries the title's own aura instead of a fixed black, so the card
+     is a lit stage in paper theme too rather than a slab pasted onto the page */
+  background:
+    radial-gradient(120% 90% at 84% 8%, color-mix(in oklab, var(--aura, #7a3b1c) 46%, transparent), transparent 60%),
+    linear-gradient(158deg, #1a120c 0%, #0c0806 100%);
   box-shadow:
     0 26px 48px -32px rgba(0,0,0,.8),
-    inset 0 0 0 1px rgba(255,255,255,.06);
+    inset 0 0 0 1px rgba(255,255,255,.07);
   overflow: hidden;
   scroll-snap-align: center;
   text-align: start;
+}
+/* on paper the card keeps its stage-light darkness but casts a warm, shorter
+   shadow, so it sits on the page as an object rather than a hole */
+.theme-light .banner-card{
+  box-shadow:
+    0 18px 34px -26px rgba(72,46,24,.55),
+    inset 0 0 0 1px rgba(255,255,255,.12);
+}
+/* on black the stage is the app's own card step with the cover's colour lighting
+   it, not a brown slab: the hero has to be the same material as the cards below */
+.theme-dark .banner-card{
+  background:
+    radial-gradient(120% 90% at 84% 8%, color-mix(in oklab, var(--aura, #7a3b1c) 34%, transparent), transparent 60%),
+    linear-gradient(158deg, #1c1c1e 0%, #141416 100%);
 }
 .banner-bg{
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-.banner-bg img{
+}.banner-bg img{
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
@@ -1062,7 +1139,11 @@ body.view-home .bar-title{ display: none; }
   aspect-ratio: 3 / 4;
   border-radius: var(--r-cover);
   overflow: hidden;
-  background: var(--surface);
+  /* a cover-shaped void rather than a slab of the panel's colour */
+  background: linear-gradient(155deg,
+    color-mix(in oklab, var(--aura, var(--accent)) 11%, var(--surface-2)) 0%,
+    var(--surface-2) 58%,
+    color-mix(in oklab, var(--ink) 4%, var(--surface)) 100%);
   box-shadow: var(--shadow-card);
 }
 .grid-art img{
@@ -1124,6 +1205,275 @@ body.view-home .bar-title{ display: none; }
 }
 /* library Saved / History segmented control */
 .lib-seg{ margin: 0 var(--gutter) 18px; }
+
+/* ---------- library account: the reader's bookplate ----------
+   One plate composed like the title page of a book: the seal carries the level
+   ring, the name is set in the display face, and every number underneath is the
+   reader's own local state. */
+@property --p{ syntax: "<number>"; inherits: false; initial-value: 0; }
+.acct{
+  --aura: #c0562b;
+  margin: 12px var(--gutter) 16px;
+  padding: 16px 18px 14px;
+  border-radius: var(--r-card);
+  background: var(--panel-grad);
+  box-shadow:
+    inset 0 .5px 0 var(--rim-hi),
+    inset 0 0 0 .5px var(--line-soft),
+    var(--panel-shadow);
+}
+.acct-head{
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* the seal: a progress ring around the monogram. The arc is an SVG stroke with
+   round caps, so a small level still reads as a drawn line, not a blunt wedge */
+.acct-seal{
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+}
+.acct-ring{
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  rotate: -90deg;
+}
+.acct-ring circle{ fill: none; stroke-width: 3; }
+.acct-ring-track{ stroke: color-mix(in oklab, var(--ink) 12%, transparent); }
+.acct-ring-arc{
+  --p: 0;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--p) * 100);
+  transition: --p var(--d-4) var(--settle);
+}
+.acct-mono{
+  display: grid;
+  place-items: center;
+  inline-size: 50px;
+  block-size: 50px;
+  padding-block-end: 3px;
+  border-radius: 50%;
+  background: linear-gradient(160deg,
+    color-mix(in oklab, var(--aura) 26%, var(--surface)) 0%,
+    color-mix(in oklab, var(--aura) 12%, var(--surface-2)) 100%);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--aura) 24%, var(--line));
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: color-mix(in oklab, var(--aura) 78%, var(--ink));
+}
+.acct-id{
+  flex: 1;
+  min-inline-size: 0;
+}
+.acct-name{
+  display: block;
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.04;
+  font-weight: 700;
+  letter-spacing: -.012em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-rank{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 5px;
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.acct-lv{ font-weight: 600; color: var(--ink-2); }
+.acct-sep{ color: var(--muted); }
+.acct-edit{
+  position: relative;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-block-size: 30px;
+  padding: 0 2px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--link);
+  transition: opacity var(--d-1) var(--ease);
+}
+.acct-edit:active{ opacity: .55; }
+.acct-edit::after{ content: ""; position: absolute; inset: -7px -8px; }
+.acct-stats{
+  display: flex;
+  margin: 14px 0 0;
+  padding: 12px 0 0;
+  border-block-start: .5px solid var(--line-soft);
+}
+.acct-stat{
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+}
+.acct-stat + .acct-stat{
+  padding-inline-start: 14px;
+  border-inline-start: .5px solid var(--line-soft);
+}
+.acct-stat dt{
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.acct-stat dd{
+  margin: 3px 0 0;
+  font-size: 21px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -.022em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* today: a goal the reader sets by tapping, and the minutes they have put in */
+.acct-goal{
+  display: block;
+  inline-size: 100%;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-block-start: .5px solid var(--line-soft);
+  text-align: start;
+  transition: transform var(--d-2) var(--spring);
+}
+.acct-goal:active{ transform: scale(.985); }
+.acct-goal-top{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.acct-goal-label{
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.acct-goal-value{
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.acct-goal-value svg{
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.acct-bar{
+  display: block;
+  margin-block-start: 8px;
+  block-size: 5px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.acct-bar-fill{
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--d-4) var(--spring);
+}
+/* this week: seven bars, one per day, measured against the daily goal */
+.acct-week{
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: .5px solid var(--line-soft);
+}
+.acct-week-head{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.acct-week-label{
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.acct-streak{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.acct-streak svg{ inline-size: 13px; block-size: 13px; color: var(--link); }
+.acct-best{ font-weight: 500; color: var(--muted); }
+.acct-best:not(:empty)::before{ content: "·"; margin-inline-end: 5px; }
+.acct-days{
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-block-start: 10px;
+}
+.acct-day{
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+.acct-day-track{
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 24px;
+}
+.acct-day-track i{
+  display: block;
+  inline-size: 8px;
+  block-size: calc(4px + var(--h, 0) * 20px);
+  border-radius: 99px;
+  background: color-mix(in oklab, var(--ink) 15%, transparent);
+  transition: block-size var(--d-4) var(--spring);
+}
+.acct-day.is-on .acct-day-track i{ background: var(--accent); }
+.acct-day em{
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--muted);
+}
+.acct-day.is-today em{ color: var(--ink); font-weight: 700; }
+.acct-day.is-future .acct-day-track i{ opacity: 0; }
+.acct-day.is-future em{ opacity: .45; }
+.acct-note{
+  margin: 12px 0 0;
+  padding-block-start: 10px;
+  border-block-start: .5px solid var(--line-soft);
+  font-size: 11px;
+  color: var(--muted);
+}
 /* install instructions */
 .install-steps{
   margin: 8px 0 8px;
@@ -1215,10 +1565,26 @@ body.view-home .bar-title{ display: none; }
   color: var(--muted);
   transition: color var(--d-1) var(--ease), background var(--d-1) var(--ease);
 }
-/* iOS 26 selects a tab with a tinted capsule behind icon and label */
+/* iOS 26 selects a tab with a tinted capsule behind icon and label,
+   sliding on the spring between tabs */
+.dock-thumb{
+  position: absolute;
+  z-index: 0;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  border-radius: 20px;
+  background: color-mix(in oklab, var(--link) 12%, transparent);
+  pointer-events: none;
+  /* every cell is the same width, so the capsule only translates: no
+     per-frame layout while it travels */
+  will-change: transform;
+}
+.dock-thumb.is-ready{
+  transition: transform var(--d-3) var(--spring);
+}
 .dock-item[aria-current]{
   color: var(--link);
-  background: color-mix(in oklab, var(--link) 12%, transparent);
 }
 .dock-item .dock-ic{
   padding: 0;
@@ -1229,17 +1595,21 @@ body.view-home .bar-title{ display: none; }
 .dock-ic svg{
   inline-size: 25px;
   block-size: 25px;
-  fill: none;
+  grid-area: 1 / 1;
+  fill: transparent;
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transition: fill var(--d-2) var(--ease), stroke-width var(--d-2) var(--ease), opacity var(--d-2) var(--ease);
 }
-.dock-item[aria-current] svg{ fill: currentColor; stroke-width: 0; }
+/* the selected glyph fills in rather than swapping drawings */
+.dock-item[aria-current] svg:not(.d-line){ fill: currentColor; stroke-width: 0; }
 .dock-item[aria-current] .i-stroke{ fill: none; stroke-width: 1.9; }
-.dock-ic .d-fill{ display: none; fill: currentColor; stroke: none; }
-.dock-item[aria-current] .d-line{ display: none; }
-.dock-item[aria-current] .d-fill{ display: block; }
+.dock-ic .d-line{ opacity: 1; }
+.dock-ic .d-fill{ opacity: 0; fill: currentColor; stroke: none; }
+.dock-item[aria-current] .d-line{ opacity: 0; }
+.dock-item[aria-current] .d-fill{ opacity: 1; }
 .dock-item:active .dock-ic{ transform: scale(.9); }
 .dock-ic{ transition: transform var(--d-2) var(--spring); }
 
@@ -1362,14 +1732,15 @@ body.view-home .bar-title{ display: none; }
   color: var(--muted);
 }
 .search-hint{
-  padding: 32px var(--gutter);
+  padding: 26px var(--gutter) 2px;
   text-align: center;
-  font-size: 15px;
+  font-size: 14px;
   color: var(--muted);
 }
 
 /* recent queries: real history, clearable */
 .recent{ margin-block-start: 20px; }
+.recent:first-of-type{ margin-block-start: 26px; }
 .recent-head{
   display: flex;
   align-items: center;
@@ -1378,6 +1749,12 @@ body.view-home .bar-title{ display: none; }
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
+}
+.recent-head > span{
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
 }
 .recent-clear{ min-block-size: 44px; font-size: 14px; }
 .recent-chips{
@@ -1431,8 +1808,39 @@ body.view-home .bar-title{ display: none; }
   background: rgba(0,0,0,.48);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity var(--d-out) var(--ease-out);
 }
-.sheet[open]{ animation: sheetUp .42s var(--spring) both; }
+/* presented like a native card: it rises from below the screen and leaves the
+   same way. Transitions (not keyframes) so a close mid-open reverses from
+   wherever the surface is, and the scrim always fades with its sheet. */
+.sheet{
+  transform: translateY(100%);
+  transition: transform var(--d-out) var(--ease-out);
+}
+.sheet[open]{
+  transform: translateY(0);
+  transition: transform var(--d-in) var(--spring);
+}
+.sheet[open]::backdrop{
+  opacity: var(--bd, 1);
+  transition: opacity var(--d-in) var(--ease-out);
+}
+/* the starting style has to come after the open rules it overrides */
+@starting-style{
+  .sheet[open]{ transform: translateY(100%); }
+  .sheet[open]::backdrop{ opacity: 0; }
+}
+.sheet.is-closing{
+  transform: translateY(100%);
+  transition: transform var(--d-out) var(--ease-out);
+}
+.sheet.is-closing::backdrop{
+  opacity: 0;
+  transition: opacity var(--d-out) var(--ease-out);
+}
+/* the scrim must not lag the finger while the sheet is being dragged */
+.sheet.is-dragging::backdrop{ transition: none; }
 
 .sheet-inner{
   position: relative;
@@ -1466,18 +1874,9 @@ body.view-home .bar-title{ display: none; }
 }
 .sheet.is-dragging .sheet-inner{ transition: none; }
 .sheet.is-dragging{ cursor: grabbing; }
-.sheet.is-springing .sheet-inner,
-.sheet.is-springing::backdrop{
-  transition: transform .45s var(--spring), opacity var(--d-3) var(--ease-out);
+.sheet.is-springing .sheet-inner{
+  transition: transform .45s var(--spring);
 }
-.sheet.is-closing{
-  animation: none;
-}
-.sheet.is-closing .sheet-inner{
-  transition: transform var(--d-3) var(--ease);
-  transform: translateY(102%);
-}
-.sheet::backdrop{ opacity: var(--bd, 1); }
 
 /* long-press action sheet (iOS context actions) */
 .ctx{
@@ -1498,6 +1897,17 @@ body.view-home .bar-title{ display: none; }
   background: rgba(0,0,0,.38);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
+  opacity: 0;
+  transition: opacity var(--d-out) var(--ease-out);
+}
+.ctx[open]::backdrop{
+  opacity: 1;
+  transition: opacity var(--d-in) var(--ease-out);
+}
+@starting-style{ .ctx[open]::backdrop{ opacity: 0; } }
+.ctx.is-closing::backdrop{
+  opacity: 0;
+  transition: opacity var(--d-out) var(--ease-out);
 }
 .ctx-body{
   max-inline-size: 440px;
@@ -1506,9 +1916,14 @@ body.view-home .bar-title{ display: none; }
   gap: 6px;
   animation: ctxIn .32s var(--spring) both;
 }
+.ctx.is-closing .ctx-body{ animation: ctxOut var(--d-out) var(--ease-out) both; }
 @keyframes ctxIn{
   from{ transform: translateY(22px); opacity: 0; }
   to{ transform: none; opacity: 1; }
+}
+@keyframes ctxOut{
+  from{ transform: none; opacity: 1; }
+  to{ transform: translateY(22px); opacity: 0; }
 }
 .ctx-head{
   display: flex;
@@ -1605,7 +2020,11 @@ body.view-home .bar-title{ display: none; }
   aspect-ratio: 3 / 4;
   border-radius: 12px;
   overflow: hidden;
-  background: var(--surface);
+  /* a cover-shaped void rather than a slab of the panel's colour */
+  background: linear-gradient(155deg,
+    color-mix(in oklab, var(--aura, var(--accent)) 11%, var(--surface-2)) 0%,
+    var(--surface-2) 58%,
+    color-mix(in oklab, var(--ink) 4%, var(--surface)) 100%);
   box-shadow: var(--shadow-card);
 }
 .sheet-art img{ inline-size: 100%; block-size: 100%; object-fit: cover; }
@@ -1630,7 +2049,7 @@ body.view-home .bar-title{ display: none; }
   border-radius: 5px;
   background: var(--accent);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: .05em;
   vertical-align: 1px;
@@ -1775,8 +2194,70 @@ body.view-home .bar-title{ display: none; }
 .chapter.is-now .chapter-name{ font-weight: 600; }
 
 /* ---------- full-screen player: Chinese audiobook language ---------- */
-.np{
+/* the dim behind the player. The dialog is shown non-modally, so there is no
+   ::backdrop to style, and it lives after the dialog in the mark rather than
+   inside it: the sheet is transformed on every path, and a transform makes an
+   element the containing block for its fixed descendants, which would trap the
+   dim inside the desktop card. As a page sibling it covers the viewport. */
+.np-scrim{
   position: fixed;
+  inset: 0;
+  z-index: 68;
+  background: #000;
+  opacity: var(--npdim, 0);
+  pointer-events: none;
+  transition: opacity var(--d-out) var(--ease-out);
+}
+/* presented, and not resting as the bar: the dim is the surface the eye leaves
+   the player from, so it takes the tap the dialog box cannot on desktop */
+.np[open]:not(.is-bar) ~ .np-scrim{ pointer-events: auto; }
+/* the dim, the card and the cover are rewritten every frame of a trip. Without a
+   layer of their own, a frame of that means repainting the whole player and the
+   page behind it, which is what made the swipe stutter; promoted, the frame is
+   just a composite. The long shadow goes too: it is the most expensive part of the
+   surface to re-raster, and mid-trip nothing is at rest that it could fall on.
+   The scrim's own transition is off for the same reason: the painter writes the
+   dim from the trip's progress, and a transition on top of it would be a second
+   clock running behind the surface. */
+.np.is-npdrag ~ .np-scrim,
+.np.is-morph ~ .np-scrim,
+.np.is-springing ~ .np-scrim{ transition: none; will-change: opacity; }
+.np.is-npdrag .np-inner,
+.np.is-morph .np-inner,
+.np.is-springing .np-inner{ will-change: opacity; }
+.np.is-npdrag .np-plate,
+.np.is-morph .np-plate,
+.np.is-springing .np-plate{ will-change: clip-path; }
+/* the cover is resized as a layout box and drawn crisply: a promoted layer that
+   changes size every frame is drawn from its previous raster while the new one is
+   made, which is visible as the artwork softening mid-trip */
+.np.is-npdrag .np-plate,
+.np.is-morph .np-plate,
+.np.is-springing .np-plate{
+  box-shadow:
+    0 1px 2px rgba(0,0,0,.28),
+    inset 0 0 0 .5px color-mix(in srgb, var(--np-ink) 14%, transparent);
+}
+.np .np-plate,
+.np .np-barclone,
+.np .np-inner{ pointer-events: auto; }
+.np.is-bar .np-barclone{ pointer-events: auto; cursor: pointer; transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-1) var(--ease); }
+.np.is-bar .np-barclone:active{ scale: .985; }
+.np.is-bar .np-inner{ pointer-events: none; }
+/* at rest the copy is the bar, background and shadow included, so the surface
+   that carried it there must not sit behind it as a second one */
+.np.is-bar .np-plate{ opacity: 0 !important; }
+/* while the player rests as the bar, the page's own bar is not shown. The
+   entrance animation on it would otherwise out-rank a plain rule and leave a
+   second bar stacked under the surface. */
+body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: none; }
+.np{
+  touch-action: none;
+  position: fixed;
+  z-index: 70;
+  /* the player is not modal: it rests as the mini player while the page
+     underneath stays live, so it must not eat the page's pointer events */
+  pointer-events: none;
   inset: 0;
   inline-size: 100%;
   max-inline-size: none;
@@ -1785,48 +2266,223 @@ body.view-home .bar-title{ display: none; }
   margin: 0;
   padding: 0;
   border: 0;
-  /* poster-derived: the book's chroma lights the surface instead of flat black */
-  background:
-    radial-gradient(130% 64% at 50% -8%, color-mix(in oklab, var(--aura, #2a1f17) 30%, transparent), transparent 64%),
-    linear-gradient(180deg,
-      color-mix(in oklab, var(--aura, #1a1512) 15%, #0d0d10) 0%,
-      color-mix(in oklab, var(--aura, #121010) 5%, #08080a) 48%,
-      #050507 100%);
-  color: #fff;
+  /* the surface is .np-bg so it can grow out of the mini player */
+  background: none;
+  /* one ink for the whole sheet: every secondary tone in the player is a mix of
+     this, so a light theme flips the surface by writing four values */
+  --np-ink: #f5f5f7;
+  /* the sheet is the app's own card step, not a black of its own: one material
+     runs from the page's cards into the player, and the stops sit close enough
+     together to read as a flat surface instead of a gradient wash */
+  --np-plate-1: #1c1c1e;
+  --np-plate-2: #1a1a1c;
+  --np-plate-3: #161618;
+  /* the cover's chroma is halved before it reaches soot: at full strength a cool
+     poster turns the whole sheet navy and it stops being the app's card step */
+  --np-aura: color-mix(in oklab, var(--aura, #2a1f17) 40%, #1c1c1e);
+  color: var(--np-ink);
   overflow: hidden;
 }
-.np::backdrop{ background: #000; }
-.np[open]{ animation: npIn var(--d-4) var(--ease-out); }
-.np.is-closing .np-inner{
-  transition: transform var(--d-3) var(--ease);
-  transform: translateY(100%);
+/* the surface that grows out of the mini player. It starts in the bar's own
+   colour and darkens into the player as it grows, so the bar's frame is
+   visibly becoming the player's instead of being covered by a foreign one */
+.np-plate{
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transform-origin: 0 0;
+  /* the sheet's content is a child of this box, so the card is what carries it and
+     what cuts it: a control can never be painted outside the surface it belongs to */
+  overflow: hidden;
+  /* the chroma is kept faint on soot: at full strength a cool cover turns the
+     whole sheet navy and it stops being the app's card step */
+  background:     radial-gradient(110% 54% at 50% -6%, color-mix(in oklab, var(--np-aura) 18%, transparent), transparent 62%),
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--np-aura) 9%, var(--np-plate-1)) 0%,
+      color-mix(in oklab, var(--np-aura) 3%, var(--np-plate-2)) 48%,
+      var(--np-plate-3) 100%);
+  /* the same shadow the bar casts: at full bleed it falls outside the screen,
+     and as the surface lands it is already exactly the bar's */
+  box-shadow:
+    0 1px 2px rgba(0,0,0,.28),
+    0 14px 30px -18px rgba(0,0,0,.55),
+    inset 0 0 0 .5px color-mix(in srgb, var(--np-ink) 14%, transparent);
 }
-.np.is-closing{ pointer-events: none; }
+/* the player belongs to the theme it was opened from: on paper the sheet is a
+   warm page with the cover's colour bleeding into the top and espresso ink on it.
+   Only the plate and four tokens swap — every other tone in the sheet is already
+   mixed from --np-ink, so it follows on its own */
+.theme-light .np{
+  --np-ink: #241b13;
+  --np-plate-1: #fbf5ea;
+  --np-plate-2: #f4ebdc;
+  --np-plate-3: #ebdfd0;
+}
+.theme-light .np-plate{
+  background:     radial-gradient(130% 64% at 50% -8%, color-mix(in oklab, var(--aura, #b07a3f) 34%, transparent), transparent 64%),
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--aura, #c9a06a) 12%, var(--np-plate-1)) 0%,
+      color-mix(in oklab, var(--aura, #c9a06a) 6%, var(--np-plate-2)) 48%,
+      var(--np-plate-3) 100%);
+  box-shadow:
+    0 1px 2px rgba(60,40,20,.10),
+    0 14px 30px -18px rgba(60,40,20,.32),
+    inset 0 0 0 .5px rgba(25,17,10,.10);
+}
+/* mid-trip the plate keeps only the contact shadow, in the theme's own ink */
+.theme-light .np.is-npdrag .np-plate,
+.theme-light .np.is-morph .np-plate,
+.theme-light .np.is-springing .np-plate{
+  box-shadow:
+    0 1px 2px rgba(60,40,20,.10),
+    inset 0 0 0 .5px rgba(25,17,10,.10);
+}
+/* a light hairline rim reads as an edge on soot and as nothing on paper */
+.theme-light .np-art,
+.theme-light .np-fly{
+  box-shadow:
+    0 0 0 .5px rgba(25,17,10,.12),
+    0 14px 30px rgba(60,40,20,.22);
+}
+/* the accent disc needs a glyph that holds on vermilion in either theme */
+.theme-light .np-main{ color: #fff7f0; }
+/* poster-derived: the book's chroma lights the top of the surface. This layer
+   is never transformed, so the radial keeps its true shape and a card being
+   resized never shows up as a stretched gradient */
+.np-bg{
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: none;
+}
+/* the card keeps its own surface: it never resizes now (a clip shapes it), so
+   nothing has to be moved to a fixed layer while it travels */
+.np.is-morph .np-plate,
+.np.is-npdrag .np-plate,
+.np.is-springing .np-plate{ box-shadow: none; }
+/* the bar's own copy, carried on the surface: when the pull lands there is
+   nothing left to reveal, because the bar is already there in every pixel */
+.np .np-barclone{
+  position: absolute;
+  z-index: 3;
+  right: auto;
+  bottom: auto;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  animation: none;
+  transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring);
+  will-change: opacity;
+}
+/* the bar's copy arrives on its own clock once the surface has landed, so a
+   fast flick still sees it fade in instead of blinking on in one frame */
+.np .np-barclone.is-up{ opacity: 1; }
+/* the cover in flight: it leaves the mini thumb and lands in the poster slot.
+   It carries the poster's rim and shadow the whole way, so it reads as the
+   same physical object rather than a flat image that lands */
+.np-fly{
+  position: absolute;
+  transform-origin: 0 0;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  margin: 0;
+  object-fit: cover;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 .5px color-mix(in srgb, var(--np-ink) 16%, transparent),
+    0 14px 30px rgba(0,0,0,.5);
+  will-change: transform, inline-size, block-size;
+}
+/* the player is presented like a native card and leaves the same way; a
+   full-screen fade showed the app through the player on the way in */
+.np{
+  transform: translateY(100%);
+  transition: transform var(--d-out) var(--ease-out);
+}
+.np[open]{
+  transform: translateY(0);
+  transition: transform var(--d-in) var(--spring);
+}
+/* the room dims on the sheet's own clock: in with the card, out with it */
+.np[open] ~ .np-scrim{
+  transition-duration: var(--d-in);
+}
+.np.is-closing ~ .np-scrim{
+  opacity: 0;
+  transition: opacity var(--d-out) var(--ease-out);
+}
+@starting-style{
+  .np[open]{ transform: translateY(100%); }
+  .np[open] ~ .np-scrim{ opacity: 0; }
+}
+.np.is-closing{
+  transform: translateY(100%);
+  transition: transform var(--d-out) var(--ease-out);
+  pointer-events: none;
+}
+/* mini ⇄ full: the surface grows out of the mini bar and the cover flies from
+   the thumb to the poster, so the player expands instead of sliding up.
+   The dialog box itself must not move on this path. */
+.np.is-morph,
+.np.is-morph[open]{
+  transform: none;
+  transition: none;
+}
+/* The content is a child of the surface, so the card's own box is what moves it:
+   no per-element transform, no lift of its own, nothing that can fall out of step
+   with the thing it sits on. Its alpha is one value for the whole block and the
+   painter writes it from the trip's progress. */
+.np.is-morph .np-inner{ transition: none; }
+/* the room dims while the surface is still small, so the page never competes
+   with the expanding player — but it never goes fully black, or a near-black
+   surface would have nothing to grow against. On this path the painter owns the
+   dim, frame by frame, so the property fallback is pinned shut and the
+   transition is off: the inline value it writes is already the progress. */
+.np.is-morph ~ .np-scrim,
+.np.is-npdrag ~ .np-scrim{
+  opacity: 0;
+  transition: none;
+}
 /* drag the top bar down to minimize the player; it scales and dims as it
    leaves, so the collapse reads as depth, not a slide */
 .np-inner{
   transform: translateY(var(--npdrag, 0px)) scale(calc(1 - var(--npprog, 0) * .035));
   opacity: calc(1 - var(--npprog, 0) * .4);
-  transition: transform .34s var(--spring);
+  transition: transform .34s var(--spring), opacity .34s var(--ease);
 }
 .np.is-npdrag .np-inner{ transition: none; }
 .np-top{ cursor: grab; touch-action: none; }
 .np.is-npdrag .np-top{ cursor: grabbing; }
-@keyframes npIn{
-  from{ transform: translateY(24px); opacity: 0; }
-  to{ transform: none; opacity: 1; }
-}
+/* the title block is the other grab handle: claiming it here stops Safari
+   from turning a downward pull into a page refresh before JS sees it */
+#npTitle,
+.np-author{ touch-action: none; }
+/* the poster slot stays empty while the cover is in flight, so the book is
+   never on screen twice */
+.np.is-artflying .np-art{ opacity: 0; }
 
+/* The content sits inside the surface, pinned to its top-left corner. While the
+   card is the whole screen that is the same box it always had; while the card
+   shrinks toward the mini bar the trip pins this box to the screen size for its
+   whole length, so the surface carries the controls and cuts them instead of
+   leaving them painted on the room behind it. */
 .np-inner{
-  position: relative;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
   block-size: 100%;
   max-inline-size: 560px;
   margin-inline: auto;
-  padding: calc(6px + var(--safe-top)) var(--gutter) calc(14px + var(--safe-bottom));
+  padding: calc(10px + var(--safe-top)) var(--gutter) calc(14px + var(--safe-bottom));
   overflow: auto;
+  /* a pull inside the player must never chain out to the page: that is what
+     turns a downward swipe into the browser's pull-to-refresh reload */
+  overscroll-behavior: contain;
   scrollbar-width: none;
   outline: none;
 }
@@ -1850,7 +2506,7 @@ body.view-home .bar-title{ display: none; }
   inline-size: 36px;
   block-size: 4px;
   border-radius: 99px;
-  background: rgba(255,255,255,.28);
+  background: color-mix(in srgb, var(--np-ink) 28%, transparent);
 }
 .np-icon{
   display: grid;
@@ -1858,12 +2514,12 @@ body.view-home .bar-title{ display: none; }
   inline-size: 44px;
   block-size: 44px;
   border-radius: 50%;
-  color: #fff;
+  color: var(--np-ink);
   transition: background var(--d-1) var(--ease), transform var(--d-2) var(--spring);
 }
 .np-icon:active{
-  background: rgba(255,255,255,.16);
-  transform: scale(.94);
+  background: color-mix(in srgb, var(--np-ink) 16%, transparent);
+  transform: scale(.95);
 }
 .np-icon svg{ inline-size: 22px; block-size: 22px; }
 
@@ -1872,20 +2528,37 @@ body.view-home .bar-title{ display: none; }
   inline-size: 100%;
   block-size: clamp(212px, 36vh, 290px);
   margin-block-start: 10px;
+  /* the pager clips with a plain overflow box that includes a 64px apron below
+     the slot (padding, cancelled by the negative margin so layout is unchanged):
+     the sides cut the sliding pages and the apron lets the poster's drop shadow
+     fall below the slot inside the same clip. A one-axis clip or a clip-path on
+     the edge was dropped by the compositor while a page was being dragged, so
+     the shadow vanished the moment a swipe grabbed the pager */
+  box-sizing: content-box;
+  padding-block-end: 64px;
+  margin-block-end: -64px;
   overflow: hidden;
-  /* horizontal flips stay in JS; pan-y lets the passage and blurb scroll
-     under a finger inside the text page */
-  touch-action: pan-y;
+  /* The sheet owns its vertical pans. Left as pan-y, a downward pull on the
+     poster page was claimed by the browser as a page gesture — on a phone that is
+     pull-to-refresh, which reloads the whole app mid-swipe. The text page's own
+     scrollers below keep pan-y, so reading still scrolls. */
+  touch-action: none;
 }
 .np-page{
   position: absolute;
-  inset: 0;
+  inset: 0 0 64px 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-block-size: 0;
   transition: transform var(--d-4) var(--ease-out);
   will-change: transform;
+}
+/* the poster page fills the pager's box including the shadow apron, while the
+   poster itself keeps the slot's height so its drop shadow has room to paint */
+#pagePoster{
+  inset: 0;
+  justify-content: flex-start;
 }
 .np-pages.is-dragging .np-page{ transition: none; }
 .np-dots{
@@ -1913,12 +2586,12 @@ body.view-home .bar-title{ display: none; }
   inline-size: 6px;
   block-size: 6px;
   border-radius: 99px;
-  background: rgba(255,255,255,.42);
+  background: color-mix(in srgb, var(--np-ink) 42%, transparent);
   transition: background var(--d-2) var(--ease), inline-size var(--d-3) var(--spring), scale var(--d-2) var(--ease);
 }
 .np-dot.is-on::after{
   inline-size: 18px;
-  background: #fff;
+  background: var(--np-ink);
   scale: 1.1;
 }
 .np.is-turning .np-label,
@@ -1929,22 +2602,22 @@ body.view-home .bar-title{ display: none; }
 }
 .np-label{
   margin: 0 0 10px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .1em;
   text-transform: uppercase;
-  color: rgba(255,255,255,.5);
+  color: color-mix(in srgb, var(--np-ink) 68%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .np-note{
   margin: 10px 0 0;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: .1em;
   text-transform: uppercase;
-  color: rgba(255,255,255,.5);
+  color: color-mix(in srgb, var(--np-ink) 68%, transparent);
 }
 .np-passage{
   position: relative;
@@ -1952,6 +2625,7 @@ body.view-home .bar-title{ display: none; }
   max-block-size: 48%;
   overflow: auto;
   overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
   font-size: 19px;
   line-height: 1.55;
@@ -1962,26 +2636,16 @@ body.view-home .bar-title{ display: none; }
 .np-passage-read{
   display: block;
 }
-.np-passage-base{ color: rgba(255,255,255,.35); }
+.np-passage-base{ color: color-mix(in srgb, var(--np-ink) 62%, transparent); }
 .np-passage-read{
   position: absolute;
   inset: 0;
-  color: #fff;
+  color: var(--np-ink);
   clip-path: inset(0 calc(100% - var(--read, 0%)) 0 0);
 }
-.np-blurb{
-  margin: 14px 0 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: rgba(255,255,255,.55);
-}
-
 .np-art{
   display: block;
-  block-size: 100%;
+  block-size: calc(100% - 64px);
   inline-size: auto;
   max-inline-size: 72vw;
   aspect-ratio: 3 / 4;
@@ -1990,7 +2654,7 @@ body.view-home .bar-title{ display: none; }
   /* no negative spread here: when |spread| >= radius the shadow's corners
      collapse to 0 and the art casts a visible square behind it */
   box-shadow:
-    0 0 0 .5px rgba(255,255,255,.16),
+    0 0 0 .5px color-mix(in srgb, var(--np-ink) 16%, transparent),
     0 14px 30px rgba(0,0,0,.5);
   margin-inline: auto;
 }
@@ -2003,26 +2667,15 @@ body.view-home .bar-title{ display: none; }
   font-weight: 700;
   letter-spacing: -.03em;
   text-align: start;
-  color: #fff;
+  color: var(--np-ink);
 }
 .np-author{
   display: flex;
   gap: 6px;
   inline-size: 100%;
   font-size: 14px;
-  color: rgba(255,255,255,.66);
+  color: color-mix(in srgb, var(--np-ink) 66%, transparent);
   align-items: center;
-}
-.np-demo-tag{
-  margin-inline-start: 8px;
-  padding: 2px 7px;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.32);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: rgba(255,255,255,.72);
 }
 .np-sep{ opacity: .85; }
 
@@ -2033,25 +2686,32 @@ body.view-home .bar-title{ display: none; }
   block-size: 40px;
   margin-block-start: 8px;
   background: transparent;
+  /* the geometry and ink of the line, in one place: the flyer that carries this
+     track down into the bar reads the same four values, so the copy cannot
+     disagree with the original it is handing over to */
+  --trackh: 4px;
+  --knob: 14px;
+  --fillcol: var(--np-ink);
+  --trackcol: color-mix(in srgb, var(--np-ink) 26%, transparent);
 }
 .np-range::-webkit-slider-runnable-track{
-  block-size: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, #fff var(--fill, 0%), rgba(255,255,255,.26) var(--fill, 0%));
+  block-size: var(--trackh);
+  border-radius: calc(var(--trackh) / 2);
+  background: linear-gradient(to right, var(--fillcol) var(--fill, 0%), var(--trackcol) var(--fill, 0%));
 }
 .np-range::-webkit-slider-thumb{
   -webkit-appearance: none;
-  inline-size: 14px;
-  block-size: 14px;
-  margin-block-start: -5px;
+  inline-size: var(--knob);
+  block-size: var(--knob);
+  margin-block-start: calc((var(--trackh) - var(--knob)) / 2);
   border-radius: 50%;
-  background: #fff;
+  background: var(--fillcol);
   box-shadow: 0 2px 8px rgba(0,0,0,.45);
 }
-.np-range::-moz-range-track{ block-size: 4px; border-radius: 2px; background: rgba(255,255,255,.26); }
-.np-range::-moz-range-progress{ block-size: 4px; border-radius: 2px; background: #fff; }
-.np-range::-moz-range-thumb{ inline-size: 14px; block-size: 14px; border-radius: 50%; background: #fff; border: 0; }
-.np-range:focus-visible{ outline: 2px solid rgba(255,255,255,.9); outline-offset: 6px; border-radius: 6px; }
+.np-range::-moz-range-track{ block-size: var(--trackh); border-radius: calc(var(--trackh) / 2); background: var(--trackcol); }
+.np-range::-moz-range-progress{ block-size: var(--trackh); border-radius: calc(var(--trackh) / 2); background: var(--fillcol); }
+.np-range::-moz-range-thumb{ inline-size: var(--knob); block-size: var(--knob); border-radius: 50%; background: var(--fillcol); border: 0; }
+.np-range:focus-visible{ outline: 2px solid color-mix(in srgb, var(--np-ink) 90%, transparent); outline-offset: 6px; border-radius: 6px; }
 
 .np-times{
   display: flex;
@@ -2059,7 +2719,7 @@ body.view-home .bar-title{ display: none; }
   inline-size: 100%;
   margin-block-start: -6px;
   font-size: 11px;
-  color: rgba(255,255,255,.72);
+  color: color-mix(in srgb, var(--np-ink) 72%, transparent);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2076,7 +2736,7 @@ body.view-home .bar-title{ display: none; }
   inline-size: 52px;
   block-size: 52px;
   border-radius: 50%;
-  color: rgba(255,255,255,.88);
+  color: color-mix(in srgb, var(--np-ink) 88%, transparent);
 }
 .np-skip svg{ inline-size: 27px; block-size: 27px; }
 .np-main{
@@ -2085,14 +2745,17 @@ body.view-home .bar-title{ display: none; }
   inline-size: 70px;
   block-size: 70px;
   border-radius: 50%;
-  background: #fff;
-  color: #0a0a0c;
-  box-shadow: 0 18px 44px -16px rgba(0,0,0,.75), 0 4px 12px -4px rgba(0,0,0,.5);
+  background: var(--accent);
+  color: #fff;
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.26),
+    0 14px 32px -14px color-mix(in oklab, var(--accent) 72%, transparent),
+    0 2px 8px rgba(0,0,0,.42);
 }
-.np-main svg{ inline-size: 26px; block-size: 26px; }
-.np .i-pause{ display: none; }
-.np.is-playing .i-play{ display: none; }
-.np.is-playing .i-pause{ display: block; }
+.np-main svg{ inline-size: 26px; block-size: 26px; grid-area: 1 / 1; transition: opacity 160ms var(--ease), scale 160ms var(--ease-out); }
+.np .i-pause{ opacity: 0; scale: .7; }
+.np.is-playing .i-play{ opacity: 0; scale: .7; }
+.np.is-playing .i-pause{ opacity: 1; scale: 1; }
 
 .np-actions{
   display: flex;
@@ -2111,16 +2774,23 @@ body.view-home .bar-title{ display: none; }
   min-block-size: 44px;
   padding: 0 15px;
   border-radius: var(--r-pill);
-  background: rgba(255,255,255,.1);
-  box-shadow: inset 0 .5px 0 rgba(255,255,255,.22), inset 0 0 0 .5px rgba(255,255,255,.06);
+  background: color-mix(in srgb, var(--np-ink) 10%, transparent);
+  box-shadow: inset 0 .5px 0 color-mix(in srgb, var(--np-ink) 22%, transparent), inset 0 0 0 .5px color-mix(in srgb, var(--np-ink) 6%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
   backdrop-filter: blur(18px) saturate(1.5);
-  color: #fff;
+  color: var(--np-ink);
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .np-pill svg{ inline-size: 15px; block-size: 15px; opacity: .8; }
+.np-pill span{ display: inline-block; }
+@keyframes bumpPop{
+  0%{ scale: 1; }
+  40%{ scale: 1.12; }
+  100%{ scale: 1; }
+}
+.np-pill span.is-bumped{ animation: bumpPop 260ms var(--ease-out); }
 
 .np-list{
   position: relative;
@@ -2153,6 +2823,7 @@ body.view-home .bar-title{ display: none; }
   background: color-mix(in oklab, var(--link) 12%, transparent);
   transform: scaleX(0);
   transform-origin: left;
+  transition: transform 420ms var(--ease-out);
 }
 .np-ch-no{ flex: 0 0 20px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .np-ch-name{
@@ -2370,7 +3041,11 @@ dialog:focus-visible{ outline: none; }
 .short-shade{
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(0,0,0,.88) 0%, rgba(0,0,0,.3) 44%, rgba(0,0,0,.52) 100%);
+  /* the caption band holds its own floor: covers arrive with their own large
+     lettering, and a soft 44% ramp lets that lettering fight the quote */
+  background: linear-gradient(to top,
+    rgba(0,0,0,.93) 0%, rgba(0,0,0,.82) 20%, rgba(0,0,0,.44) 44%,
+    rgba(0,0,0,.14) 66%, rgba(0,0,0,.5) 100%);
 }
 .short-copy{
   position: absolute;
@@ -2442,18 +3117,18 @@ dialog:focus-visible{ outline: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.short-book-meta small{ font-size: 12px; color: rgba(255,255,255,.62); }
+.short-book-meta small{
+  font-size: 12px;
+  color: rgba(255,255,255,.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .short-chev{
   margin-inline-start: auto;
   color: rgba(255,255,255,.55);
 }
 .short-chev svg{ inline-size: 16px; block-size: 16px; }
-.short-tags{
-  font-size: 11px;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: rgba(255,255,255,.45);
-}
 
 .short.is-active .short-copy{ animation: shortIn .42s var(--spring) both; }
 .short.is-active .short-actions{ animation: shortIn .42s var(--spring) both .06s; }
@@ -2527,7 +3202,6 @@ html.theme-vt::view-transition-new(root){
 /* covers dim like iOS cells while touched */
 .grid-card:active .grid-art::before,
 .mini-card:active .mini-art::before{ opacity: .07; }
-.dock-item.is-popping .dock-ic{ animation: dockPop .45s var(--spring); }
 /* filtering replaces the covers in place: no container blink, the new cards
    rise in on a short stagger (capped at 9) so long lists settle fast */
 .grid-entering .grid-card{
@@ -2548,10 +3222,6 @@ html.theme-vt::view-transition-new(root){
 }
 
 /* ---------- keyframes ---------- */
-@keyframes sheetUp{
-  from{ transform: translateY(28px); opacity: 0; }
-  to{ transform: none; opacity: 1; }
-}
 @keyframes stamp{
   0%{ transform: scale(1.35) rotate(-8deg); }
   55%{ transform: scale(.92) rotate(2deg); }
@@ -2567,10 +3237,6 @@ html.theme-vt::view-transition-new(root){
   from{ opacity: 0; transform: scale(.988); }
   to{ opacity: 1; transform: none; }
 }
-@keyframes dockPop{
-  from{ transform: scale(.82); }
-  to{ transform: none; }
-}
 @keyframes playerIn{
   from{ opacity: 0; translate: 0 16px; }
   to{ opacity: 1; translate: 0 0; }
@@ -2580,8 +3246,8 @@ html.theme-vt::view-transition-new(root){
   to{ opacity: 1; translate: 0 0; }
 }
 @keyframes viewIn{
-  from{ opacity: 0; transform: translateY(6px); }
-  to{ opacity: 1; transform: none; }
+  from{ opacity: 0; }
+  to{ opacity: 1; }
 }
 @keyframes rowIn{
   from{ opacity: 0; transform: translateY(5px); }
@@ -2593,18 +3259,41 @@ html.theme-vt::view-transition-new(root){
   .grid{ grid-template-columns: repeat(3, 1fr); }
 }
 @media (min-width: 760px){
-  .grid{ grid-template-columns: repeat(4, 1fr); }
-}
-@media (min-width: 760px){
   :root{ --gutter: 32px; }
-  .bar-row{ padding-inline: var(--gutter) 24px; }
+  .bar-row{
+    padding-inline: var(--gutter);
+    max-inline-size: 704px;
+    margin-inline: auto;
+  }
   .grid{ gap: 32px 20px; }
+  /* one column at desktop: the bar caps to the banner's outer measure (704 = the
+     640 content column + two gutters) so the brand, the hero and every list below
+     share the same left edge instead of three different ones */
+  .large-title,
+  .page-note,
+  .lib-seg,
+  .acct{ max-inline-size: 640px; margin-inline: auto; }
   /* discovery reads as a column — same 640 cap as the sheets */
+  /* the poster wall joins the same column: three covers the size of the ones in
+     the phone app, not five small ones running past the header's edges */
+  .grid{ max-inline-size: 704px; margin-inline: auto; }
   .pick-card,
   .chart-list{ max-inline-size: 640px; margin-inline: auto; }
   /* the banner caps with them: 704 = 640 card + two 32px gutters */
   .banner-track,
-  .banner-dots{ max-inline-size: 704px; margin-inline: auto; }
+  .banner-dots,
+  .cat-rail,
+  .shelf-rail{ max-inline-size: 704px; margin-inline: auto; }
+  /* and it grows with the column: at the phone plate's 212px a 640-wide card left
+     the cover small and the whole right half of the stage empty */
+  .banner-card{ block-size: 268px; border-radius: 22px; }
+  .banner-art{
+    top: 18px;
+    right: 18px;
+    block-size: calc(100% - 36px);
+    border-radius: 14px;
+  }
+  .banner-copy{ inset-inline-end: 214px; padding-inline: 26px; }
   .sheet-inner{ max-inline-size: 760px; margin-inline: auto; }
   .sheet{ max-block-size: 90dvh; }
   .toc-inner{ max-inline-size: 560px; margin-inline: auto; }
@@ -2618,20 +3307,30 @@ html.theme-vt::view-transition-new(root){
     border-radius: 30px;
     box-shadow: 0 40px 80px -22px rgba(0,0,0,.7);
   }
-  .np::backdrop{
-    background: rgba(0,0,0,.6);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
+  /* the dialog is opened non-modally so the page stays live underneath it, which
+     means there is no ::backdrop to paint: on a wide screen the room is dimmed by
+     the scrim sibling instead, and frosted so the card reads as a device lying on
+     the page rather than a hole cut in it */
+  .np[open] ~ .np-scrim{
+    background: rgba(10,8,7,.58);
+    -webkit-backdrop-filter: blur(44px) saturate(1.2);
+    backdrop-filter: blur(44px) saturate(1.2);
+  }
+  .theme-light .np[open] ~ .np-scrim{ background: rgba(46,32,20,.28); }
+  /* the frost is dropped while the surface is in flight: a backdrop filter on a
+     layer whose opacity changes every frame is the one thing that makes the trip
+     stutter, and at those moments the scrim is transparent anyway */
+  .np.is-morph ~ .np-scrim,
+  .np.is-npdrag ~ .np-scrim,
+  .np.is-springing ~ .np-scrim{
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .np-inner{ padding-inline: 26px; }
   .np-pages{ block-size: clamp(230px, 38vh, 300px); }
 
   .short-copy{ max-inline-size: 720px; margin-inline: auto; }
   .short-actions{ inset-inline-end: max(16px, calc(50% - 344px)); }
-}
-
-@media (min-width: 1000px){
-  .grid{ grid-template-columns: repeat(5, 1fr); }
 }
 
 @media (max-width: 380px){
@@ -2650,16 +3349,9 @@ html.theme-vt::view-transition-new(root){
 }
 
 /* ---------- preferences ---------- */
-/* chrome behind a modal loses its blur: it is covered by the scrim and the
-   stacked backdrop-filters are pure cost while a sheet is open */
-body.has-modal .app-bar,
-body.has-modal .home-search,
-body.has-modal .glyph-btn,
-body.has-modal .dock-glass,
-body.has-modal .player{
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
+/* chrome behind a modal keeps its blur: switching it off while a sheet is open
+   made the dock and the bar re-frost in one frame as the sheet closed, which
+   reads as the page reloading */
 
 @media (prefers-reduced-transparency: reduce){
   .app-bar,
@@ -2667,6 +3359,7 @@ body.has-modal .player{
   .glyph-btn,
   .dock-glass,
   .player,
+  .np-scrim,
   .search-sheet,
   .shorts-circle,
   .shorts-hint,
@@ -2885,11 +3578,27 @@ body.has-player .toast{ bottom: calc(152px + var(--safe-bottom)); }
   font-weight: 600;
   color: var(--ink-2);
 }
-.seg button[aria-pressed="true"]{
-  /* iOS segmented control: a raised light segment in the track */
-  background: var(--surface);
-  color: var(--ink);
+.seg{ position: relative; }
+.seg button{ position: relative; z-index: 1; }
+/* the selected segment is a raised plate that slides between cells */
+.seg-thumb{
+  position: absolute;
+  z-index: 0;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: var(--r-pill);
+  background: var(--thumb);
   box-shadow: 0 .5px 3px rgba(0,0,0,.16), 0 0 0 .5px var(--line-soft);
+  pointer-events: none;
+}
+.seg-thumb.is-ready{
+  transition: transform var(--d-3) var(--spring), inline-size var(--d-3) var(--spring);
+}
+.seg button[aria-pressed="true"]{
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
 }
 .set-list{
   border-radius: 16px;
@@ -2951,6 +3660,26 @@ html.reduce-motion{ scroll-behavior: auto; }
   background: var(--line-soft);
 }
 .set-row span{ font-size: 15px; color: var(--ink); }
+/* inline text value on a settings row (display name) */
+.set-input{
+  inline-size: 150px;
+  min-block-size: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 15px;
+  text-align: end;
+  caret-color: var(--accent);
+}
+.set-input::placeholder{ color: var(--muted); }
+.set-input:focus-visible{
+  outline: 1.5px solid var(--link);
+  outline-offset: 5px;
+  border-radius: 4px;
+  color: var(--ink);
+}
 .set-row small{ font-size: 12px; color: var(--muted); }
 .set-row.is-confirm span{ color: var(--link); }
 .settings-note{
@@ -3024,7 +3753,7 @@ html.reduce-motion{ scroll-behavior: auto; }
   position: absolute;
   inset: 0 0 auto;
   block-size: 2px;
-  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, #fff 26%, transparent);
 }
 .player-fill span{
   display: block;
@@ -3085,6 +3814,9 @@ html.reduce-motion{ scroll-behavior: auto; }
   margin-block-start: 8px;
   font-size: 13.5px;
   line-height: 1.25;
+  /* the title keeps a two-line box even when it fits on one, so the author and
+     the rating line land on the same baseline across a row */
+  min-block-size: 2.5em;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -3150,16 +3882,28 @@ html.reduce-motion .grid-art.is-loading{ animation: none; }
    skip, swipe it down to sink into the dock's upper lip and disappear there */
 .player{
   touch-action: none;
-  translate: 0 var(--sink, 0px);
-  /* the visible slice is pinned to the dock's top edge: the bar sinks into
-     the slot instead of travelling over or through the dock */
-  clip-path: inset(0 0 max(0px, calc(var(--sink, 0px) - 8px)) 0);
-  transition: transform var(--d-2) var(--spring), opacity var(--d-2) var(--ease), --sink 260ms var(--spring);
+  will-change: translate, transform;
+  transition: transform var(--d-2) var(--spring), translate .26s var(--spring), opacity calc(90ms * var(--mo, 1)) linear;
 }
 .player.is-pdrag{ transition: none; }
 .player.is-dismissing{
-  --sink: 68px;
-  transition: --sink 300ms var(--spring);
+  translate: 0 78px;
+  transition: translate 300ms var(--spring);
+  pointer-events: none;
+}
+/* the bar leaves entirely the moment its cover lifts off: YouTube never shows
+   the mini player and the growing player at the same time, and leaving the
+   empty pill behind reads as the artwork being duplicated */
+/* the page's own bar stands down the instant the surface takes its box: the
+   surface is already there in every pixel, so a fade would only show the page's
+   bar through it */
+.player.is-morphing{
+  opacity: 0;
+  transition: none;
+}
+.player.is-hiding{
+  opacity: 0;
+  transition: opacity 100ms var(--ease-out);
   pointer-events: none;
 }
 /* the details hero drags like a second grabber — pull it down to minimize */
@@ -3191,5 +3935,248 @@ img{ -webkit-user-drag: none; user-drag: none; }
 #viewHome .sec-head{ padding: 0 var(--gutter) 10px; }
 #viewHome .sec-head h2{ font-size: 16px; letter-spacing: -.01em; }
 @media (min-width: 760px){
+  /* every home header sits on the same 640 column as the cards below it */
+  #viewHome .sec-head{
+    max-inline-size: 640px;
+    margin-inline: auto;
+    padding-inline: 0;
+  }
   .recent-list{ max-inline-size: 640px; margin-inline: auto; }
+  .genre-panel{ max-inline-size: 704px; margin-inline: auto; }
 }
+
+/* ---------- home shelves: categories, fresh chapters, completed ---------- */
+#catSec{ margin-block-start: 18px; }
+.cat-rail{
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px var(--gutter) 4px;
+  scrollbar-width: none;
+}
+.cat-rail::-webkit-scrollbar{ display: none; }
+.cat-item{
+  flex: 0 0 auto;
+  inline-size: 70px;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding-block: 2px;
+  text-align: center;
+}
+.cat-ic{
+  display: grid;
+  place-items: center;
+  inline-size: 58px;
+  block-size: 58px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--aura, var(--accent)) 16%, var(--surface));
+  color: color-mix(in oklab, var(--aura, var(--accent)) 60%, var(--ink));
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 6%, transparent);
+  transition: transform var(--d-2) var(--spring), background var(--d-2) var(--ease);
+}
+.cat-item:active .cat-ic{ transform: scale(.94); }
+.cat-item.is-all .cat-ic{ background: var(--surface-2); color: var(--ink-2); }
+.cat-ic svg{ inline-size: 23px; block-size: 23px; }
+.cat-name{
+  max-inline-size: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat-item[aria-pressed="true"] .cat-name{ color: var(--link); }
+.cat-item[aria-pressed="true"] .cat-ic{
+  background: color-mix(in oklab, var(--aura, var(--accent)) 26%, var(--surface));
+  color: color-mix(in oklab, var(--aura, var(--accent)) 72%, var(--ink));
+}
+
+.shelf-sec{ margin-block-start: 26px; }
+.shelf-rail{
+  display: flex;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--gutter);
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px var(--gutter) 4px;
+  scrollbar-width: none;
+}
+.shelf-rail::-webkit-scrollbar{ display: none; }
+.shelf-card{
+  flex: 0 0 128px;
+  inline-size: 128px;
+  scroll-snap-align: start;
+  text-align: start;
+}
+.shelf-art{
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--r-cover);
+  overflow: hidden;
+  background: linear-gradient(155deg,
+    color-mix(in oklab, var(--aura, var(--accent)) 11%, var(--surface-2)) 0%,
+    var(--surface-2) 58%,
+    color-mix(in oklab, var(--ink) 4%, var(--surface)) 100%);
+  box-shadow: var(--shadow-card);
+}
+.shelf-art img{
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  transition: transform var(--d-4) var(--ease-out);
+}
+.shelf-art::after{
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 .5px var(--edge);
+  pointer-events: none;
+}
+.shelf-card:active .shelf-art img{ transform: scale(.98); }
+.shelf-badge{
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(14,10,8,.72);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.shelf-title{
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-block-start: 8px;
+  font-size: 14px;
+  line-height: 1.28;
+  font-weight: 600;
+  letter-spacing: -.008em;
+  color: var(--ink);
+  min-block-size: 2.56em;
+}
+.shelf-meta{
+  display: block;
+  margin-block-start: 1px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shelf-meta .star{ color: var(--link); }
+
+
+/* ---------- one surface at both sizes ----------
+   The mini bar wears the player's own near-black surface instead of page glass.
+   The expansion is then a single surface growing, not a light page handing over
+   to a dark one, which is what made it read as two different pages. */
+.player{
+  /* the same surface as the player, box for box: at the bar's size the
+     gradient resolves to the bar's own look, so the handover changes nothing */
+  --np-aura: color-mix(in oklab, var(--aura, #2a1f17) 40%, #1c1c1e);
+  background:
+    radial-gradient(110% 54% at 50% -6%, color-mix(in oklab, var(--np-aura) 18%, transparent), transparent 62%),
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--np-aura) 9%, #1c1c1e) 0%,
+      color-mix(in oklab, var(--np-aura) 3%, #1a1a1c) 48%,
+      #161618 100%);
+  color: #f5f5f7;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    0 1px 2px rgba(0,0,0,.28),
+    0 14px 30px -18px rgba(0,0,0,.55),
+    inset 0 0 0 .5px rgba(255,255,255,.10),
+    inset 0 -0.5px 0 rgba(0,0,0,.3);
+}
+.player-meta strong{ color: #fff; }
+.player-meta small{ color: rgba(255,255,255,.6); }
+.player-meta small::before{ background: currentColor; }
+.player-btn{ color: #fff; }
+.player-fill span{ background: #fff; }
+/* on paper the bar is paper: the sheet it grows into is the same warm page, so
+   the bar must not stay the one black object on a light screen */
+.theme-light .player{
+  background:
+    radial-gradient(130% 64% at 50% -8%, color-mix(in oklab, var(--aura, #b07a3f) 34%, transparent), transparent 64%),
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--aura, #c9a06a) 12%, #fbf5ea) 0%,
+      color-mix(in oklab, var(--aura, #c9a06a) 6%, #f4ebdc) 48%,
+      #ebdfd0 100%);
+  color: #241b13;
+  box-shadow:
+    0 1px 2px rgba(60,40,20,.10),
+    0 14px 30px -18px rgba(60,40,20,.32),
+    inset 0 0 0 .5px rgba(25,17,10,.10);
+}
+.theme-light .player-meta strong,
+.theme-light .player-btn{ color: #241b13; }
+.theme-light .player-meta small{ color: color-mix(in srgb, #241b13 62%, transparent); }
+.theme-light .player-fill{ background: color-mix(in srgb, #241b13 22%, transparent); }
+.theme-light .player-fill span{ background: #241b13; }
+
+/* the transport anchors to the bottom of the screen instead of stacking under
+   the title, so a tall phone does not leave the player stranded up top */
+.np-controls{ margin-block-start: 18px; }
+/* the pills are what anchor to the bottom; anchoring the transport instead
+   tore a dead gap between the timeline and the controls */
+.np-actions{ margin-block-start: auto; margin-block-end: 2px; }
+
+/* the player fills a tall phone: the cover takes its share of the height, and
+   the column can compress instead of overflowing off the bottom */
+.np-pages{ block-size: clamp(190px, 40vh, 340px); }
+.np-art{ max-inline-size: min(78vw, 100%); }
+.np h2{ margin-block-start: 14px; }
+.np-inner{ min-block-size: 0; }
+
+/* the cover absorbs the free height, so on any phone the column is distributed
+   instead of leaving a void above the pills */
+.np-inner > .np-pages{
+  flex: 1 1 auto;
+  block-size: auto;
+  min-block-size: 170px;
+  max-block-size: 44vh;
+}
+.np-controls{ margin-block-start: 14px; }
+.np-actions{ margin-block-start: 14px; }
+
+/* the cover takes the remaining height instead of stopping at 44vh and leaving
+   a dead band under the pills */
+.np-inner > .np-pages{ max-block-size: none; }
+.np-art{ max-inline-size: min(86vw, 100%); }
+.np-actions{ padding-block-end: 4px; }
+
+/* bound the cover to the column and centre it: unconstrained it grew past the
+   gutter and sat off-centre */
+.np-inner > .np-pages{ max-block-size: 50vh; }
+.np-page{ align-items: center; }
+.np-art{ max-inline-size: min(84vw, 100%); }
+
+/* the spare height is shared between the sections instead of pooling under the
+   pills; the cover keeps a fixed share so it never outgrows the column */
+.np-inner{ justify-content: space-between; }
+.np-inner > .np-pages{ flex: 0 0 auto; block-size: clamp(190px, 40vh, 340px); max-block-size: none; }
+.np-art{ max-inline-size: min(78vw, 100%); }
+.np-controls{ margin-block-start: 0; }
+.np-actions{ margin-block-start: 0; padding-block-end: 0; }
+
+/* a larger share for the cover, so the column tightens up instead of reading
+   as one long stretch of empty space */
+.np-inner > .np-pages{ block-size: clamp(200px, 42vh, 360px); }
