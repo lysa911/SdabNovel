@@ -1162,7 +1162,6 @@ function buildCategories(){
     btn.type = "button";
     btn.className = "cat-item" + (it.tag ? "" : " is-all");
     btn.dataset.tag = it.tag || "";
-    if (it.tag) btn.style.setProperty("--aura", genreAura(it.tag));
     btn.setAttribute("aria-pressed", String((it.tag || null) === activeTag));
     const ic = document.createElement("span");
     ic.className = "cat-ic";
@@ -1180,7 +1179,16 @@ function buildCategories(){
     catRail.appendChild(btn);
   });
   enableDragScroll(catRail);
+  requestAnimationFrame(updateCatFade);
 }
+
+function updateCatFade(){
+  const overflow = catRail.scrollWidth > catRail.clientWidth + 1;
+  catRail.classList.toggle("has-overflow", overflow);
+  catRail.classList.toggle("is-end", !overflow || catRail.scrollLeft + catRail.clientWidth >= catRail.scrollWidth - 2);
+}
+catRail.addEventListener("scroll", updateCatFade, { passive: true });
+window.addEventListener("resize", updateCatFade);
 
 function shelfCard(b, note, badge){
   const el = document.createElement("button");
@@ -1282,13 +1290,19 @@ function buildDiscovery(){
 const searchOverlay = document.getElementById("searchOverlay");
 const searchInput = document.getElementById("searchInput");
 const searchResults = document.getElementById("searchResults");
+const searchClear = document.getElementById("searchClear");
 let searchHits = [];
 let searchHl = -1;
+
+function syncSearchClear(){
+  if (searchClear) searchClear.hidden = searchInput.value.length === 0;
+}
 
 function openSearch(){
   if (drawer.open) return;
   openSheet(searchOverlay);
   searchInput.value = "";
+  syncSearchClear();
   searchHits = [];
   searchHl = -1;
   searchEnter = true;
@@ -1326,6 +1340,7 @@ function matchBooks(q){
 let searchEnter = true;
 function renderSearch(){
   const q = searchInput.value;
+  syncSearchClear();
   searchHits = matchBooks(q);
   searchHl = -1;
   searchInput.setAttribute("aria-expanded", String(!!q.trim()));
@@ -1470,6 +1485,11 @@ function highlightSearch(i){
 }
 
 searchInput.addEventListener("input", renderSearch);
+searchClear.addEventListener("click", () => {
+  searchInput.value = "";
+  renderSearch();
+  searchInput.focus();
+});
 searchInput.addEventListener("keydown", e => {
   if (!searchHits.length) return;
   if (e.key === "ArrowDown"){ e.preventDefault(); highlightSearch((searchHl + 1) % searchHits.length); }
@@ -1488,6 +1508,7 @@ document.addEventListener("keydown", e => {
 searchOverlay.addEventListener("cancel", e => { e.preventDefault(); closeSearch(); });
 searchOverlay.addEventListener("close", () => {
   searchInput.value = "";
+  syncSearchClear();
   searchResults.innerHTML = "";
   searchInput.setAttribute("aria-expanded", "false");
   searchInput.removeAttribute("aria-activedescendant");
@@ -1998,8 +2019,7 @@ function paintPlayer(){
       setTimeout(() => np.classList.remove("is-turning"), 320);
     }
     setText(npLabel, `Chapter ${ch.no} · ${ch.t}`);
-    const bookIdx = books.findIndex(x => x.slug === b.slug);
-    const quote = shortsQuotes[(bookIdx < 0 ? 0 : bookIdx) % shortsQuotes.length];
+    const quote = quoteFor(b.slug);
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
     const readPct = Math.min(100, Math.max(0, (player.pos - ch.start) / ch.dur * 100));
@@ -3353,7 +3373,6 @@ function sampleStats(b){
   h = Math.abs(h);
   const listensN = 12 + ((h >> 4) % 380) + ((h >> 9) % 10) / 10;
   return {
-    rank: 3 + (h % 97),
     rating: (9 + (h % 9) / 10).toFixed(1),
     listensN,
     listens: listensN.toFixed(1) + "K",
@@ -3375,7 +3394,7 @@ function renderSheet(b){
     <div class="sheet-hero" style="--aura:${b.c}">
       <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" /></div>
       <div class="sheet-meta">
-        <p class="sheet-tags"><span class="sheet-rank">NO.${stats.rank}</span> ${b.tags.join(" · ")}</p>
+        <p class="sheet-tags">${b.tags.join(" · ")}</p>
         <h2 id="bookDetailTitle">${b.t}</h2>
         <p class="sheet-author">${b.a}</p>
       </div>
@@ -3760,26 +3779,28 @@ document.addEventListener("click", e => {
 }, true);
 
 /* ---------- shorts feed ---------- */
-const shortsQuotes = [
-  "He had nothing but a name, and even that the mountain tried to take.",
-  "Every immortal was once someone who refused to stay on their knees.",
-  "The sword does not remember who forged it. The hand does.",
-  "She married an emperor and learned the throne was a cage with golden bars.",
-  "Power is patient. It waits inside the quiet ones.",
-  "The system offered him a second life. It did not say whose.",
-  "They called it alchemy. He called it listening to the fire.",
-  "The fox counted its tails like years, and each one had a story.",
-  "A warlock trades everything he loves for one more page of the forbidden.",
-  "The beast master spoke once, and the whole forest answered.",
-  "Death came for him twice. The second time, he asked for tea.",
-  "He was born an extra in someone else's story. Then he rewrote the ending.",
-  "The vampire within him kept a ledger of every drop.",
-  "Some paths to immortality begin with a marriage, not a sword.",
-  "The hidden wife wore no crown, and outshone the court.",
-  "The sword god remembered every life he had lost. That was the blade.",
-  "She read the last page first. It said: you are not done.",
-  "The emperor's favorite poison was silence. He drank it daily."
-];
+const shortQuotes = {
+  "renegade-immortal": "He had nothing but a name, and even that the mountain tried to take.",
+  "remarried-empress": "She married an emperor and learned the throne was a cage with golden bars.",
+  "my-vampire-system": "The vampire within him kept a ledger of every drop.",
+  "hidden-marriage": "The hidden wife wore no crown, and outshone the court.",
+  "damn-reincarnation": "Every immortal was once someone who refused to stay on their knees.",
+  "the-martial-unity": "Power is patient. It waits inside the quiet ones.",
+  "armipotent": "The sword does not remember who forged it. The hand does.",
+  "master-of-none": "The system offered him a second life. It did not say whose.",
+  "the-god-eater": "In a world devoured by gods, one boy learned to bite back.",
+  "reborn-as-an-extra": "He was born an extra in someone else's story. Then he rewrote the ending.",
+  "death-and-me": "Death came for them twice. The second time, they asked for tea.",
+  "the-first-legendary-beast-master": "The beast master spoke once, and the whole forest answered.",
+  "reincarnated-as-a-fox-with-system": "The fox counted its tails like years, and each one had a story.",
+  "warlock-of-the-magus-world": "A warlock trades everything he loves for one more page of the forbidden.",
+  "the-knights-mysterious-maid": "A knight came home from war to find a maid who knew his estate better than he did.",
+  "sleeping-with-the-ceo": "One reckless contract, one ruthless CEO, and a deal never meant to become a life.",
+  "alchemy-emperor-of-the-divine-dao": "They called it alchemy. He called it listening to the fire.",
+  "path-to-immortality-begins-with-marriage": "Some paths to immortality begin with a marriage, not a sword.",
+  "reincarnation-of-the-strongest-sword-god": "The sword god remembered every life he had lost. That was the blade."
+};
+function quoteFor(slug){ return shortQuotes[slug] || synopses[slug] || ""; }
 const shortsFeed = document.getElementById("shortsFeed");
 const shortSlugs = books.map(b => b.slug).sort(() => Math.random() - 0.5);
 
@@ -3793,11 +3814,11 @@ function buildShort(slug, i){
   el.innerHTML = `
     <img class="short-bg" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" />
     <div class="short-shade" aria-hidden="true"></div>
+    <img class="short-art" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
     <div class="short-copy">
       <p class="short-kicker"><span class="short-idx">${String(i + 1).padStart(2, "0")}</span>Sample narration</p>
-      <p class="short-quote">${shortsQuotes[i % shortsQuotes.length]}</p>
+      <p class="short-quote">${quoteFor(b.slug)}</p>
       <button class="short-book" data-act="info" aria-label="${b.t} by ${b.a} — open details">
-        <span class="short-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" /></span>
         <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
         <span class="short-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
       </button>
@@ -3867,6 +3888,12 @@ document.getElementById("shortsShuffle").addEventListener("click", () => {
   buildShorts();
   const order = [...shortsFeed.querySelectorAll(".short")];
   order.sort(() => Math.random() - 0.5).forEach(s => shortsFeed.appendChild(s));
+  order.forEach((s, idx) => {
+    const idxEl = s.querySelector(".short-idx");
+    if (idxEl) idxEl.textContent = String(idx + 1).padStart(2, "0");
+    const b = bySlug[s.dataset.slug];
+    if (b) s.setAttribute("aria-label", `${b.t} — story ${idx + 1}`);
+  });
   shortsFeed.scrollTo({ top: 0 });
   currentShort = null;
   shortsFeed.querySelectorAll(".short").forEach(s => s.classList.remove("is-active"));

@@ -737,3 +737,23 @@ Kept from the attempt (quiet, no restructure):
 | Flick safety | a flick ending on a card swallows the stray click (immediate-click suppression verified); touch pointers bypass the engine so native panning is untouched |
 | Motion | view switches already enter with a fade + 6px rise (`viewIn`), per-tab scroll memory intact; related rail rebound on every sheet render via dataset guard |
 | Console | clean |
+
+## Premium polish pass — 2026-12-16
+
+| Check | Result |
+| --- | --- |
+| Dock geometry | `.dock-items` is a 3-column grid; at 390px the 366px capsule holds three equal 118px columns, item centres 77 / 195 / 313 (symmetric), item boxes 112×46; active thumb follows the real item width |
+| Dark accent contrast | `--accent #d24618` with white **4.54:1** (AA normal text), 4.63:1 against `#000`; dark `--thumb` now `#48484a` |
+| Shorts content | All 19 books have a slug-keyed quote; every rendered card matches `shortQuotes[slug]`, the player sample narration matches its book, and shuffle renumbers `.short-idx` + aria labels. Verified 19/19 before and after shuffle |
+| Shorts composition | At 390×844 the blurred backdrop is static, `.short-art` measures 215×286 at top 80, copy block sits below at bottom 88; no overlap. At 320×568 art shrinks to 40vw (≈128×171), copy clears it by 54–78px depending on quote length; zero overflow |
+| Shorts controls | Top circles, counter pill, action discs use dark glass fills (`rgba(10,10,12,.52–.58)`); bottom book chip is solid dark with no duplicate thumbnail; kicker is sentence case |
+| Search clear | Native WebKit cancel button hidden; custom 44px `#searchClear` appears on input (`true`), clears value to `""`, hides (`false`) and keeps focus. Screenshot review light + dark clean |
+| Categories | Unselected discs neutral `--surface` + hairline, selected accent tint/icon; overflow fade `.has-overflow:not(.is-end)` masks right edge, `.is-end` toggles at scroll end; zero horizontal page overflow |
+| Home hierarchy | Utility headers 16px; Today's pick / Top this week / Browse 20px; pick art 72px + sentence-case kicker; chart rows 58px (first 78), 10 rows retained; grid authors single-line ellipsis so rating lines align |
+| Library profile | Compact card measured **278px** high at 390 and 320 (was ~384); system type; Edit 44px; daily goal min 44px; at 390×844 the empty-state CTA clears the mini player and dock. At 320×568 CTA is below the fold (scrollable page expected) |
+| Details sheet | No `NO.53` badge or `sampleStats.rank`; tags sentence case; stats strip is flat between hairlines; related cards 112px with 2-line titles |
+| Player | Play disc neutral shadow; scrubber 44px hit, 5px track, 18px accent knob (`--fillcol: var(--accent)`), 12px tabular times; light + dark captures reviewed |
+| 320×568 geometry | Zero page overflow; home search 200×44, single line, switches to “Search books” at ≤350px; banner copy right edge 164 vs art left 173 (9px gap), art 117×156; Shorts gap positive; Library rank stays one line at 11px |
+| Desktop | 1440×1000: zero overflow, dock `149.33px × 3` symmetric, categories fit without overflow mask (`.has-overflow` false), header/search/hero aligned on 640px column |
+| Regression | `node --check app.js`, `node --check sw.js` clean; quote map 19/19; search clear; save → Library updated; category Xianxia → 3 books; player narration matched; SW cache `sdabnovel-v153` verified after reload; zero console/page errors |
+| Not changed | No new features, frameworks, or dependencies; cover art sources remain the original assets; no deploy or remote publish performed in this pass |

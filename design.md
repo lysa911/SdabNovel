@@ -7,6 +7,22 @@ wrong; fix it.
 Scope: static HTML + CSS + vanilla JS. No framework, no build step, no package
 manager, no test suite. Do not introduce one.
 
+> **Current system snapshot (2026-12-16).** The dated sections below preserve
+> the design history; where an older section conflicts with this snapshot or
+> with the newest dated pass, the snapshot and newest pass win. Current build:
+> warm-paper light (`#f5efe4`) and true-black dark, with grouped surfaces
+> (`#fffdf9` / `#1c1c1e`), one vermilion accent (`#cf4a17` light / `#d24618`
+> dark, both clearing 4.5:1 with white), and no secondary category colours.
+> System SF type carries all chrome; self-hosted Cormorant Garamond survives
+> only in the banner title and Today's pick title. The dock is a 3-tab floating
+> glass capsule on equal thirds with icon + label. Home section labels are
+> 16px for utility shelves and 20px for discovery moments. The Library reader
+> profile is a compact system-type card (52px seal, one stat row, daily goal,
+> compact weekly strip). Shorts uses a blurred aura backdrop, one crisp
+> centred 3:4 cover, solid dark-glass controls and quotes keyed to each book.
+> The details sheet has no fabricated rank badge. Search uses a custom iOS
+> clear control. Interactive targets clear 44px.
+
 ## The idea
 
 **A shelf at night.** The covers are the only artwork the app owns, so the
@@ -918,3 +934,63 @@ same list.
 transform`, no `inline-size` transition) and crossfades outline ⇄ filled glyphs
 that are stacked in one grid area, so selecting a tab changes no layout and no
 glyph pops.
+
+## Premium polish pass (2026-12-16)
+
+Brief: make the app feel more premium and less "AI slop" while keeping the
+iOS mobile-app language. The pass corrected shipped defects first, then
+removed decorative noise without adding a new feature or dependency.
+
+- **Dock alignment fixed.** Three tabs were sitting in a 4-column grid,
+  leaving an empty column on the right. `.dock-items` is now
+  `repeat(3, 1fr)`; measured item centres at 390px are 77 / 195 / 313 inside a
+  366px capsule, symmetric to the pixel. The selection thumb resizes and
+  translates from the real item boxes, so no JS change was needed.
+- **Contrast fixed.** Dark `--accent` moved from `#e04a1c` (4.07:1 with white)
+  to `#d24618` (4.54:1 with white, 4.63:1 against black). Dark `--thumb` moved
+  to `#48484a` so the segmented plate stays legible without the heavy mid-grey
+  slab.
+- **Categories de-slopped.** Unselected category discs are now neutral
+  `--surface` with a hairline; only the selected genre takes the accent tint
+  and icon colour. The genre `--aura` values no longer leak into the rail, and
+  an overflow mask fades the clipped edge until the rail reaches its end
+  (`.has-overflow` / `.is-end`, updated on scroll and resize).
+- **Home hierarchy sharpened.** Category, Fresh, Hidden gems and Completed
+  labels stay at 16px; Today's pick, Top this week and Browse sit at 20px.
+  Today's pick art grew 64 → 72px, its meta label lost all-caps tracking, and
+  its rating star now uses the accent. Chart rows tightened 64 → 58px (first
+  row 86 → 78px) with smaller covers and tabular numerals; all 10 entries stay.
+- **Library profile compacted.** The reader bookplate moved to system type,
+  shrank the seal 64 → 52px, tightened head/stats/goal/week spacing, removed
+  the extra divider above the local-profile note, and reduced the card to
+  about 278px high. At 390×844 the empty-state CTA now clears the mini player
+  and dock without scrolling. Edit and daily-goal targets are explicit 44px.
+- **Details sheet quieted.** Removed the fabricated `NO.53` rank chip and its
+  `sampleStats.rank` field; tags are sentence-case metadata. The filled stats
+  pill became a flat three-column typographic strip between two hairlines.
+  Related-rail cards widened to 112px and allow two title lines.
+- **Player material refined.** The play disc lost its coloured halo; the
+  scrubber is now a 44px control with a 5px track, an 18px accent knob and an
+  accent-filled progress segment. Times are 12px tabular.
+- **Search native leak removed.** WebKit's blue search-cancel glyph is hidden
+  and replaced with a real 44px clear button (`#searchClear`) inside the
+  field; it appears only when there is a query, clears in place and returns
+  focus to the input.
+- **Shorts rebuilt around crisp art.** Full-bleed text-heavy covers are now a
+  blurred 26px aura backdrop (`scale(1.16)` → `1.10` when active). Each story
+  shows a crisp 3:4 cover (`min(55vw, 220px)`, top 80px) and bottom copy over a
+  darkened gradient. Quote and book are now slug-keyed (`shortQuotes[slug]`),
+  fixing the book/quote mismatch in both Shorts and the player's sample text;
+  shuffle also renumbers `.short-idx` and each card's aria label. The bottom
+  book chip lost its duplicate thumbnail and glass blur (solid dark surface),
+  while top circles, action discs and the counter use dark glass fills so
+  contrast survives any cover. At ≤680px height the cover shrinks to 40vw and
+  the quote clamps to four lines.
+- **320px layout repaired.** Home search stays one line and swaps to
+  "Search books" at ≤350px (full wording returns above 350px). The banner
+  copy gets a 144px column with the cover centred at 117×156px, leaving a 9px
+  gap instead of colliding; cards stay 224px tall. Grid authors are single-line
+  ellipsised so rating rows align. Library rank tightens to 11px so it stays
+  on one line at 320px.
+- **Cache + docs.** Service worker cache bumped `sdabnovel-v152` → `v153`.
+  `quality-check.md` records the pass; no framework or dependency was added.

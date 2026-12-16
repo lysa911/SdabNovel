@@ -44,7 +44,8 @@
     <p class="bar-title" id="barTitle" aria-hidden="true">Discover</p><span class="brand-name">SdabNovel</span>
     <button class="home-search" id="homeSearch" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg>
-      <span>Search titles, authors, genres</span>
+      <span class="search-full">Search titles, authors, genres</span>
+      <span class="search-short">Search books</span>
     </button>
     <button class="glyph-btn" id="barSearch" type="button" aria-label="Search" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg>
@@ -208,10 +209,15 @@
 
 <dialog class="search-sheet" id="searchOverlay" aria-label="Search">
   <div class="search-bar">
-    <label class="search-field" for="searchInput">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
-      <input id="searchInput" type="search" placeholder="Search titles, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" enterkeyhint="search" />
-    </label>
+    <div class="search-field">
+      <label class="search-field-hit" for="searchInput">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
+        <input id="searchInput" type="search" placeholder="Search titles, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" enterkeyhint="search" />
+      </label>
+      <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M9 9l6 6M15 9 9 15" fill="none" stroke="var(--surface)" stroke-width="1.9" stroke-linecap="round"/></svg>
+      </button>
+    </div>
     <button class="text-btn" id="searchCancel" type="button">Cancel</button>
   </div>
   <div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div>
