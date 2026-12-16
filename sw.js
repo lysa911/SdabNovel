@@ -1,9 +1,9 @@
 /* SdabNovel offline shell.
    The shell (page, styles, script, manifest) is network-first with a short
    deadline — a launch runs the build that is live now — and falls back to the
-   precached copy when the network is slow or gone. Covers, icons and the font
-   are stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v155";
+   precached copy when the network is slow or gone. Covers and icons are
+   stale-while-revalidate: they never change under a fixed catalogue. */
+const CACHE = "sdabnovel-v156";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
@@ -28,6 +28,26 @@ const EXTRA = [
   "assets/covers/alchemy-emperor-of-the-divine-dao.webp",
   "assets/covers/path-to-immortality-begins-with-marriage.webp",
   "assets/covers/reincarnation-of-the-strongest-sword-god.webp",
+  "assets/covers/pride-and-prejudice.webp",
+  "assets/covers/the-great-gatsby.webp",
+  "assets/covers/frankenstein.webp",
+  "assets/covers/the-picture-of-dorian-gray.webp",
+  "assets/covers/jane-eyre.webp",
+  "assets/covers/moby-dick.webp",
+  "assets/covers/the-adventures-of-sherlock-holmes.webp",
+  "assets/covers/little-women.webp",
+  "assets/covers/meditations.webp",
+  "assets/covers/the-art-of-money-getting.webp",
+  "assets/covers/the-art-of-war.webp",
+  "assets/covers/the-richest-man-in-babylon.webp",
+  "assets/covers/the-science-of-getting-rich.webp",
+  "assets/covers/the-way-to-wealth.webp",
+  "assets/covers/acres-of-diamonds.webp",
+  "assets/covers/as-a-man-thinketh.webp",
+  "assets/covers/the-game-of-life-and-how-to-play-it.webp",
+  "assets/covers/essays.webp",
+  "assets/covers/short-works.webp",
+  "assets/covers/the-prophet.webp",
   "assets/icons/icon-192-v2.png",
   "assets/icons/icon-512-v2.png",
   "assets/icons/maskable-512-v2.png",

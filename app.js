@@ -1,14 +1,34 @@
 const C = "assets/covers/";
 
 const books = [
+  { slug:"pride-and-prejudice", t:"Pride and Prejudice", a:"Jane Austen", tags:["Classics","Romance"], c:"#7a563f", mins:720 },
+  { slug:"the-richest-man-in-babylon", t:"The Richest Man in Babylon", a:"George S. Clason", tags:["Business","Finance"], c:"#10243a", mins:240 },
+  { slug:"as-a-man-thinketh", t:"As a Man Thinketh", a:"James Allen", tags:["Motivation","Mindset"], c:"#c84a2f", mins:60 },
   { slug:"renegade-immortal", t:"Renegade Immortal", a:"Er Gen", tags:["Xianxia","Adventure"], c:"#3a6c50" },
-  { slug:"remarried-empress", t:"Remarried Empress", a:"Alpha Tart", tags:["Drama","Josei"], c:"#ae6b31" },
+  { slug:"the-science-of-getting-rich", t:"The Science of Getting Rich", a:"Wallace D. Wattles", tags:["Business","Wealth","Motivation"], c:"#0b2b27", mins:150 },
+  { slug:"meditations", t:"Meditations", a:"Marcus Aurelius", tags:["Classics","Motivation","Stoicism"], c:"#6e4b3e", mins:450 },
   { slug:"my-vampire-system", t:"My Vampire System", a:"Jksmanga", tags:["Action","Sci-fi"], c:"#633d36" },
+  { slug:"the-art-of-money-getting", t:"The Art of Money Getting", a:"P. T. Barnum", tags:["Business","Wealth"], c:"#5a351f", mins:180 },
+  { slug:"the-great-gatsby", t:"The Great Gatsby", a:"F. Scott Fitzgerald", tags:["Classics","Fiction"], c:"#1d5c82", mins:285 },
+  { slug:"the-prophet", t:"The Prophet", a:"Kahlil Gibran", tags:["Motivation","Poetry","Classics"], c:"#5c2b27", mins:120 },
+  { slug:"frankenstein", t:"Frankenstein", a:"Mary Shelley", tags:["Classics","Sci-fi"], c:"#5b3140", mins:510 },
+  { slug:"remarried-empress", t:"Remarried Empress", a:"Alpha Tart", tags:["Drama","Josei"], c:"#ae6b31" },
+  { slug:"the-art-of-war", t:"The Art of War", a:"Sun Tzu", tags:["Business","Strategy","Classics"], c:"#a57634", mins:90 },
+  { slug:"the-game-of-life-and-how-to-play-it", t:"The Game of Life and How to Play It", a:"Florence Scovel Shinn", tags:["Motivation","Mindset"], c:"#2a4265", mins:120 },
+  { slug:"the-picture-of-dorian-gray", t:"The Picture of Dorian Gray", a:"Oscar Wilde", tags:["Classics","Philosophy"], c:"#59412f", mins:540 },
   { slug:"hidden-marriage", t:"Hidden Marriage", a:"Jiong Jiong You Yao", tags:["Drama","Mature"], c:"#364db5" },
+  { slug:"acres-of-diamonds", t:"Acres of Diamonds", a:"Russell H. Conwell", tags:["Business","Motivation"], c:"#1f6f68", mins:75 },
+  { slug:"essays", t:"Essays", a:"Ralph Waldo Emerson", tags:["Motivation","Philosophy","Classics"], c:"#657048", mins:600 },
   { slug:"damn-reincarnation", t:"Damn Reincarnation", a:"Mogma", tags:["Fantasy","Action"], c:"#835f1e" },
+  { slug:"short-works", t:"Short Works", a:"Epictetus", tags:["Motivation","Stoicism","Classics"], c:"#7b5a43", mins:360 },
+  { slug:"jane-eyre", t:"Jane Eyre", a:"Charlotte Brontë", tags:["Classics","Romance"], c:"#4d4f44", mins:1140 },
   { slug:"the-martial-unity", t:"The Martial Unity", a:"Lord_Streak", tags:["Martial Arts","Xuanhuan"], c:"#76523f" },
+  { slug:"the-way-to-wealth", t:"The Way to Wealth", a:"Benjamin Franklin", tags:["Business","Finance","Strategy"], c:"#2b4058", mins:45 },
+  { slug:"moby-dick", t:"Moby-Dick", a:"Herman Melville", tags:["Classics","Adventure"], c:"#71734d", mins:1260 },
   { slug:"armipotent", t:"Armipotent", a:"HotIce", tags:["Action","Adventure"], c:"#a94a25" },
+  { slug:"the-adventures-of-sherlock-holmes", t:"The Adventures of Sherlock Holmes", a:"Arthur Conan Doyle", tags:["Classics","Mystery"], c:"#6d2c23", mins:660 },
   { slug:"master-of-none", t:"Master Of None", a:"1King_Rep1", tags:["Fantasy","Comedy"], c:"#854747" },
+  { slug:"little-women", t:"Little Women", a:"Louisa May Alcott", tags:["Classics","Drama"], c:"#8b5a44", mins:1080 },
   { slug:"the-god-eater", t:"The God Eater", a:"DMadLord", tags:["Sci-fi","Dark"], c:"#ca4f21" },
   { slug:"reborn-as-an-extra", t:"Reborn as an Extra", a:"Calm_Mountains", tags:["Action","School Life"], c:"#ae4b20" },
   { slug:"death-and-me", t:"Death… And Me", a:"Suiyan", tags:["Fantasy","Reincarnation"], c:"#824846" },
@@ -25,15 +45,36 @@ const books = [
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
 
 const synopses = {
+  "pride-and-prejudice": "Elizabeth Bennet has a sharp wit and no patience for pride. Fitzwilliam Darcy has a fortune, a title and a great deal to learn about first impressions.",
+  "the-richest-man-in-babylon": "In ancient Babylon, a poor scribe asks a wealthy merchant a simple question: how does money work? The answer becomes a set of enduring lessons in saving, investing and living below your means.",
+  "as-a-man-thinketh": "James Allen's compact meditation on how thought shapes character, circumstance and purpose — a quiet classic built for rereading.",
   "renegade-immortal": "A boy with mediocre talent claws his way onto the path of immortality.",
-  "remarried-empress": "Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling.",
+  "the-science-of-getting-rich": "Wallace D. Wattles treats prosperity as a science of clear thought, gratitude and purposeful action in this foundational New Thought text.",
+  "meditations": "Private notes from a Roman emperor to himself: practical reflections on discipline, mortality, duty and keeping the mind steady in a turbulent world.",
   "my-vampire-system": "Everyone gains a vampire-like system at sixteen. Quinn gets the weakest one — and makes it terrifying.",
+  "the-art-of-money-getting": "P. T. Barnum distills a lifetime of showmanship and enterprise into plain rules for choosing work, avoiding debt and building a reputation worth keeping.",
+  "the-great-gatsby": "A mysterious millionaire fills his Long Island mansion with music and strangers, all for a green light across the bay that keeps moving farther away.",
+  "the-prophet": "Kahlil Gibran's poetic sequence on love, work, freedom and loss — wisdom offered as a farewell before a ship returns to sea.",
+  "frankenstein": "Victor Frankenstein gives life to a creature made from death, then abandons it. What follows is less a monster story than a reckoning with creation and responsibility.",
+  "remarried-empress": "Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling.",
+  "the-art-of-war": "Sun Tzu's thirteen compact chapters on preparation, position and psychology remain a sharp manual for strategy far beyond the battlefield.",
+  "the-game-of-life-and-how-to-play-it": "Florence Scovel Shinn's 1925 classic applies intuition, speech and faith to everyday life, arguing that what we habitually expect becomes the pattern we live.",
+  "the-picture-of-dorian-gray": "A beautiful young man wishes that his portrait would age instead of him. As the painting records every choice, Dorian tests how far a charmed life can go.",
   "hidden-marriage": "A stay-at-home mother returns to the spotlight, hiding the father of her children from the entire entertainment industry.",
+  "acres-of-diamonds": "Russell H. Conwell's famous lecture argues that opportunity is usually found by looking closely at the ground already under our feet.",
+  "essays": "Ralph Waldo Emerson's essential essays, including ‘Self-Reliance’ and ‘Compensation’, invite the reader to trust conscience, act with conviction and live from principle.",
   "damn-reincarnation": "A demon king, killed at the height of his power, wakes in a body barely able to hold a blade — and trains it into a legend.",
+  "short-works": "George Long's translation of Epictetus gathers the Enchiridion and related writings into a practical manual for separating what is in our power from what is not.",
+  "jane-eyre": "Orphaned and overlooked, Jane Eyre becomes a governess at Thornfield Hall — and finds a love that asks her to surrender everything she knows about herself.",
   "the-martial-unity": "A young fighter is reborn into a world where martial arts rule everything and experience is the only currency of survival.",
+  "the-way-to-wealth": "Benjamin Franklin's Poor Richard turns thrift, industry and patience into a brisk set of maxims for building prosperity without losing integrity.",
+  "moby-dick": "Ishmael signs aboard the Pequod under Captain Ahab, whose hunt for the white whale turns the open sea into an obsession with no horizon.",
   "armipotent": "A soldier thrown into a doomed second life picks the one path the world forgot — and gets the last laugh.",
+  "the-adventures-of-sherlock-holmes": "Twelve cases from Baker Street: Holmes reads clues that others miss, while Dr. Watson turns each puzzle into one of literature's great adventures.",
   "master-of-none": "Rein solves other people's impossible quests for a price, and every price is paid in full.",
+  "little-women": "Meg, Jo, Beth and Amy grow up through work, art, friendship and loss in a New England household that feels small on the outside and boundless within.",
   "the-god-eater": "In a world devoured by gods, one boy is born to bite back.",
+  "reborn-as-an-extra": "Reborn into the story he was reading, an overlooked extra decides the plot has room for one more author.",
   "death-and-me": "Reincarnated as twins with a system built for two, death is the only thing they cannot outrun.",
   "the-first-legendary-beast-master": "Eusebio awakens the power to command beasts in a world that hunts them — and the first legend answers his call.",
   "reincarnated-as-a-fox-with-system": "A man dies and wakes as a fox in a world where only humans get stronger — until his system says otherwise.",
@@ -45,12 +86,52 @@ const synopses = {
   "reincarnation-of-the-strongest-sword-god": "The game that ruled a generation shuts down — and its greatest player wakes up ten years in the past."
 };
 
-const chapters = [
-  "The Boy Who Would Not Die","A Debt of Rice and Blood","The First Taste of Qi","Mount Hua's Hidden Gate",
-  "A Letter From the Capital","The Price of Silence","Sword Beneath Snow","Ten Years in a Breath",
-  "The Long Way Home","Ash of the Old Sect","A Name Spoken Twice","What the River Remembers",
-  "The Heavens Look Away","The Long Way Home","Two Kinds of Mercy","A Debt Repaid"
-];
+/* Every title has its own table of contents. No sample-chapter list is shared
+   between books, so opening a second title never repeats the first one's arc. */
+const chapterSets = {
+  "pride-and-prejudice": ["The Arrival at Netherfield","First Impressions","The Meryton Assembly","Letters from Netherfield","The Proposal at Hunsford","Pemberley","Lydia's Secret","Marriage and Reconciliation"],
+  "the-richest-man-in-babylon": ["The Man Who Wanted Gold","The Richest Man in Babylon","Seven Cures for a Lean Purse","Meet the Goddess of Good Luck","The Five Laws of Gold","The Gold Lender of Babylon","The Walls of Babylon","The Clay Tablets from Babylon"],
+  "as-a-man-thinketh": ["Thought and Character","Effect of Thought on Circumstances","Thought and Health","Thought and Ambition","Thought and Purpose","The Factor of Thought in Achievement","Visions and Ideals","Serenity"],
+  "renegade-immortal": ["Wang Lin Leaves the Village","A Talent Divided","The Cave of the Ancestor","First Blood on Molan","The Sect's Secret","Tianmen Refined","The Path of Dao","Return to the Mountain"],
+  "the-science-of-getting-rich": ["The Right to Be Rich","There Is a Science of Getting Rich","The First Principle","Increasing Life","How Riches Come to You","Gratitude","Thinking in the Certain Way","Acting in the Certain Way","Efficient Action","Getting into the Right Business","The Impression of Increase","The Advancing Man"],
+  "meditations": ["Book I: Debts and Lessons","Book II: The Field of the Present","Book III: Discipline of Perception","Book IV: The Inner Citadel","Book V: The Common Good","Book VI: The Art of Living","Book VIII: Character and Reputation","Book XII: The Last Exhortation"],
+  "my-vampire-system": ["Sixteen and Marked","The Weakest System","Bloodlines in the Dark","Quinn's First Night","The Academy Trials","A Hunger Awakened","The Ancestor's Bargain","The System Evolves"],
+  "the-art-of-money-getting": ["Don't Mistake Your Vocation","Select the Right Location","Avoid Debt","Persevere","Do It with All Your Might","Use the Best Tools","Learn Something Useful","Let Hope Predominate","Advertise Your Business","Be Polite and Kind","Preserve Your Integrity"],
+  "the-great-gatsby": ["In My Younger and More Vulnerable Years","The Valley of Ashes","The Party at West Egg","A Luncheon in Manhattan","A Tea at Nick's Cottage","The Plaza Hotel","The Death of Myrtle Wilson","The Green Light"],
+  "the-prophet": ["The Coming of the Ship","On Love","On Marriage","On Children","On Work","On Joy and Sorrow","On Friendship","On Freedom","On Death","The Farewell"],
+  "frankenstein": ["Letter I: To Mrs. Saville","The Creation","The Creature's Awakening","The Story of the De Laceys","The Hartz Mountains","The Orkneys","The Final Chase","The Arctic"],
+  "remarried-empress": ["The Empress's Last Evening","A Divorce in the Palace","The Western Kingdom's Offer","Navier Reclaims Her Name","The New Alliance","The Emperor's Regret","The Court Reassembles","A Crown Chosen Freely"],
+  "the-art-of-war": ["Laying Plans","Waging War","Attack by Stratagem","Tactical Dispositions","Energy","Weak Points and Strong","Maneuvering","Variation in Tactics","The Army on the March","Terrain","The Nine Situations","The Attack by Fire","The Use of Spies"],
+  "the-game-of-life-and-how-to-play-it": ["The Game of Life","The Law of Prosperity","The Power of the Word","The Law of Nonresistance","The Law of Karma","The Law of Forgiveness","The Law of Love","Intuition or Guidance"],
+  "the-picture-of-dorian-gray": ["The Studio of Basil Hallward","The Portrait","A Season in London","The Yellow Book","The Death of Sibyl Vane","The Picture in the Attic","The Confession of Basil","The Last Portrait"],
+  "hidden-marriage": ["The Mother Returns","A Secret Off Camera","The First Audition","The Headlines Turn","The Father's Promise","The Red Carpet","The Truth on Stage","A Family in the Spotlight"],
+  "acres-of-diamonds": ["The Acres of Diamonds","The Oil Boom","The Professor's Question","The Farm in Pennsylvania","What Are You Looking For?","The Diamond Mine","Opportunity at Home","The True Riches"],
+  "essays": ["History","Self-Reliance","Compensation","Spiritual Laws","Love","Friendship","Prudence","The Over-Soul"],
+  "damn-reincarnation": ["The Demon King Falls","A Body Too Fragile","Training from Zero","The Sword Remembers","The Academy Selection","The Price of Power","A Crown in Ashes","Reincarnated to Rule"],
+  "short-works": ["The Things in Our Power","Desire and Aversion","Judgments","Freedom","The Nature of Good and Evil","Duty","Ourselves","Final Maxims"],
+  "jane-eyre": ["Gateshead Hall","Lowood School","Thornfield","The Laughter in the Attic","The Wedding That Never Was","Moor House","The Return to Ferndean","Reader, I Married Him"],
+  "the-martial-unity": ["A Second Life Begins","The Martial World","First Lesson in Qi","The Experience Well","The Academy Tryout","A Rival's Challenge","The Broken Technique","The Unity Awakens"],
+  "the-way-to-wealth": ["A Word to the Reader","Industry","Frugality","Pride and Appearances","Debt","Sloth","Taxes and Time","The Way to Wealth"],
+  "moby-dick": ["Call Me Ishmael","The Spouter-Inn","The Whiteness of the Whale","The Pequod Sets Sail","The Quarter-Deck","The First Lowering","The Chase","And I Only Am Escaped Alone to Tell Thee"],
+  "armipotent": ["The Soldier's Last Stand","A Doomed Second Life","The System's Offer","The Desert Campaign","The First Command","An Army of One","The Path Not Taken","The Last Laugh"],
+  "the-adventures-of-sherlock-holmes": ["A Scandal in Bohemia","The Red-Headed League","A Case of Identity","The Boscombe Valley Mystery","The Five Orange Pips","The Man with the Twisted Lip","The Blue Carbuncle","The Speckled Band"],
+  "master-of-none": ["The Clearing in the Woods","A Problem for Hire","The Master's Fee","The Goblin Contract","The Tomb Beneath","The Cursed Ledger","The Last Clause","Paid in Full"],
+  "little-women": ["The Pilgrim's Progress","A Merry Christmas","The Laurence Boy","Jo's Writing Desk","The Pickwick Portfolio","Meg's Wedding","Beth's Piano","Under the Umbrella"],
+  "the-god-eater": ["A World Devoured","Born to Bite Back","The First Hunger","The Fallen Temple","God's Remains","The City Below","The Feast of Echoes","The Last Maw"],
+  "reborn-as-an-extra": ["Another Life, Same School","The Extra Appears","The Script Changes","The First Alteration","A Rival's Route","The Unwritten Scene","The Climax Rewritten","The Author's Choice"],
+  "death-and-me": ["Two Souls, One System","The Second Reincarnation","Twins in the Dark","The First Hunt","A Debt to Death","The Silent Road","What the Dead Remember","Not Today"],
+  "the-first-legendary-beast-master": ["The Beast Call","Eusebio's Bargain","The Forest Answers","First Bond","The Hunted Pack","The Ancient's Mark","The Legend Awakens","Where Beasts Bow"],
+  "reincarnated-as-a-fox-with-system": ["A Man in a Fox's Body","The Forest Outcast","System Online","The First Evolution","Men with Iron","The Glowing Path","Nine Tails Rising","Above the Canopy"],
+  "warlock-of-the-magus-world": ["The Scientist's Death","A New Bloodline","The Magus Academy","The First Experiment","A Rival's Notes","The Abyss Trial","The Price of Knowledge","The Warlock's Ascension"],
+  "the-knights-mysterious-maid": ["The Knight Comes Home","A Maid at the Gate","The House in Order","The Missing Letter","The Locked East Wing","An Old Promise","War at the Door","The Lady's Secret"],
+  "sleeping-with-the-ceo": ["One Reckless Contract","The Corner Office","A Deal at Midnight","The Public Story","The Family Dinner","Terms and Conditions","The Secret Leaks","A Life Beyond the Ink"],
+  "alchemy-emperor-of-the-divine-dao": ["An Emperor Falls","A Discarded Heir Wakes","The First Furnace","Pills of the Outer World","The Clan's Trial","The Divine Flame","The Throne of Alchemy","A New Dynasty"],
+  "path-to-immortality-begins-with-marriage": ["The Weakest Candidate","A Proposal to Danger","The Marriage Rite","The Cultivation Trial","The Sage's Map","The Temple Gate","A Partner in Battle","The Long Path Home"],
+  "reincarnation-of-the-strongest-sword-god": ["The Server Shuts Down","Ten Years Back","The New Character","The Sword God's Return","A Guild Reborn","The First Tournament","The Final Boss","Beyond the Game"]
+};
+
+function chaptersFor(slug){ return chapterSets[slug] || chapterSets["renegade-immortal"]; }
+const chapters = chapterSets["renegade-immortal"];
 
 const MOTION_KEY = "sdabnovel-motion";
 function readMotionPref(){
@@ -396,12 +477,7 @@ const genreHead = document.querySelector(".genre-sec .sec-head");
 const gridEl = document.getElementById("bookGrid");
 const gridCount = document.getElementById("gridCount");
 let activeTag = null;
-
-function topTags(n){
-  const counts = new Map();
-  books.forEach(b => b.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n).map(e => e[0]);
-}
+const FEATURED_TAGS = ["Classics","Business","Motivation","Fantasy","Romance","Sci-fi","Action","Adventure"];
 
 function genreBooks(tag){ return books.filter(b => b.tags.includes(tag)); }
 
@@ -413,7 +489,20 @@ const GENRE_ICONS = {
   Drama: '<path d="M4 6h16v6a8 8 0 0 1-16 0z"/><path d="M9 10.4h.01M15 10.4h.01"/><path d="M9.5 13.6q2.5 2.4 5 0"/>',
   Romance: '<path d="M12 20s-6.5-4.2-8.4-8A4.9 4.9 0 0 1 12 7.6 4.9 4.9 0 0 1 20.4 12c-1.9 3.8-8.4 8-8.4 8z"/>',
   "Sci-fi": '<circle cx="12" cy="12" r="4.4"/><ellipse cx="12" cy="12" rx="9.2" ry="3.4" transform="rotate(-22 12 12)"/>',
-  Xianxia: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a4.25 4.25 0 0 1 0 8.5 4.25 4.25 0 0 0 0 8.5"/><path d="M12 7.7h.01M12 16.3h.01"/>'
+  Xianxia: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a4.25 4.25 0 0 1 0 8.5 4.25 4.25 0 0 0 0 8.5"/><path d="M12 7.7h.01M12 16.3h.01"/>',
+  Classics: '<path d="M4 5.5c2.7-.8 5.3-.2 8 1.2 2.7-1.4 5.3-2 8-1.2v12.5c-2.7-.7-5.3-.1-8 1.3-2.7-1.4-5.3-2-8-1.3z"/><path d="M12 6.7v12.6"/>',
+  Business: '<rect x="3.5" y="7" width="17" height="12" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12h17"/>',
+  Motivation: '<path d="M12 21c3.5 0 6-2.6 6-6 0-2.3-1.2-4.4-3.5-6.2-.2 1.5-.9 2.7-2 3.8.2-3.4-1.1-7.2-4.5-9.6.2 3.2-.8 5.6-2.1 7.4C5.1 11.9 5 13.8 5 15c0 3.4 2.7 6 7 6Z"/><path d="M12 17.5c1.5-.4 2.3-1.6 2.2-3.1"/>',
+  Philosophy: '<path d="M8.8 17.5h6.4M9.8 20.5h4.4M8 15.8A6.2 6.2 0 1 1 16 15.8c-.7.6-1.1 1.4-1.2 2.2H9.2c-.1-.8-.5-1.6-1.2-2.2Z"/>',
+  Stoicism: '<path d="M4 9.5 12 4l8 5.5M5.5 10v8.5M9.5 10v8.5M14.5 10v8.5M18.5 10v8.5M4 20h16"/>',
+  Finance: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.8-1.5-1.2-2.8-1.2-1.7 0-2.8.8-2.8 2 0 1.4 1.2 1.8 2.8 2.1 1.7.3 2.8.8 2.8 2.2 0 1.3-1.2 2.2-2.9 2.2-1.4 0-2.5-.5-3-1.4M12 6.4v11.2"/>',
+  Wealth: '<path d="M4 8.5h16v11H4zM7 8.5V6.8A1.8 1.8 0 0 1 8.8 5h6.4A1.8 1.8 0 0 1 17 6.8v1.7M12 11.5v5M14.2 12.5c-.3-.5-.9-.8-1.8-.8-1 0-1.8.5-1.8 1.2 0 .9.7 1.2 1.8 1.4 1.1.2 1.8.6 1.8 1.4 0 .8-.8 1.3-1.8 1.3-.9 0-1.6-.3-1.9-.9"/>',
+  Strategy: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/>',
+  Mindset: '<path d="M9.5 20v-3.1a7 7 0 1 1 6.8-8.9c.8.6 1.4 1.5 1.7 2.5l1.5.8-1.4 1.5.2 2.2h-2.7V18l-2 2z"/>',
+  Mystery: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4M8.7 10.8a2.1 2.1 0 1 1 3.4 1.6c-.8.6-1.1 1-1.1 1.9M10.9 16h.01"/>',
+  Poetry: '<path d="M19 4c-7 1-11 5-12 11L4 20l5-3c5-1 9-5 10-13Z"/><path d="M8 16l7-7"/>',
+  Economics: '<path d="M4 19h16M6 16l4-5 3 2 5-7"/><path d="M15 6h3v3"/>',
+  Success: '<path d="M12 3.5l2.5 5.2 5.8.8-4.2 4 1 5.8-5.1-2.8-5.1 2.8 1-5.8-4.2-4 5.8-.8z"/>'
 };
 const GENRE_ICON_DEFAULT = '<path d="M6 4h12v16l-6-4-6 4z"/>';
 
@@ -500,7 +589,7 @@ function buildGenreTabs(){
   genreRail.innerHTML = "";
   genreRail.appendChild(genreThumb);
   genreRail.appendChild(genreTab("", () => setGenre(null)));
-  topTags(7).forEach(tag => {
+  FEATURED_TAGS.forEach(tag => {
     genreRail.appendChild(genreTab(tag, () => setGenre(tag === activeTag ? null : tag)));
   });
   genreRail.addEventListener("scroll", updateRailFade, { passive: true });
@@ -525,7 +614,7 @@ const homeSearchBtn = document.getElementById("homeSearch");
 homeSearchBtn.addEventListener("click", () => openSearch());
 
 /* ---------- featured banner: a compact, rotating shelf of wide cards ---------- */
-const featured = ["renegade-immortal", "my-vampire-system", "remarried-empress", "hidden-marriage", "the-god-eater"];
+const featured = ["pride-and-prejudice", "the-richest-man-in-babylon", "as-a-man-thinketh", "renegade-immortal", "meditations"];
 const bannerTrack = document.getElementById("bannerTrack");
 const bannerDots = document.getElementById("bannerDots");
 let bannerIdx = 0;
@@ -1157,7 +1246,7 @@ const CAT_ALL_ICON = '<rect x="4.5" y="4.5" width="6" height="6" rx="1.6"/><rect
 
 function buildCategories(){
   const items = [{ tag: null, name: "All books", icon: CAT_ALL_ICON }]
-    .concat(topTags(7).map(t => ({ tag: t, name: t, icon: GENRE_ICONS[t] || GENRE_ICON_DEFAULT })));
+    .concat(FEATURED_TAGS.map(t => ({ tag: t, name: t, icon: GENRE_ICONS[t] || GENRE_ICON_DEFAULT })));
   catRail.innerHTML = "";
   items.forEach(it => {
     const btn = document.createElement("button");
@@ -1236,10 +1325,21 @@ function doneCard(b){
 
 function buildShelves(){
   const shelf = books.map(b => ({ b, s: sampleStats(b) }));
-  /* latest updates: the newest chapters first (0-2 days old) */
+  /* latest updates: five fresh rows, led by one from each lead shelf so a
+     single category never fills the whole list */
   const fresh = shelf.filter(x => x.s.fresh <= 2).sort((a, b) => a.s.fresh - b.s.fresh || b.s.listensN - a.s.listensN);
+  const freshPicked = [];
+  FEATURED_TAGS.forEach(tag => {
+    if (freshPicked.length >= 5) return;
+    const hit = fresh.find(x => x.b.tags.includes(tag) && !freshPicked.includes(x));
+    if (hit) freshPicked.push(hit);
+  });
+  for (const item of fresh){
+    if (freshPicked.length >= 5) break;
+    if (!freshPicked.includes(item)) freshPicked.push(item);
+  }
   freshRail.innerHTML = "";
-  fresh.slice(0, 5).forEach(({ b, s }) => freshRail.appendChild(updateRow(b, s)));
+  freshPicked.forEach(({ b, s }) => freshRail.appendChild(updateRow(b, s)));
   /* explore: hidden gems and completed stories share one compact module */
   const gems = shelf.slice().sort((a, b) => a.s.listensN - b.s.listensN).slice(0, 6);
   const done = shelf.filter(x => x.s.done).sort((a, b) => b.s.listensN - a.s.listensN);
@@ -1308,7 +1408,7 @@ function buildDiscovery(){
       <span class="pick-main">
         <span class="pick-kicker"><b>Today's pick</b> · ${pick.tags[0]}</span>
         <strong class="pick-title">${pick.t}</strong>
-        <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} web novel by ${pick.a}.`}</span>
+        <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} book by ${pick.a}.`}</span>
         <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
       </span>
     </button>`;
@@ -1384,7 +1484,8 @@ function matchBooks(q){
   return books.filter(b =>
     b.t.toLowerCase().includes(s) ||
     b.a.toLowerCase().includes(s) ||
-    b.tags.some(t => t.toLowerCase().includes(s))
+    b.tags.some(t => t.toLowerCase().includes(s)) ||
+    (synopses[b.slug] || "").toLowerCase().includes(s)
   ).slice(0, 8);
 }
 
@@ -1721,12 +1822,14 @@ function hashStr(s){
 const metaCache = new Map();
 function metaFor(slug){
   if (metaCache.has(slug)) return metaCache.get(slug);
-  const total = 5 * 3600 + (hashStr(slug + "dur") % (4 * 3600));
-  const raw = chapters.map((_, i) => 1 + (hashStr(slug + "c" + i) % 1000) / 1000);
+  const b = bySlug[slug];
+  const total = b && Number.isFinite(b.mins) ? Math.round(b.mins * 60) : 5 * 3600 + (hashStr(slug + "dur") % (4 * 3600));
+  const titles = chaptersFor(slug);
+  const raw = titles.map((_, i) => 1 + (hashStr(slug + "c" + i) % 1000) / 1000);
   const sum = raw.reduce((a, b) => a + b, 0);
   let acc = 0;
-  const list = chapters.map((t, i) => {
-    const dur = Math.round(raw[i] / sum * total);
+  const list = titles.map((t, i) => {
+    const dur = i === titles.length - 1 ? total - acc : Math.round(raw[i] / sum * total);
     const ch = { no: i + 1, t, start: acc, dur };
     acc += dur;
     return ch;
@@ -3438,7 +3541,8 @@ function sampleStats(b){
 function renderSheet(b){
   const isSaved = savedSlugs.has(b.slug);
   const stats = sampleStats(b);
-  const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} web novel by ${b.a}. A full synopsis has not been added.`;
+  const chapterList = chaptersFor(b.slug);
+  const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <button class="sheet-close" id="drawerClose" aria-label="Close details">
@@ -3455,7 +3559,7 @@ function renderSheet(b){
     <div class="sheet-stats" role="group" aria-label="Sample figures">
       <div class="sheet-stat"><b>${stats.rating}</b><span>Rating</span></div>
       <div class="sheet-stat"><b>${stats.listens}</b><span>Listens</span></div>
-      <div class="sheet-stat"><b>${chapters.length}</b><span>Chapters</span></div>
+      <div class="sheet-stat"><b>${chapterList.length}</b><span>Chapters</span></div>
     </div>
     <div class="sheet-actions">
       <button class="btn-demo" id="drawerPlay">
@@ -3476,7 +3580,7 @@ function renderSheet(b){
     <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}
     <h3 class="sub-head">Sample chapters</h3>
     <div class="chapter-list">
-      ${chapters.map((c, i) => {
+      ${chapterList.map((c, i) => {
         const no = i + 1;
         const now = currentBook.slug === b.slug && currentChapterNo === no;
         return `
@@ -3851,10 +3955,32 @@ const shortQuotes = {
   "sleeping-with-the-ceo": "One reckless contract, one ruthless CEO, and a deal never meant to become a life.",
   "alchemy-emperor-of-the-divine-dao": "They called it alchemy. He called it listening to the fire.",
   "path-to-immortality-begins-with-marriage": "Some paths to immortality begin with a marriage, not a sword.",
-  "reincarnation-of-the-strongest-sword-god": "The sword god remembered every life he had lost. That was the blade."
+  "reincarnation-of-the-strongest-sword-god": "The sword god remembered every life he had lost. That was the blade.",
+  "pride-and-prejudice": "She had a sharp mind, and Mr. Darcy had a great deal to learn about first impressions.",
+  "the-richest-man-in-babylon": "A small purse grows when its keeper first learns where every coin goes.",
+  "as-a-man-thinketh": "The mind is the loom, and the life is the cloth it patiently weaves.",
+  "the-science-of-getting-rich": "Riches begin in the certain way a person thinks before a hand ever moves.",
+  "meditations": "A storm outside cannot move the citadel unless the mind inside opens the gate.",
+  "the-art-of-money-getting": "Choose the work you can master, then do it with everything you have.",
+  "the-great-gatsby": "He stretched his arms toward the green light, though the distance between them would never close.",
+  "the-prophet": "Work is love made visible; and the sea remembers every hand that rowed.",
+  "frankenstein": "He had given life to something made from death. Then he walked away.",
+  "the-art-of-war": "The battle is won before it is fought by the one who chose the ground.",
+  "the-game-of-life-and-how-to-play-it": "Every word you speak plants a seed; play the game as though the harvest is already yours.",
+  "the-picture-of-dorian-gray": "The face in the portrait grew older with every bargain Dorian chose to make.",
+  "acres-of-diamonds": "The diamonds were not across the world. They were beneath the fields he already owned.",
+  "essays": "Trust yourself, and the hours will show whether the voice was yours.",
+  "short-works": "Some things are ours to choose; the rest are weather. Freedom starts between the two.",
+  "jane-eyre": "She was small in the world's eyes, but she would not sell her soul for shelter.",
+  "the-way-to-wealth": "Guard the minutes, and the hours will learn to work for you.",
+  "moby-dick": "Call me Ishmael. The sea has a way of asking what a man is willing to chase.",
+  "the-adventures-of-sherlock-holmes": "The most common thing is often the most overlooked clue.",
+  "little-women": "Four sisters, one shabby parlor, and enough imagination to make the winter warm."
 };
 function quoteFor(slug){ return shortQuotes[slug] || synopses[slug] || ""; }
 const shortsFeed = document.getElementById("shortsFeed");
+const shortTotal = document.getElementById("shortTotal");
+if (shortTotal) shortTotal.textContent = "/ " + books.length;
 const shortSlugs = books.map(b => b.slug).sort(() => Math.random() - 0.5);
 
 function buildShort(slug, i){

@@ -1,7 +1,7 @@
 {
   "name": "SdabNovel",
   "short_name": "SdabNovel",
-  "description": "Discover web novels, build your library, and explore a new way to listen.",
+  "description": "Discover novels, timeless classics, business and motivation books; build your library and preview listening.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -10,7 +10,7 @@
   "orientation": "portrait-primary",
   "background_color": "#f2f2f7",
   "theme_color": "#f2f2f7",
-  "categories": ["books", "entertainment"],
+  "categories": ["books", "education", "business", "entertainment"],
   "icons": [
     { "src": "assets/icons/icon-192-v2.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "assets/icons/icon-512-v2.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

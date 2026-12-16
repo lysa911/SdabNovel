@@ -790,3 +790,23 @@ Kept from the attempt (quiet, no restructure):
 | Responsive sweep | 320, 350, 390, 430, 768, 1024 and 1440px wide: document overflow = 0; desktop grid activates only at ≥960px, Shorts feature grid only at ≥1080px |
 | Regression | `node --check app.js` and `node --check sw.js` clean; 19/19 quote map; Shorts shuffle/index labels; player narration; save → Library; Xianxia filter → 3 books; service worker cache `sdabnovel-v155` controlled after reload; zero console/page errors |
 | Not changed | No new product features, frameworks or dependencies; cover assets untouched; no deployment or Pages publish performed |
+
+## Multi-category catalog — 2026-12-16 (fourth pass)
+
+| Check | Result |
+| --- | --- |
+| Catalog integrity | 39 books, 39 unique slugs, 39 synopses, 39 Shorts narration quotes, 39 per-book chapter sets; legacy 19 web novels retained |
+| New shelf counts | Classics 13 books, Motivation 8, Business 6 (with cross-listed *Meditations*, *The Art of War*, *The Prophet*, *Essays*, *Short Works*, *The Science of Getting Rich* and *Acres of Diamonds* among their secondary shelves) |
+| Non-repetition | `chapterSets` holds 326 distinct chapter titles; zero duplicate titles across the 39 tables of contents; every book has 8–13 chapters; details for *The Richest Man in Babylon* and *Frankenstein* return different lists |
+| Search | “business” returns exactly six business titles; synopsis search “Enchiridion” returns *Short Works*; tag and synopsis matching share the existing eight-row result cap |
+| Shelf filters | Classics → 13 cards, Business → 6, Motivation → 8; `All books` restores all 39; active category tab and Browse tab stay synchronized |
+| Genres sheet | 33 genre rows, metadata “33 genres · 39 books”; first rows Classics 13, Motivation 8, Business 6, Action 5, Romance 5; new icons resolve for the lead shelves and secondary topics |
+| Home composition | 390×844: hero Pride and Prejudice; Today’s pick Acres of Diamonds; Latest updates shows Frankenstein, The Way to Wealth, As a Man Thinketh, Reincarnated As a Fox With System and The Knight’s Mysterious Maid (5 categories); Browse starts Pride and Prejudice / The Richest Man in Babylon / As a Man Thinketh / Renegade Immortal / The Science of Getting Rich / Meditations; scrollHeight 5538px; overflow 0 |
+| Desktop Home — 1440×1000 | 1200px shell, 740 + 36 + 360px columns; hero/pick alignment and 22/28px section gaps preserved; 39-card Browse wall in 6 columns; page height 3089px; overflow 0 |
+| Details + player | Business title shows 8 chapters, 4:00:00 duration and exact narration quote; classic title shows its own 8 chapter headings; player chapter label, passage, TOC and resume-address mapping stay per-book |
+| Shorts | `#shortTotal` reads `/ 39`; all 39 `.short` cards render; every card quote matches `shortQuotes[slug]`; shuffle and index renumbering pass for the 39-book catalog |
+| Covers | All 39 covers load; 20 new covers are 480×640 WebP; 14 Standard Ebooks covers are CC0 with blurred edge extension; 6 original covers plus mapping recorded in `assets/covers/CREDITS.md` |
+| Responsive sweep | 320, 390, 768, 1024 and 1440px: zero horizontal overflow; 39 grid cards rendered; hero sizes 280×200 / 350×208 / 640×208 / 564×268 / 740×268 |
+| Offline | Service worker controls the page on `sdabnovel-v156` and its cache contains all 39 cover requests |
+| Regression | `node --check app.js`, `node --check sw.js`, `git diff --check`; 39/39 quote map; save → Library; category filter; player narration; dark accent contrast 4.54:1; zero console/page errors |
+| Not changed | No framework or dependency added; existing web-novel cover assets untouched; `SdabNovel` wordmark retained for continuity; no deployment or publish performed |
