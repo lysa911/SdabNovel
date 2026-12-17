@@ -86,6 +86,11 @@
       <button class="more-btn" id="topMore" type="button" aria-expanded="false">Show all 10</button>
     </section>
 
+    <section class="sec featured-sec" id="featuredSec" aria-labelledby="featuredTitle">
+      <div class="sec-head"><h2 id="featuredTitle">Featured</h2><span class="sec-count">Collections</span></div>
+      <div class="feature-rail" id="featuredRail"></div>
+    </section>
+
     <section class="sec explore-sec" id="exploreSec" aria-labelledby="exploreTitle">
       <div class="sec-head">
         <h2 id="exploreTitle">Explore</h2>
@@ -333,6 +338,19 @@
     <h2 class="toc-title" id="genresTitle">All genres</h2>
     <p class="toc-meta" id="genresMeta"></p>
     <div class="genre-list" id="genreList"></div>
+  </div>
+</dialog>
+
+<dialog class="sheet collection" id="collectionSheet" aria-labelledby="collectionTitle">
+  <div class="sheet-inner collection-inner" tabindex="-1" autofocus>
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <button class="sheet-close" id="collectionClose" aria-label="Close collection">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+    </button>
+    <p class="collection-kicker" id="collectionKicker"></p>
+    <h2 class="toc-title" id="collectionTitle"></h2>
+    <p class="collection-blurb" id="collectionBlurb"></p>
+    <div class="collection-list" id="collectionList"></div>
   </div>
 </dialog>
 

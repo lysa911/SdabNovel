@@ -1404,6 +1404,106 @@ function buildDiscovery(){
   }
 }
 
+/* ---------- featured collections: editorial ways into the catalogue ----------
+   Each card is a small curated shelf drawn from the real 39-book catalogue; the
+   sheet lists exactly those titles and hands off to the details sheet. */
+const featuredRail = document.getElementById("featuredRail");
+const collectionSheet = document.getElementById("collectionSheet");
+const collectionList = document.getElementById("collectionList");
+const collectionTitle = document.getElementById("collectionTitle");
+const collectionBlurb = document.getElementById("collectionBlurb");
+const collectionKicker = document.getElementById("collectionKicker");
+
+const COLLECTIONS = [
+  {
+    id: "classics-weekend",
+    title: "The classics, without the homework",
+    blurb: "Four books that have outlasted every reading list they ever appeared on.",
+    slugs: ["the-great-gatsby", "frankenstein", "the-picture-of-dorian-gray", "the-prophet"]
+  },
+  {
+    id: "business-course",
+    title: "A short course in business",
+    blurb: "Plain-spoken primers on money, strategy and starting out.",
+    slugs: ["the-way-to-wealth", "acres-of-diamonds", "the-art-of-war", "the-science-of-getting-rich"]
+  },
+  {
+    id: "motivation-reset",
+    title: "Motivation, without the fluff",
+    blurb: "Short listens on thought, nerve and starting from where you are.",
+    slugs: ["as-a-man-thinketh", "the-game-of-life-and-how-to-play-it", "the-prophet", "the-science-of-getting-rich"]
+  },
+  {
+    id: "serials",
+    title: "Serials to disappear into",
+    blurb: "Four web novels with cliffhangers built into every chapter.",
+    slugs: ["renegade-immortal", "the-martial-unity", "reincarnated-as-a-fox-with-system", "the-knights-mysterious-maid"]
+  }
+];
+
+function fmtTotal(sec){
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  if (m === 60) return (h + 1) + "h";
+  return h ? h + "h " + String(m).padStart(2, "0") + "m" : m + "m";
+}
+function collectionTotal(c){
+  return c.slugs.reduce((sum, s) => sum + (bySlug[s] ? metaFor(s).total : 0), 0);
+}
+
+function featureCard(c){
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "feature-card";
+  el.dataset.collection = c.id;
+  el.style.setProperty("--aura", bySlug[c.slugs[0]].c);
+  el.setAttribute("aria-label", c.title + " — collection of " + c.slugs.length + " books");
+  const art = c.slugs.map(s => `<span class="feature-cover"><img src="${C}${s}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>`).join("");
+  el.innerHTML = `
+    <span class="feature-art" aria-hidden="true">${art}</span>
+    <span class="feature-title">${c.title}</span>
+    <span class="feature-blurb">${c.blurb}</span>
+    <span class="feature-foot"><span>${c.slugs.length} books · ${fmtTotal(collectionTotal(c))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
+  el.addEventListener("click", () => openCollection(c));
+  return el;
+}
+
+function buildFeatured(){
+  if (!featuredRail) return;
+  featuredRail.innerHTML = "";
+  COLLECTIONS.forEach(c => featuredRail.appendChild(featureCard(c)));
+}
+
+function openCollection(c){
+  collectionKicker.textContent = c.slugs.length + " books · " + fmtTotal(collectionTotal(c));
+  collectionTitle.textContent = c.title;
+  collectionBlurb.textContent = c.blurb;
+  collectionList.innerHTML = "";
+  c.slugs.forEach(slug => {
+    const b = bySlug[slug];
+    if (!b) return;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "collection-row";
+    row.setAttribute("aria-label", b.t + " by " + b.a + " — open details");
+    row.innerHTML = `
+      <span class="collection-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+      <span class="collection-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]} · ${fmtTotal(metaFor(slug).total)}</small></span>
+      <svg class="collection-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
+    row.addEventListener("click", () => {
+      closeSheet(collectionSheet);
+      openDrawer(b);
+    });
+    collectionList.appendChild(row);
+  });
+  openSheet(collectionSheet);
+}
+
+if (collectionSheet){
+  document.getElementById("collectionClose").addEventListener("click", () => animateClose(collectionSheet));
+  collectionSheet.addEventListener("click", e => { if (e.target === collectionSheet) animateClose(collectionSheet); });
+  collectionSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(collectionSheet); });
+}
+
 /* ---------- search ---------- */
 const searchOverlay = document.getElementById("searchOverlay");
 const searchInput = document.getElementById("searchInput");
@@ -3836,7 +3936,7 @@ function bindSheetDismissDrag(dialog){
   box.addEventListener("pointerup", end);
   box.addEventListener("pointercancel", end);
 }
-[toc, settingsSheet, genresSheet].forEach(bindSheetDismissDrag);
+[toc, settingsSheet, genresSheet, collectionSheet].forEach(bindSheetDismissDrag);
 
 /* ---------- long-press context menu (iOS action sheet) ---------- */
 const ctxMenu = document.getElementById("ctxMenu");
@@ -4140,6 +4240,7 @@ buildGenreTabs();
 renderGrid();
 buildShelves();
 buildDiscovery();
+buildFeatured();
 renderContinue();
 renderHomeRows();
 restorePlayer();

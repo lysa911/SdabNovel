@@ -22,11 +22,14 @@ manager, no test suite. Do not introduce one.
 > 4px progress bar, chapter/time, one accent CTA) → **Today's pick** (cover, title,
 > author · shelf, 2-line blurb, rating) → **Latest updates** (cover-first rail of
 > ten fresh cards) → **Popular this week** (inset grouped chart, 5 rows + Show
-> all 10) → **Explore** (segmented Hidden gems / Completed) → **Browse** (filled
+> all 10) → **Featured** (four editorial collections drawn from the catalogue —
+> a cover quartet, title, blurb and total runtime, opening a collection sheet)
+> → **Explore** (segmented Hidden gems / Completed) → **Browse** (filled
 > ink genre chips over the 39-cover wall). There is no rotating banner and no
 > second category rail. At ≥960px Home is a 1200px two-column reading shell:
 > Reading now + Today's pick share a 300px band, Latest updates (4 covers + 24px
-> peek) + Popular share the next, Explore and Browse span both columns. The dock
+> peek) + Popular share the next, then Featured (2×2 at 960–1199, four across at
+> ≥1200), Explore and Browse span both columns. The dock
 > is a standard iOS tab bar (23px icon, 10.5px label, blur 24px, hairline). The
 > mini player shares the dock glass (88–90% theme fill, accent play disc). The
 > Library reader profile is a compact system-type card; Shorts uses a blurred
@@ -1142,6 +1145,25 @@ Krehel's `better-interface` family (`better-accessibility`, `better-layout`,
 - **Popular this week** stays an inset grouped chart: 60px rows, rank / cover
   / title+author+shelf / listens, inset separators, `Show all 10` disclosure.
   Its section meta reads "Most listened".
+- **Featured collections give Home its editorial panel.** A new `#featuredSec`
+  sits between Popular and Explore, built from the real catalogue:
+  "The classics, without the homework" (Gatsby, Frankenstein, The Picture of
+  Dorian Gray, The Prophet · 24h 15m), "A short course in business" (The Way to
+  Wealth, Acres of Diamonds, The Art of War, The Science of Getting Rich ·
+  6h 00m), "Motivation, without the fluff" (As a Man Thinketh, The Game of Life
+  and How to Play It, The Prophet, The Science of Getting Rich · 7h 30m) and
+  "Serials to disappear into" (Renegade Immortal, The Martial Unity,
+  Reincarnated As a Fox With System, The Knight's Mysterious Maid · 29h 54m).
+  Each card carries a quartet of 42–48px covers, a 20px/700 title, a 2-line
+  blurb, a `4 books · total` footer and chevron, tinted with its lead cover's
+  `--aura`; radius 22 = 16 + 6 (20 compact, 24 on desktop with 18px padding).
+  Mobile is a horizontal rail (`min(82vw, 320px)` → 36px peek at 390, 24px at
+  320); 600–1199px is a 2×2 grid (titles and blurbs stay uncut); ≥1200px is
+  four even columns across the 1136px shell (271px at 1440). Tapping opens a
+  collection sheet — kicker, title, blurb, four rows with cover, title and
+  `author · shelf · duration` — whose rows hand off to the details sheet. Esc,
+  scrim and the close control dismiss it, and it joins the shared sheet-drag
+  binder.
 - **Desktop is the same reading surface, composed.** ≥960px: 1200px shell
   (`padding: 0 32px`), `minmax(0,1fr) clamp(320px, 28vw, 360px)` columns and
   `clamp(24px, 3vw, 36px)` gap. Reading now (740×300 at 1440) and Today's pick
@@ -1205,6 +1227,6 @@ Krehel's `better-interface` family (`better-accessibility`, `better-layout`,
   Chrome stays SF on iOS-grouped neutrals; covers carry the colour and the
   accent is reserved for action and progress. No concept-card layer, no
   cobalt-poster experiment.
-- **Cache.** Service worker `sdabnovel-v158` → `sdabnovel-v159`.
+- **Cache.** Service worker `sdabnovel-v159` → `sdabnovel-v160`.
 
-Exact coordinates, contrast ratios and the 31-check audit are in `quality-check.md`.
+Exact coordinates, contrast ratios and the 36-check audit are in `quality-check.md`.
