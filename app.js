@@ -655,6 +655,8 @@ function renderContinue(){
     : `${meta.chapters.length} chapters · ${shortLeft(total)}`;
   continueWrap.innerHTML = `
     <article class="continue-card" data-slug="${b.slug}" style="--aura:${b.c}">
+      <span class="continue-bg" aria-hidden="true"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
+      <span class="continue-shade" aria-hidden="true"></span>
       <button class="continue-art" type="button" data-slug="${b.slug}" aria-label="${b.t} by ${b.a} — open details">
         <img src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
       </button>

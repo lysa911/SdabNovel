@@ -855,3 +855,25 @@ Scope: Home at 320 / 350 / 390 / 430 / 599 / 600 / 759 / 760 / 959 / 960 / 1024 
 | Not verified here | Physical iPhone/iPad Safari (safe areas, tap highlight, scroll physics, keyboard) — no device attached; 200% browser zoom not emulated separately (320px reflow verified). Design-system tokens are still declared in px; a rem migration was not in scope |
 
 Outputs: `sdabnovel-home-mobile-light/dark.png`, `sdabnovel-home-mobile-full.png`, `sdabnovel-home-featured-mobile.png`, `sdabnovel-collection-sheet.png`, `sdabnovel-home-tablet-light.png`, `sdabnovel-home-featured-desktop.png`, `sdabnovel-home-desktop-light/dark/full.png`, `sdabnovel-browse-mobile.png`, `sdabnovel-explore-completed.png`, `sdabnovel-detail-business.png`, `sdabnovel-genres-sheet.png`, `sdabnovel-search-business.png`, `sdabnovel-library-mobile/desktop.png`, `sdabnovel-shorts-mobile/desktop.png`, `sdabnovel-player-mobile.png`.
+
+## Reading-now cover-lit hero — 2026-12-16 (seventh pass)
+
+Scope: Home at 320 / 350 / 390 / 430 / 599 / 600 / 759 / 760 / 959 / 960 / 1024 / 1280 / 1440 / 1920 / 844×390 landscape, light + dark, plus the default, saved-progress, bright-cover (*The Way to Wealth*) and long-title (*Reincarnation of the Strongest Sword God*) states; Library / Listen / details / search / settings / collection sheet / player as regression. Tools: Playwright Chromium 1255, `qa_skills.mjs` (37 checks), `qa_catalog.mjs` (24), `qa_regression.mjs` (9), `node --check app.js`, `git diff --check`.
+
+| Check | Result |
+| --- | --- |
+| Mobile 390×844 — light & dark | Hero 366×223 at (12, 151): 18px padding, radius 28; cover 121×161 radius 12; title 191×55 (2 lines, white 25px); CTA 88×46 ("Start") / 118×46 ("Continue"); pick 350×156 at y435; page height 5752px; overflow 0 |
+| Compact 320×568 | Hero 296×205; cover 104×139; title 144×46; CTA 78×46; pick 280×148; page height 5202px; overflow 0 |
+| Tablet 768×1024 | Hero 704×258 at (32, 155); cover 150×200; title 28px; 2-line blurb; pick 704×177; page height 4763px; overflow 0 |
+| Desktop 1024×900 | Hero 609×340; cover 160×213; title 257×32 (1 line); CTA 100×48; pick 320×340 — same top (159) and bottom (499); page height 4229px; overflow 0 |
+| Desktop 1440×1000 | Hero 740×340 at (152, 159); cover 184×245; title 309×38 (36px); blurb 15px 2 lines; progress max 380px; CTA 100×48; pick 360×340 — both y159–499; page height 4374px; overflow 0. Dark theme identical geometry, amber aura on black |
+| Cover-lit layers | 2 decorative layers (`.continue-bg`, `.continue-shade`) + blurred cover `img` inside the card; computed filter `blur(26px) saturate(1.5) brightness(0.9)`; title colour `rgb(255, 255, 255)`; both layers `aria-hidden`, `pointer-events: none`; unloaded-cover base `#141113` |
+| Hero text contrast (worst case: pure-white blurred art at .9 under the scrim) | Title 5.83:1; author `.86` white 5.26:1; meta `.84` white 5.68:1; blurb `.86` white 6.03:1; CTA white on accent 4.75:1 light / 4.54:1 dark; progress fill `#ff7a45` ≥4:1 on track; hero focus ring `#ffb38f` ≥3:1 on the dark art |
+| States | Default (Pride and Prejudice · Start · empty bar), seeded progress (Chapter 1 of 8 · 10h left · Continue · scaleX .09), bright cream cover (The Way to Wealth: warm wash, all copy legible), long title (2-line clamp, no card growth); CTA starts the player and the hero updates live via `syncContinue` |
+| Width sweep | 15 widths × light/dark: document overflow 0; no clipped text outside the intentional horizontal rails; page heights 5752 (390) / 5202 (320) / 4763 (768) / 4229 (1024) / 4374 (1440) |
+| Keyboard + focus (2.4.7 / 2.4.11) | 26 Tab stops named, ringed (the three stops inside the hero show `#ffb38f`), none obscured by bar or dock |
+| Motion / transparency / forced colors | Press scales .96 (CTA) / .97 (cover); hover lift only under `(hover:hover) and (pointer:fine)`; reduced-motion collapses the transitions; reduced-transparency keeps bar/dock blur off; forced-colors keeps the 1px card border |
+| Regression | 39 books / 326 unique chapters; filters, search, Shorts, details, collection sheet, save → Library, player narration, dark accent 4.54:1; service worker `sdabnovel-v161` controls the page and precaches all 39 covers; zero console/page errors |
+| Not verified here | Physical iPhone/iPad Safari (safe areas, tap highlight, filter performance, keyboard); the blurred cover is a static CSS filter (one layer, no animation), frame cost not measured on real hardware |
+
+Outputs: `sdabnovel-home-mobile-light/dark.png`, `sdabnovel-home-mobile-full.png`, `sdabnovel-home-hero-320.png`, `sdabnovel-home-hero-progress.png`, `sdabnovel-home-tablet-light.png`, `sdabnovel-home-desktop-light/dark/full.png`, `sdabnovel-home-featured-mobile.png`, `sdabnovel-home-featured-desktop.png`, `sdabnovel-collection-sheet.png`, `sdabnovel-browse-mobile.png`, `sdabnovel-explore-completed.png`, `sdabnovel-detail-business.png`, `sdabnovel-genres-sheet.png`, `sdabnovel-search-business.png`, `sdabnovel-library-mobile/desktop.png`, `sdabnovel-shorts-mobile/desktop.png`, `sdabnovel-player-mobile.png`.

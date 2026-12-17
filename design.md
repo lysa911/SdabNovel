@@ -18,8 +18,9 @@ manager, no test suite. Do not introduce one.
 > that turns frosted once content scrolls under) and 64px at ≥960px (wordmark,
 > Home / Listen / Library, 340px search field). Home opens on an iOS large
 > title, **Home**, then a quiet reading shelf in the Apple Books / Readwise
-> register: **Reading now** (one personal Continue card: cover, title, author,
-> 4px progress bar, chapter/time, one accent CTA) → **Today's pick** (cover, title,
+> register: **Reading now** (a cover-lit hero: the current book's own cover, blurred
+> and darkened as the card's backdrop, a large raised cover, white 25–36px title,
+> author, progress bar, chapter/time, one accent CTA) → **Today's pick** (cover, title,
 > author · shelf, 2-line blurb, rating) → **Latest updates** (cover-first rail of
 > ten fresh cards) → **Popular this week** (inset grouped chart, 5 rows + Show
 > all 10) → **Featured** (four editorial collections drawn from the catalogue —
@@ -27,7 +28,7 @@ manager, no test suite. Do not introduce one.
 > → **Explore** (segmented Hidden gems / Completed) → **Browse** (filled
 > ink genre chips over the 39-cover wall). There is no rotating banner and no
 > second category rail. At ≥960px Home is a 1200px two-column reading shell:
-> Reading now + Today's pick share a 300px band, Latest updates (4 covers + 24px
+> Reading now + Today's pick share a 340px band, Latest updates (4 covers + 24px
 > peek) + Popular share the next, then Featured (2×2 at 960–1199, four across at
 > ≥1200), Explore and Browse span both columns. The dock
 > is a standard iOS tab bar (23px icon, 10.5px label, blur 24px, hairline). The
@@ -1230,3 +1231,15 @@ Krehel's `better-interface` family (`better-accessibility`, `better-layout`,
 - **Cache.** Service worker `sdabnovel-v159` → `sdabnovel-v160`.
 
 Exact coordinates, contrast ratios and the 36-check audit are in `quality-check.md`.
+
+## Reading-now cover-lit hero (2026-12-16, seventh pass)
+
+The user said the quiet white Reading-now card did not catch the eye ("i dont like the reading now section, it should be something that catch user's eyes"). This pass turns Reading now into the one lit stage on Home — still in the Apple Books / Readwise register, still one accent action — without bringing back the rotating ad banner or a loud poster.
+
+- **The card is lit by its own book.** `.continue-card` keeps its personal source order (live player → newest saved progress → last opened → lead title) and gains two decorative layers behind the content: `.continue-bg` (the same cover, `filter: blur(26px) saturate(1.5) brightness(.9)`, `scale(1.16)`) and `.continue-shade` (an aura bloom from the book's own `--aura` at 55% from the top-left, a 90° scrim `.24 → .58 → .84` that keeps the copy side dark, and a bottom scrim `.48 → transparent 50%`). The card base is `#141113`, so a slow cover never flashes a light void. Both layers are `aria-hidden` and `pointer-events: none`.
+- **Scale and hierarchy.** 390px: 366×223 at 12px margins (the hero may sit 8px wider than the 20px content gutter — content bleeds, controls stay inset), 18px padding, radius 28, cover 121×161 radius 12, title `clamp(22px, 6.4vw, 27px)`/1.1 at -.03em in white, author 14px, 5px progress bar with `#ff7a45` fill, 12.5px meta, 46px accent CTA. 320px: 296×205, cover 104×139, title 21px. 600–959px: 704×258 at 768, cover 150×200, title 28px, 2-line blurb joins. ≥960px: 740×340 at 1440 (padding 28, gap 28, radius 30, cover `clamp(160px, 13vw, 184px)`, title `clamp(30px, 2.6vw, 36px)`/1.06, blurb 15px/1.5, progress max 380, 48px CTA); the pick card beside it stretches to the same 340px band.
+- **Contrast, measured against the worst case.** With a pure-white blurred image at brightness .9 under the scrim: title white **5.83:1**, author (`rgba(255,255,255,.86)`) **5.26:1**, meta (`.84`) **5.68:1**, blurb (`.86`) **6.03:1**; CTA white on accent 4.75:1 light / 4.54:1 dark; the progress fill `#ff7a45` clears 4:1 on the `rgba(255,255,255,.22)` track. Focus rings inside the hero switch to `#ffb38f` (≥3:1 on the dark art — the light-theme `--link` would fail there). The cover keeps its own 1px white inner outline; the generic dark outline no longer matches `.continue-art img`.
+- **Skills checks kept.** One accent-filled action per view (Start / Continue); hover lift only under `(hover: hover) and (pointer: fine)`; press scale .96 on the CTA, .97 on the cover, .6 opacity on the title; reduced motion removes the transitions; reduced transparency is unaffected (a static image filter, not backdrop glass); forced colors keeps the 1px transparent border; the `continue-title-btn` 44px hit extension, `aria-valuenow` / `aria-label` live updates and `syncContinue` transform writes are unchanged; the decorative art never intercepts a tap.
+- **Cache.** Service worker `sdabnovel-v160` → `sdabnovel-v161`.
+
+Measurements in `quality-check.md`.
