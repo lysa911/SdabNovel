@@ -1242,4 +1242,13 @@ The user said the quiet white Reading-now card did not catch the eye ("i dont li
 - **Skills checks kept.** One accent-filled action per view (Start / Continue); hover lift only under `(hover: hover) and (pointer: fine)`; press scale .96 on the CTA, .97 on the cover, .6 opacity on the title; reduced motion removes the transitions; reduced transparency is unaffected (a static image filter, not backdrop glass); forced colors keeps the 1px transparent border; the `continue-title-btn` 44px hit extension, `aria-valuenow` / `aria-label` live updates and `syncContinue` transform writes are unchanged; the decorative art never intercepts a tap.
 - **Cache.** Service worker `sdabnovel-v160` → `sdabnovel-v161`.
 
+## Type-floor craft pass (2026-12-18, eighth pass)
+
+Headless QA at 390 and 320 in both themes found two live sub-12px metadata elements violating the "no meta below 12px" rule (line 1192). The dock label stays at its documented 10.5px iOS tab-bar size (line 33-35).
+
+- `.acct-day em` (Library week strip day labels) raised 9.5px → 12px.
+- `.acct-note` (Library reader-card footnote) raised 10.5px → 12px.
+- No other live sub-11px text remains; dead CSS (`.shelf-badge`, `.chart-rest-main`, `.banner-kicker`, `.banner-card`, `.chart-poster-meta`) is untouched — removal is a separate cleanup pass.
+- **Cache.** Service worker `sdabnovel-v161` → `sdabnovel-v162`.
+
 Measurements in `quality-check.md`.
