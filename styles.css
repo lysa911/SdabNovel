@@ -6482,5 +6482,6 @@ body.view-home .home-search .search-full{ display: inline; }
   #viewCommunity .sec{ max-inline-size: 640px; margin-inline: auto; }
   #viewCommunity .sec .sec-head{ padding-inline: 0; }
   .comm-feed{ padding-inline: 0; }
+  #viewLibrary .lib-sub{ max-inline-size: 640px; margin-inline: auto; }
 }
 
