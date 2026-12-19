@@ -3611,7 +3611,11 @@ html.theme-vt::view-transition-new(root){
   .acct{ max-inline-size: 640px; margin-inline: auto; }
   .home-find-wrap,
   .home-chips,
-  .trend-grid{ max-inline-size: 704px; margin-inline: auto; }
+  .trend-deck{ max-inline-size: 704px; margin-inline: auto; }
+  .trend-deck{ gap: 12px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
+  .trend-panel{ flex-basis: calc(100% - 24px); aspect-ratio: 16 / 9; max-block-size: 440px; border-radius: 26px; }
+  .trend-body{ padding: 0 24px 24px; }
+  .trend-ptitle{ font-size: clamp(30px, 4.6vw, 40px); }
   /* discovery reads as a column — same 640 cap as the sheets */
   /* the poster wall joins the same column: three covers the size of the ones in
      the phone app, not five small ones running past the header's edges */
@@ -4859,111 +4863,128 @@ body.view-home{
 .home-chip:active{ transform: scale(.96); }
 .home-chip[aria-pressed="true"]{ background: var(--ink); color: var(--bg); box-shadow: none; }
 
-/* trending: a 2x2 wall of square art panels. The cover is the panel, numbers
-   sit on the art over a scrim, and Listen is one round tap in the corner. */
-.trend-grid{
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 2px var(--gutter) 4px;
+/* trending: one full-bleed novel panel per slide. The cover fills the panel,
+   the copy rides a film scrim at the bottom, and scroll-snap swaps novels. */
+.trend-deck{
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
-.trend-tile{
+.trend-deck::-webkit-scrollbar{ display: none; }
+.trend-panel{
   position: relative;
+  flex: 0 0 100%;
+  min-inline-size: 0;
   aspect-ratio: 1 / 1;
-  isolation: isolate;
-}
-.trend-open{
-  position: absolute;
-  inset: 0;
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: 20px;
+  scroll-snap-align: start;
   overflow: hidden;
+  isolation: isolate;
   background: #141113;
   color: #fff;
-  text-align: start;
-  box-shadow: 0 14px 26px -18px rgba(0,0,0,.7);
-  transition: transform var(--d-2) var(--spring);
 }
-.theme-light .trend-open{ box-shadow: 0 14px 26px -18px rgba(0,0,0,.42), 0 0 0 .5px var(--line-soft); }
-.trend-open:active{ transform: scale(.98); }
-.trend-img{
+.trend-hit{ position: absolute; inset: 0; z-index: 2; }
+.trend-bg{
   position: absolute;
   inset: 0;
+  z-index: 0;
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  object-position: center 32%;
+  object-position: center 30%;
+  transition: transform var(--d-2) var(--spring);
 }
+.trend-hit:active ~ .trend-bg{ transform: scale(1.02); }
 .trend-shade{
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(5,5,7,.58) 0%, rgba(5,5,7,.22) 16%, rgba(5,5,7,0) 34%),
-    linear-gradient(0deg, rgba(5,5,7,.97) 0%, rgba(5,5,7,.9) 38%, rgba(5,5,7,.56) 60%, rgba(5,5,7,0) 86%);
+    linear-gradient(180deg, rgba(5,5,7,.72) 0%, rgba(5,5,7,.42) 12%, rgba(5,5,7,.12) 24%, rgba(5,5,7,0) 36%),
+    linear-gradient(0deg, rgba(5,5,7,.96) 0%, rgba(5,5,7,.84) 28%, rgba(5,5,7,.46) 52%, rgba(5,5,7,0) 72%),
+    linear-gradient(90deg, rgba(5,5,7,.44) 0%, rgba(5,5,7,.12) 44%, rgba(5,5,7,0) 68%),
+    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 34%, transparent) 0%, transparent 68%);
 }
-.trend-rank{
+.trend-body{
   position: absolute;
-  top: 11px;
-  left: 12px;
-  font-size: 12.5px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: .02em;
-  color: #fff;
-  text-shadow: 0 1px 8px rgba(0,0,0,.6);
-}
-.trend-copy{
-  position: absolute;
-  inset: auto 12px 11px 12px;
+  inset: auto 0 0 0;
+  z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  padding: 0 20px 22px;
+  pointer-events: none;
 }
-.trend-name{
-  font-size: 15px;
-  line-height: 1.16;
+.trend-kicker{
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 9px;
+  font-size: 12px;
+  line-height: 1;
   font-weight: 700;
-  letter-spacing: -.015em;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,.88);
+}
+.trend-kicker::before{ content: ""; inline-size: 13px; block-size: 2px; border-radius: 2px; background: #ff5a2c; }
+.trend-ptitle{
+  margin: 0;
+  max-inline-size: 100%;
+  font-size: clamp(28px, 8.4vw, 40px);
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -.03em;
   color: #fff;
-  text-shadow: 0 1px 12px rgba(0,0,0,.55);
+  text-shadow: 0 2px 22px rgba(0,0,0,.55);
+  text-wrap: balance;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  text-wrap: pretty;
 }
-.trend-stat{
-  font-size: 12px;
-  line-height: 1.3;
+.trend-by{ margin: 8px 0 0; font-size: 14px; line-height: 1.3; color: rgba(255,255,255,.86); }
+.trend-pmeta{
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
   font-weight: 600;
-  color: rgba(255,255,255,.86);
+  color: rgba(255,255,255,.9);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.trend-stat .star{ color: #ffb36b; }
-.trend-play{
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  box-shadow: inset 0 .5px 0 rgba(255,255,255,.26), 0 8px 16px -6px rgba(0,0,0,.55);
+.trend-pmeta .star{ color: #ffb36b; }
+.trend-cta{
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 46px;
+  margin-block-start: 16px;
+  padding: 0 22px 0 17px;
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: #0b0b0d;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  box-shadow: 0 10px 24px -12px rgba(0,0,0,.7), inset 0 -1px 0 rgba(0,0,0,.08);
   transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease);
 }
-.trend-play::after{ content: ""; position: absolute; inset: -2px; }
-.trend-play svg{ inline-size: 16px; block-size: 16px; margin-inline-start: 2px; }
-.trend-play:active{ transform: scale(.92); filter: brightness(.92); }
+.trend-cta svg{ flex: 0 0 auto; inline-size: 15px; block-size: 15px; }
+.trend-cta:active{ transform: scale(.96); filter: brightness(.92); }
+.trend-dots{ display: flex; align-items: center; justify-content: center; gap: 5px; padding: 12px 0 2px; }
+.trend-dot{
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in oklab, var(--ink) 24%, transparent);
+  transition: inline-size var(--d-2) var(--spring), background var(--d-1) var(--ease);
+}
+.trend-dot.is-on{ inline-size: 18px; background: var(--ink); }
 
 /* ---- latest updates: cover-first shelf ---- */
 .cover-rail{
@@ -5790,7 +5811,8 @@ body.view-home .home-search .search-full{ display: inline; }
   .home-chips{ display: none; }
   /* row 2: the trending wall runs full width, four square panels across */
   #viewHome #trendSec{ grid-column: 1 / -1; grid-row: 2; margin-block-start: 0; }
-  #viewHome .trend-grid{ max-inline-size: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 2px 0 4px; }
+  #viewHome .trend-deck{ max-inline-size: none; padding-inline: 0; gap: 0; }
+  #viewHome .trend-panel{ flex-basis: 100%; aspect-ratio: 2.4 / 1; max-block-size: 460px; }
   /* row 3: Latest updates on the left, Top today as the right rail */
   #viewHome #freshSec{ grid-column: 1; grid-row: 3; margin-block-start: 26px; }
   #viewHome #topSec{ grid-column: 2; grid-row: 3; align-self: start; margin-block-start: 26px; }

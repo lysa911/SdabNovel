@@ -1291,3 +1291,13 @@ The horizontal Trending cards (cover thumbnail, four lines of text, orange pill)
 - `.trend-grid` (2 columns on phones) of square `.trend-tile`s. The cover fills the square (`object-fit: cover`, positioned 32% down), `.trend-shade` carries a top scrim (rank legibility) and a deep bottom scrim (title, stats), `#1` sat top-left, the title and `★ rating · ch · listens` ride the art bottom-left, and Listen is a 40px accent circle top-right (44px hit via `::after`).
 - Desktop ≥960: row 2 is the full-width Trending wall (4 square panels across); row 3 pairs Latest updates (left, 4-up + peek) with Top today as the right rail.
 - **Cache.** `sdabnovel-v192` → `sdabnovel-v193`.
+
+## Trending now: one full-bleed novel panel (2026-12-19, v193 → v194)
+
+The square grid was not what the user meant: "a novel panel full side to side in that section". Replaced the grid with a full-bleed scroll-snap deck.
+
+- `.trend-deck` holds one `.trend-panel` per top-4 book. On phones each panel is 100vw square (1:1), edge to edge, the cover filling it; no card chrome.
+- Overlay: `#1 · GENRE` kicker with an accent dash, title `clamp(28px, 8.4vw, 40px)`, author, `★ rating · chapters · listens`, and a white "Listen now" pill. The panel beneath opens details via a full-bleed `.trend-hit` button layer; scrims carry the kicker (top) and copy (bottom + left), plus an aura radial from the book.
+- Dots (`#trendDots`) sync on scroll; `--home-aura` follows the active slide.
+- ≥760: 640-wide 16:9 rounded panel (radius 26) with a peek of the next slide; ≥960: one full-content-width 2.4:1 panel capped at 460px.
+- **Cache.** `sdabnovel-v193` → `sdabnovel-v194`.

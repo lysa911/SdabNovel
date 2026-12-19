@@ -623,38 +623,68 @@ if (homeFindBtn) homeFindBtn.addEventListener("click", () => openSearch());
 const trendRail = document.getElementById("trendRail");
 const homeChips = document.getElementById("homeChips");
 
+const trendDots = document.getElementById("trendDots");
+let trendIdx = 0;
+
 function renderTrend(){
   if (!trendRail) return;
   const ranked = books.map(b => ({ b, s: sampleStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 4);
   if (!ranked.length) return;
+  trendIdx = 0;
   root.style.setProperty("--home-aura", ranked[0].b.c);
   trendRail.innerHTML = ranked.map(({ b, s }, i) => {
     const chapters = chaptersFor(b.slug).length;
-    return `<article class="trend-tile" data-slug="${b.slug}" style="--aura:${b.c}">
-      <button class="trend-open" type="button" aria-label="${b.t} by ${b.a} — open details">
-        <img class="trend-img" src="${C}${b.slug}.webp" alt="" loading="eager" decoding="async" width="480" height="640" />
-        <span class="trend-shade" aria-hidden="true"></span>
-        <span class="trend-rank">#${i + 1}</span>
-        <span class="trend-copy">
-          <strong class="trend-name">${b.t}</strong>
-          <span class="trend-stat"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} ch · ${s.listens}</span>
-        </span>
-      </button>
-      <button class="trend-play" type="button" aria-label="Listen to ${b.t}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-      </button>
+    return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c}">
+      <button class="trend-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>
+      <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
+      <span class="trend-shade" aria-hidden="true"></span>
+      <div class="trend-body">
+        <p class="trend-kicker">#${i + 1} · ${b.tags[0]}</p>
+        <h3 class="trend-ptitle">${b.t}</h3>
+        <p class="trend-by">${b.a}</p>
+        <p class="trend-pmeta"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} chapters · ${s.listens} listens</p>
+        <button class="trend-cta" type="button" aria-label="Listen now: ${b.t}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
+          <span>Listen now</span>
+        </button>
+      </div>
     </article>`;
   }).join("");
-  trendRail.querySelectorAll(".trend-tile").forEach(tile => {
-    const b = bySlug[tile.dataset.slug];
-    tile.querySelector(".trend-open").addEventListener("click", () => openDrawer(b));
-    tile.querySelector(".trend-play").addEventListener("click", () => {
+  if (trendDots){
+    trendDots.innerHTML = ranked.map((_, i) => `<span class="trend-dot${i === 0 ? " is-on" : ""}"></span>`).join("");
+  }
+  const panels = [...trendRail.querySelectorAll(".trend-panel")];
+  const dots = trendDots ? [...trendDots.querySelectorAll(".trend-dot")] : [];
+  panels.forEach(panel => {
+    const b = bySlug[panel.dataset.slug];
+    panel.querySelector(".trend-hit").addEventListener("click", () => openDrawer(b));
+    panel.querySelector(".trend-cta").addEventListener("click", () => {
       startDemo(b.slug, 1, true);
       openNpFromMini();
     });
   });
+  const step = () => {
+    const first = panels[0];
+    if (!first) return 0;
+    const gap = parseFloat(getComputedStyle(trendRail).columnGap) || 0;
+    return first.offsetWidth + gap;
+  };
+  let raf = 0;
+  trendRail.addEventListener("scroll", () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const s = step();
+      if (!s) return;
+      const i = Math.max(0, Math.min(panels.length - 1, Math.round(trendRail.scrollLeft / s)));
+      if (i === trendIdx) return;
+      trendIdx = i;
+      dots.forEach((dot, k) => dot.classList.toggle("is-on", k === i));
+      root.style.setProperty("--home-aura", ranked[i].b.c);
+    });
+  }, { passive: true });
 }
 
 function buildHomeChips(){
