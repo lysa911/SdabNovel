@@ -623,10 +623,6 @@ if (homeFindBtn) homeFindBtn.addEventListener("click", () => openSearch());
 const trendRail = document.getElementById("trendRail");
 const homeChips = document.getElementById("homeChips");
 
-function trendUpdate(s){
-  return "+" + s.newCh + " ch · " + (s.fresh === 0 ? "Today" : s.fresh + "d ago");
-}
-
 function renderTrend(){
   if (!trendRail) return;
   const ranked = books.map(b => ({ b, s: sampleStats(b) }))
@@ -636,29 +632,25 @@ function renderTrend(){
   root.style.setProperty("--home-aura", ranked[0].b.c);
   trendRail.innerHTML = ranked.map(({ b, s }, i) => {
     const chapters = chaptersFor(b.slug).length;
-    return `<article class="trend-card" data-slug="${b.slug}" style="--aura:${b.c}">
-      <button class="trend-main" type="button" aria-label="${b.t} by ${b.a} — open details">
-        <span class="trend-art"><img src="${C}${b.slug}.webp" alt="" loading="eager" decoding="async" width="480" height="640" /></span>
-        <span class="trend-info">
-          <span class="trend-rank">#${i + 1} · ${b.tags[0]}</span>
-          <strong class="trend-title">${b.t}</strong>
-          <span class="trend-sub">${b.a}</span>
-          <span class="trend-meta"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} chapters · ${s.listens} listens</span>
+    return `<article class="trend-tile" data-slug="${b.slug}" style="--aura:${b.c}">
+      <button class="trend-open" type="button" aria-label="${b.t} by ${b.a} — open details">
+        <img class="trend-img" src="${C}${b.slug}.webp" alt="" loading="eager" decoding="async" width="480" height="640" />
+        <span class="trend-shade" aria-hidden="true"></span>
+        <span class="trend-rank">#${i + 1}</span>
+        <span class="trend-copy">
+          <strong class="trend-name">${b.t}</strong>
+          <span class="trend-stat"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} ch · ${s.listens}</span>
         </span>
       </button>
-      <div class="trend-foot">
-        <span class="trend-upd">${trendUpdate(s)}</span>
-        <button class="trend-play" type="button" aria-label="Listen to ${b.t}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
-          <span>Listen</span>
-        </button>
-      </div>
+      <button class="trend-play" type="button" aria-label="Listen to ${b.t}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+      </button>
     </article>`;
   }).join("");
-  trendRail.querySelectorAll(".trend-card").forEach(card => {
-    const b = bySlug[card.dataset.slug];
-    card.querySelector(".trend-main").addEventListener("click", () => openDrawer(b));
-    card.querySelector(".trend-play").addEventListener("click", () => {
+  trendRail.querySelectorAll(".trend-tile").forEach(tile => {
+    const b = bySlug[tile.dataset.slug];
+    tile.querySelector(".trend-open").addEventListener("click", () => openDrawer(b));
+    tile.querySelector(".trend-play").addEventListener("click", () => {
       startDemo(b.slug, 1, true);
       openNpFromMini();
     });

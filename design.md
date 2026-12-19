@@ -1283,3 +1283,11 @@ User verdict on the hero Home: "If I was the user, I will leave the app after se
 - **Desktop ≥960:** Trending now is a 2-column grid in column 1 with Top today as the right rail (same row); shelves stay full width. The in-view search and chips hide (the bar owns search, Browse owns genres).
 - **Removed:** `#continueSec` hero, `renderContinue`/`syncContinue`/`heroSlide`/`wireHero`/`featuredPick`, `.feat-*`/`.hero-*`/`.continue-*` main CSS, the ≥959 hero overlap rules, the hidden `#exploreSec` markup.
 - **Cache.** Service worker `sdabnovel-v191` → `sdabnovel-v192`.
+
+## Trending now becomes a square-panel wall (2026-12-19, v192 → v193)
+
+The horizontal Trending cards (cover thumbnail, four lines of text, orange pill) read as generic AI card UI. Replaced with a 2×2 wall of square art panels:
+
+- `.trend-grid` (2 columns on phones) of square `.trend-tile`s. The cover fills the square (`object-fit: cover`, positioned 32% down), `.trend-shade` carries a top scrim (rank legibility) and a deep bottom scrim (title, stats), `#1` sat top-left, the title and `★ rating · ch · listens` ride the art bottom-left, and Listen is a 40px accent circle top-right (44px hit via `::after`).
+- Desktop ≥960: row 2 is the full-width Trending wall (4 square panels across); row 3 pairs Latest updates (left, 4-up + peek) with Top today as the right rail.
+- **Cache.** `sdabnovel-v192` → `sdabnovel-v193`.

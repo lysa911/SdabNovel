@@ -3611,7 +3611,7 @@ html.theme-vt::view-transition-new(root){
   .acct{ max-inline-size: 640px; margin-inline: auto; }
   .home-find-wrap,
   .home-chips,
-  .trend-rail{ max-inline-size: 704px; margin-inline: auto; }
+  .trend-grid{ max-inline-size: 704px; margin-inline: auto; }
   /* discovery reads as a column — same 640 cap as the sheets */
   /* the poster wall joins the same column: three covers the size of the ones in
      the phone app, not five small ones running past the header's edges */
@@ -4859,89 +4859,111 @@ body.view-home{
 .home-chip:active{ transform: scale(.96); }
 .home-chip[aria-pressed="true"]{ background: var(--ink); color: var(--bg); box-shadow: none; }
 
-/* trending: ranked cards carrying live numbers and a one-tap Listen */
-.trend-rail{
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: var(--gutter);
-  padding: 4px var(--gutter) 10px;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
+/* trending: a 2x2 wall of square art panels. The cover is the panel, numbers
+   sit on the art over a scrim, and Listen is one round tap in the corner. */
+.trend-grid{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 2px var(--gutter) 4px;
 }
-.trend-rail::-webkit-scrollbar{ display: none; }
-.trend-card{
-  flex: 0 0 min(84vw, 326px);
-  inline-size: min(84vw, 326px);
-  scroll-snap-align: start;
+.trend-tile{
+  position: relative;
+  aspect-ratio: 1 / 1;
+  isolation: isolate;
+}
+.trend-open{
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #141113;
+  color: #fff;
+  text-align: start;
+  box-shadow: 0 14px 26px -18px rgba(0,0,0,.7);
+  transition: transform var(--d-2) var(--spring);
+}
+.theme-light .trend-open{ box-shadow: 0 14px 26px -18px rgba(0,0,0,.42), 0 0 0 .5px var(--line-soft); }
+.trend-open:active{ transform: scale(.98); }
+.trend-img{
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 32%;
+}
+.trend-shade{
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(5,5,7,.58) 0%, rgba(5,5,7,.22) 16%, rgba(5,5,7,0) 34%),
+    linear-gradient(0deg, rgba(5,5,7,.97) 0%, rgba(5,5,7,.9) 38%, rgba(5,5,7,.56) 60%, rgba(5,5,7,0) 86%);
+}
+.trend-rank{
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  font-size: 12.5px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0,0,0,.6);
+}
+.trend-copy{
+  position: absolute;
+  inset: auto 12px 11px 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
+  gap: 2px;
 }
-.trend-main{ display: flex; gap: 12px; inline-size: 100%; text-align: start; color: inherit; }
-.trend-art{
-  flex: 0 0 auto;
-  inline-size: 84px;
-  aspect-ratio: 3 / 4;
-  border-radius: 11px;
-  overflow: hidden;
-  background: var(--surface-2);
-  box-shadow: 0 10px 20px -12px rgba(0,0,0,.55), 0 0 0 .5px var(--line);
-}
-.trend-art img{ display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
-.trend-info{ display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-inline-size: 0; padding-block-start: 2px; }
-.trend-rank{ font-size: 12px; line-height: 1.2; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--link); }
-.trend-title{
-  font-size: 15.5px;
-  line-height: 1.22;
+.trend-name{
+  font-size: 15px;
+  line-height: 1.16;
   font-weight: 700;
   letter-spacing: -.015em;
-  color: var(--ink);
+  color: #fff;
+  text-shadow: 0 1px 12px rgba(0,0,0,.55);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-wrap: pretty;
 }
-.trend-sub{ max-inline-size: 100%; font-size: 12.5px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trend-meta{
-  margin-block-start: 1px;
+.trend-stat{
   font-size: 12px;
-  line-height: 1.4;
-  color: var(--muted);
+  line-height: 1.3;
+  font-weight: 600;
+  color: rgba(255,255,255,.86);
   font-variant-numeric: tabular-nums;
-  text-wrap: pretty;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.trend-meta .star{ color: var(--link); }
-.trend-foot{ display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block-start: 10px; border-block-start: .5px solid var(--line-soft); }
-.trend-upd{ font-size: 12.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trend-stat .star{ color: #ffb36b; }
 .trend-play{
-  position: relative;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-block-size: 38px;
-  padding: 0 16px 0 13px;
-  border-radius: var(--r-pill);
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
   background: var(--accent);
   color: #fff;
-  font-size: 13.5px;
-  font-weight: 700;
-  box-shadow: inset 0 .5px 0 rgba(255,255,255,.22), 0 8px 18px -10px color-mix(in oklab, var(--accent) 70%, transparent);
+  box-shadow: inset 0 .5px 0 rgba(255,255,255,.26), 0 8px 16px -6px rgba(0,0,0,.55);
   transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease);
 }
-/* 38px of pill, 44px of thumb */
-.trend-play::after{ content: ""; position: absolute; inset: -3px -4px; }
-.trend-play svg{ inline-size: 13px; block-size: 13px; }
-.trend-play:active{ transform: scale(.95); filter: brightness(.92); }
+.trend-play::after{ content: ""; position: absolute; inset: -2px; }
+.trend-play svg{ inline-size: 16px; block-size: 16px; margin-inline-start: 2px; }
+.trend-play:active{ transform: scale(.92); filter: brightness(.92); }
 
 /* ---- latest updates: cover-first shelf ---- */
 .cover-rail{
@@ -5766,19 +5788,12 @@ body.view-home .home-search .search-full{ display: inline; }
      front-door pieces step aside */
   .home-find-wrap,
   .home-chips{ display: none; }
-  /* row 2: Trending now fills the left, Top today anchors the right rail */
-  #viewHome #trendSec{ grid-column: 1; grid-row: 2; margin-block-start: 0; }
-  #viewHome .trend-rail{
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    overflow: visible;
-    padding: 2px 0 4px;
-  }
-  #viewHome .trend-card{ inline-size: auto; }
-  #viewHome #topSec{ grid-column: 2; grid-row: 2; align-self: start; margin-block-start: 0; }
-  /* the shelves below run full width */
-  #viewHome #freshSec{ grid-column: 1 / -1; margin-block-start: 28px; }
+  /* row 2: the trending wall runs full width, four square panels across */
+  #viewHome #trendSec{ grid-column: 1 / -1; grid-row: 2; margin-block-start: 0; }
+  #viewHome .trend-grid{ max-inline-size: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 2px 0 4px; }
+  /* row 3: Latest updates on the left, Top today as the right rail */
+  #viewHome #freshSec{ grid-column: 1; grid-row: 3; margin-block-start: 26px; }
+  #viewHome #topSec{ grid-column: 2; grid-row: 3; align-self: start; margin-block-start: 26px; }
   #viewHome #featuredSec{ grid-column: 1 / -1; margin-block-start: 30px; }
   #viewHome #exploreSec{ grid-column: 1 / -1; margin-block-start: 30px; }
   #viewHome #recentSec,
@@ -5786,13 +5801,12 @@ body.view-home .home-search .search-full{ display: inline; }
   #viewHome .genre-sec{ grid-column: 1 / -1; margin-block-start: 32px; }
   #viewHome .sec-head{ max-inline-size: none; margin-inline: 0; padding: 0 0 10px; }
 
-  /* cover shelf: the full-width row holds six even covers (was 4 + peek when it
-     shared the row with the chart) */
+  /* cover shelf: back beside the chart, four covers plus a peek of the fifth */
   #freshSec .cover-rail{
     display: grid;
     grid-auto-flow: column;
     grid-template-rows: 1fr;
-    grid-auto-columns: calc((100% - 80px) / 6);
+    grid-auto-columns: calc((100% - 88px) / 4);
     gap: 16px;
     padding: 2px 0 8px;
   }
