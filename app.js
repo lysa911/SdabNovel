@@ -213,7 +213,7 @@ let currentChapterNo = 1;
 const drawer = document.getElementById("drawer");
 const inner = document.getElementById("drawerInner");
 const barTitle = document.getElementById("barTitle");
-const VIEW_TITLES = { home: "Home", library: "Library", shorts: "" };
+const VIEW_TITLES = { home: "Home", library: "Library", community: "Community", profile: "Profile", shorts: "" };
 
 /* scrollbar width is cached: reading clientWidth inside the view-transition
    callback forces a synchronous layout right when the snapshot is taken */
@@ -346,7 +346,7 @@ function setView(name){
   root.classList.toggle("view-home", name === "home");
   barTitle.textContent = VIEW_TITLES[name] || "";
   document.querySelectorAll(".dock-item, .desk-link").forEach(btn => {
-    const active = btn.dataset.viewBtn === name;
+    const active = btn.dataset.viewBtn === (name === "shorts" ? "community" : name);
     btn.classList.toggle("is-active", active);
     if (active) btn.setAttribute("aria-current", "page"); else btn.removeAttribute("aria-current");
     if (active && prev !== name) navigator.vibrate?.(8);
@@ -354,6 +354,8 @@ function setView(name){
   syncDockThumb();
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
+  if (name === "community") renderCommunity();
+  if (name === "profile"){ paintLibUser(); paintProfileShelf(); }
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
   if (name === "home") renderContinue();
   // tabs remember where you were, as on iOS — instant, never smooth
@@ -614,11 +616,10 @@ function setGenre(tag){
 const homeSearchBtn = document.getElementById("homeSearch");
 homeSearchBtn.addEventListener("click", () => openSearch());
 
-/* ---------- reading now: the one book that is already yours ----------
-   A personal Continue surface replaces the rotating featured banner. The
-   book comes from the live player, then saved reading progress, then the
-   last opened book, and only then falls back to the shelf's lead title. */
-const featured = ["pride-and-prejudice", "the-richest-man-in-babylon", "as-a-man-thinketh", "renegade-immortal", "meditations"];
+/* ---------- featured novel: the landing hero spotlights one novel ----------
+   A cover-lit panel opens Home on a different curated novel each day. Tapping
+   the cover or title opens details; the CTA starts (or resumes) playback. */
+const HOME_FEATURED = ["renegade-immortal", "my-vampire-system", "damn-reincarnation", "the-god-eater", "armipotent", "remarried-empress"];
 const continueWrap = document.getElementById("continueWrap");
 
 function shortLeft(sec){
@@ -628,97 +629,121 @@ function shortLeft(sec){
   return m + "m left";
 }
 
-function continuePick(){
-  if (player && bySlug[player.slug]) return { b: bySlug[player.slug], pos: Math.max(0, player.pos || 0) };
-  const prog = readProgress();
-  const saved = Object.entries(prog)
-    .filter(([slug, v]) => bySlug[slug] && v && Number.isFinite(v.pos) && v.pos > 0)
-    .sort((a, b) => (b[1].updated || 0) - (a[1].updated || 0));
-  if (saved.length){ const [slug, v] = saved[0]; return { b: bySlug[slug], pos: v.pos }; }
-  const recent = readRecentBooks();
-  if (recent.length) return { b: bySlug[recent[0]], pos: 0 };
-  return { b: bySlug[featured[0]], pos: 0 };
+function featuredPick(offset = 0){
+  const pool = HOME_FEATURED.filter(slug => bySlug[slug]);
+  const day = Math.floor(Date.now() / 86400000);
+  return bySlug[pool[(((day + offset) % pool.length) + pool.length) % pool.length]] || books[0];
 }
 
-function renderContinue(){
-  if (!continueWrap) return;
-  const { b, pos } = continuePick();
-  if (!b) return;
+function heroSlide(b){
   const meta = metaFor(b.slug);
-  const total = meta.total;
-  const at = Math.min(total, Math.max(0, pos));
-  const ch = chapterAt(meta, at);
-  const started = at > 0;
-  const pct = Math.round((at / total) * 100);
-  const line = started
-    ? `Chapter ${ch.no} of ${meta.chapters.length} · ${shortLeft(total - at)}`
-    : `${meta.chapters.length} chapters · ${shortLeft(total)}`;
-  continueWrap.innerHTML = `
-    <article class="continue-card" data-slug="${b.slug}" style="--aura:${b.c}">
-      <span class="continue-bg" aria-hidden="true"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
-      <span class="continue-shade" aria-hidden="true"></span>
-      <button class="continue-art" type="button" data-slug="${b.slug}" aria-label="${b.t} by ${b.a} — open details">
-        <img src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
-      </button>
-      <div class="continue-body">
-        <h2 class="continue-title"><button class="continue-title-btn" type="button" aria-label="${b.t} by ${b.a} — open details">${b.t}</button></h2>
-        <p class="continue-author">${b.a}</p>
-        <p class="continue-blurb">${synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}.`}</p>
-        <div class="continue-progress">
-          <div class="continue-bar" role="progressbar" aria-label="${started ? "Listening progress" : "Not started"}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="transform:scaleX(${(pct / 100).toFixed(4)})"></i></div>
-          <p class="continue-meta">${line}</p>
-        </div>
-        <button class="continue-cta" type="button" aria-label="${started ? "Continue" : "Start"} ${b.t}">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-          <span>${started ? "Continue" : "Start"}</span>
+  const stats = sampleStats(b);
+  const chapters = chaptersFor(b.slug).length;
+  const prog = readProgress()[b.slug];
+  const at = prog && Number.isFinite(prog.pos) ? Math.max(0, Math.min(meta.total, prog.pos)) : 0;
+  const started = at > 0 || (player && player.slug === b.slug);
+  const h = Math.floor(meta.total / 3600), m = Math.round((meta.total % 3600) / 60);
+  const dur = h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+  return `
+    <div class="hero-slide">
+      <article class="continue-card feature-hero" data-slug="${b.slug}" style="--aura:${b.c}">
+        <button class="feat-art" type="button" aria-label="${b.t} by ${b.a} — open details">
+          <img src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
         </button>
-      </div>
-    </article>`;
+        <span class="feat-scrim" aria-hidden="true"></span>
+        <div class="feat-body">
+          <p class="feat-kicker">Featured novel</p>
+          <h2 class="feat-title"><button class="feat-title-btn" type="button" aria-label="${b.t} by ${b.a} — open details">${b.t}</button></h2>
+          <p class="feat-meta"><span class="star" aria-hidden="true">★</span> ${stats.rating}<i aria-hidden="true"></i>${b.a}<i aria-hidden="true"></i>${chapters} chapters<i aria-hidden="true"></i>${dur}</p>
+          <div class="feat-actions">
+            <button class="feat-play" type="button" aria-label="${started ? "Continue" : "Listen now"} ${b.t}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
+              <span>${started ? "Continue" : "Listen now"}</span>
+            </button>
+            <button class="feat-more" type="button" aria-label="More info about ${b.t}">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="8.1" r="1.05" fill="currentColor" stroke="none"/></svg>
+              <span>More info</span>
+            </button>
+          </div>
+        </div>
+      </article>
+    </div>`;
+}
+
+function wireHero(slide){
+  const b = bySlug[slide.querySelector(".feature-hero").dataset.slug];
+  if (!b) return;
   const open = () => openDrawer(b);
-  continueWrap.querySelector(".continue-art").addEventListener("click", open);
-  continueWrap.querySelector(".continue-title-btn").addEventListener("click", open);
-  continueWrap.querySelector(".continue-cta").addEventListener("click", () => {
+  slide.querySelector(".feat-art").addEventListener("click", open);
+  slide.querySelector(".feat-title-btn").addEventListener("click", open);
+  slide.querySelector(".feat-more").addEventListener("click", open);
+  slide.querySelector(".feat-play").addEventListener("click", () => {
     if (player && player.slug === b.slug){
       if (!player.playing) setPlaying(true);
     } else {
-      startDemo(b.slug, ch.no, true);
+      const meta = metaFor(b.slug);
+      const prog = readProgress()[b.slug];
+      const at = prog && Number.isFinite(prog.pos) ? Math.max(0, Math.min(meta.total, prog.pos)) : 0;
+      startDemo(b.slug, chapterAt(meta, at).no, true);
     }
     openNpFromMini();
   });
 }
 
-/* while audio runs the player ticks every frame; keep the Reading-now card
-   honest in place instead of rebuilding it (and never move focus) */
+let heroIdx = 0;
+function renderContinue(){
+  if (!continueWrap) return;
+  const picks = [0, 1, 2].map(featuredPick);
+  if (!picks[0]) return;
+  heroIdx = Math.min(heroIdx, picks.length - 1);
+  root.style.setProperty("--home-aura", picks[heroIdx].c);
+  continueWrap.innerHTML = `
+    <div class="hero-pager" id="heroPager" aria-label="Featured novels">
+      ${picks.map(heroSlide).join("")}
+    </div>
+    <div class="hero-dots" id="heroDots" aria-hidden="true">${picks.map((_, i) => `<span class="hero-dot${i === heroIdx ? " is-on" : ""}"></span>`).join("")}</div>`;
+  const pager = continueWrap.querySelector(".hero-pager");
+  pager.querySelectorAll(".hero-slide").forEach(wireHero);
+  const dots = [...continueWrap.querySelectorAll(".hero-dot")];
+  const step = () => {
+    const slide = pager.querySelector(".hero-slide");
+    if (!slide) return 0;
+    const gap = parseFloat(getComputedStyle(pager).columnGap) || 0;
+    return slide.offsetWidth + gap;
+  };
+  if (heroIdx) requestAnimationFrame(() => { pager.scrollLeft = heroIdx * step(); });
+  let raf = 0;
+  pager.addEventListener("scroll", () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const s = step();
+      if (!s) return;
+      const i = Math.max(0, Math.min(picks.length - 1, Math.round(pager.scrollLeft / s)));
+      if (i === heroIdx) return;
+      heroIdx = i;
+      dots.forEach((dot, k) => dot.classList.toggle("is-on", k === i));
+      root.style.setProperty("--home-aura", picks[i].c);
+    });
+  }, { passive: true });
+}
+
+/* while audio runs the player ticks every frame; keep the matching hero
+   card honest in place instead of rebuilding it (and never move focus) */
 function syncContinue(){
-  const card = continueWrap && continueWrap.querySelector(".continue-card");
-  if (!card || !player || card.dataset.slug !== player.slug) return;
-  const meta = metaFor(player.slug);
-  const at = Math.min(meta.total, Math.max(0, player.pos));
-  const started = at > 0;
-  const ch = chapterAt(meta, at);
-  const pct = Math.round((at / meta.total) * 100);
-  const bar = card.querySelector(".continue-bar");
-  const fill = bar && bar.querySelector("i");
-  if (fill) fill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
-  if (bar){
-    bar.setAttribute("aria-valuenow", String(pct));
-    bar.setAttribute("aria-label", started ? "Listening progress" : "Not started");
-  }
-  const mt = card.querySelector(".continue-meta");
-  const line = started
-    ? `Chapter ${ch.no} of ${meta.chapters.length} · ${shortLeft(meta.total - at)}`
-    : `${meta.chapters.length} chapters · ${shortLeft(meta.total)}`;
-  if (mt && mt.textContent !== line) mt.textContent = line;
-  const label = card.querySelector(".continue-cta span");
-  const word = started ? "Continue" : "Start";
+  if (!continueWrap || !player) return;
+  const card = continueWrap.querySelector(`.continue-card[data-slug="${player.slug}"]`);
+  if (!card) return;
+  const started = player.pos > 0 || player.playing;
+  const label = card.querySelector(".feat-play span");
+  const word = started ? "Continue" : "Listen now";
   if (label && label.textContent !== word){
     label.textContent = word;
-    card.querySelector(".continue-cta").setAttribute("aria-label", `${word} ${bySlug[player.slug].t}`);
+    card.querySelector(".feat-play").setAttribute("aria-label", `${word} ${bySlug[player.slug].t}`);
   }
 }
 
 function gridCard(b, mark = false, resume = ""){
-  const s = sampleStats(b);
   const on = savedSlugs.has(b.slug);
   const el = document.createElement("div");
   el.className = "grid-card";
@@ -733,25 +758,9 @@ function gridCard(b, mark = false, resume = ""){
       <img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
       <span class="grid-fade" aria-hidden="true"></span>
     </span>
-    <button class="save-btn${on ? " is-on" : ""}" type="button" aria-label="${on ? "Remove from library" : "Save to library"}" aria-pressed="${on}">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
-    </button>
     <span class="grid-title">${b.t}</span>
-    <span class="grid-author">${b.a}</span>
-    <span class="grid-meta"><span class="star">★</span> ${s.rating} · ${s.listens}</span>
     ${resume ? `<span class="grid-resume">${resume}</span>` : ""}`;
-  const saveBtn = el.querySelector(".save-btn");
-  saveBtn.addEventListener("click", e => {
-    e.stopPropagation();
-    const now = toggleSaved(b.slug);
-    saveBtn.classList.toggle("is-on", now);
-    saveBtn.setAttribute("aria-pressed", String(now));
-    saveBtn.setAttribute("aria-label", now ? "Remove from library" : "Save to library");
-  });
-  el.addEventListener("click", e => {
-    if (e.target.closest(".save-btn")) return;
-    openDrawer(b);
-  });
+  el.addEventListener("click", () => openDrawer(b));
   el.addEventListener("keydown", e => {
     if (e.key === "Enter" || e.key === " "){
       e.preventDefault();
@@ -764,7 +773,7 @@ function gridCard(b, mark = false, resume = ""){
 let gridSig = "";
 function renderGrid(){
   const list = activeTag ? genreBooks(activeTag) : books;
-  gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
+  if (gridCount) gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
   // an unchanged shelf keeps its cards: rebuilding them replayed the stagger
   // and re-faded every cover
   const sig = (activeTag || "*") + "|" + list.length;
@@ -1024,6 +1033,9 @@ const libUserEls = {
   streak: document.getElementById("libStreakText"),
   best: document.getElementById("libBest"),
   days: document.getElementById("libDays"),
+  uid: document.getElementById("libUid"),
+  streakDays: document.getElementById("libStreakDays"),
+  week: document.querySelector(".acct-week"),
 };
 let libUserLast = "";
 /* the reader's own hue: hashed from the display name, so the seal reads as
@@ -1052,6 +1064,35 @@ function fmtListened(sec){
   if (m < 60) return m + "m";
   const h = Math.floor(m / 60);
   return h + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
+}
+const profShelf = document.getElementById("profShelf");
+const profShelfRail = document.getElementById("profShelfRail");
+const profEmpty = document.getElementById("profEmpty");
+const meHeroArt = document.getElementById("meHeroArt");
+function paintProfileShelf(){
+  if (!profShelf || !profShelfRail) return;
+  const saved = books.filter(b => savedSlugs.has(b.slug));
+  if (meHeroArt){
+    const art = saved[0] || featuredPick() || books[0];
+    const src = C + art.slug + ".webp";
+    if (meHeroArt.getAttribute("src") !== src) meHeroArt.src = src;
+  }
+  profShelfRail.hidden = saved.length === 0;
+  if (profEmpty) profEmpty.hidden = saved.length !== 0;
+  const sig = saved.map(b => b.slug).join(",");
+  if (profShelfRail.dataset.sig === sig) return;
+  profShelfRail.dataset.sig = sig;
+  profShelfRail.innerHTML = "";
+  saved.slice(0, 6).forEach(b => {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "prof-shelf-card";
+    el.dataset.slug = b.slug;
+    el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+    el.innerHTML = `<img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />`;
+    el.addEventListener("click", () => openDrawer(b));
+    profShelfRail.appendChild(el);
+  });
 }
 function paintLibUser(){
   let savedN = 0;
@@ -1092,10 +1133,19 @@ function paintLibUser(){
   libUserEls.bar.style.transform = "scaleX(" + fill.toFixed(3) + ")";
   put(libUserEls.streak, run ? run + "-day streak" : "Start a streak");
   put(libUserEls.best, best > run ? "Best " + best + " days" : "");
+  put(libUserEls.uid, "No. " + (1000 + hashStr(name.toLowerCase() + "uid") % 9000));
+  put(libUserEls.streakDays, (run || 0) + "d");
+  if (libUserEls.week) libUserEls.week.classList.toggle("is-empty", week.every(d => !d.sec));
   libUserEls.days.innerHTML = week.map(d =>
     `<span class="acct-day${d.today ? " is-today" : ""}${d.future ? " is-future" : ""}${d.sec > 0 ? " is-on" : ""}"><span class="acct-day-track"><i style="--h:${d.h.toFixed(2)}"></i></span><em>${d.l}</em></span>`).join("");
+  paintProfileShelf();
 }
 document.getElementById("libEdit").addEventListener("click", () => openSettings());
+document.getElementById("profSaved").addEventListener("click", () => { libTab = "saved"; setView("library"); });
+document.getElementById("profHistory").addEventListener("click", () => { libTab = "history"; setView("library"); });
+document.getElementById("profShorts").addEventListener("click", () => setView("shorts"));
+document.getElementById("profShelfAll").addEventListener("click", () => { libTab = "saved"; setView("library"); });
+document.getElementById("profEmpty").addEventListener("click", () => setView("home"));
 document.getElementById("libGoal").addEventListener("click", () => {
   const next = GOALS[(GOALS.indexOf(readGoal()) + 1) % GOALS.length];
   try { localStorage.setItem(GOAL_KEY, String(next)); } catch {}
@@ -1139,6 +1189,9 @@ function renderLibrary(){
     const savedTab = libTab === "saved";
     grid.innerHTML = `
       <div class="empty">
+        <span class="empty-ic" aria-hidden="true">${savedTab
+          ? `<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>`
+          : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`}</span>
         <p class="empty-title">${savedTab ? "Nothing saved yet" : "No listening history yet"}</p>
         <p class="empty-copy">${savedTab ? "Open a story and press the seal. Everything you save waits here." : "Start any player and it appears here with the chapter you left off."}</p>
         <button class="btn" data-empty-home>Browse books</button>
@@ -1177,6 +1230,41 @@ document.querySelectorAll("#libSeg [data-lib]").forEach(btn => {
     renderLibrary();
   });
 });
+/* ---------- community: reader notes across the catalogue ---------- */
+const COMMUNITY_FEED = ["the-god-eater", "pride-and-prejudice", "renegade-immortal", "meditations", "my-vampire-system", "frankenstein", "the-richest-man-in-babylon", "damn-reincarnation", "as-a-man-thinketh", "reincarnated-as-a-fox-with-system"];
+const COMMUNITY_READERS = ["Mina R.", "Dara K.", "Sovann", "Lena", "Marcus", "Aiko", "Priya", "Tomas", "Noor", "Elias"];
+const COMMUNITY_WHEN = ["12m ago", "1h ago", "3h ago", "Yesterday", "2d ago", "4d ago", "Last week"];
+const commFeed = document.getElementById("commFeed");
+function renderCommunity(){
+  if (!commFeed || commFeed.children.length) return;
+  commFeed.innerHTML = COMMUNITY_FEED.map((slug, i) => {
+    const b = bySlug[slug];
+    if (!b) return "";
+    const reader = COMMUNITY_READERS[hashStr(slug + "r") % COMMUNITY_READERS.length];
+    const when = COMMUNITY_WHEN[(hashStr(slug + "w") + i) % COMMUNITY_WHEN.length];
+    const likes = 18 + hashStr(slug + "l") % 920;
+    const replies = 2 + hashStr(slug + "c") % 58;
+    const initial = Array.from(reader)[0].toUpperCase();
+    return `<li>
+      <button class="comm-post" type="button" data-slug="${slug}" style="--aura:${b.c}" aria-label="Reader note on ${b.t} by ${b.a} from ${reader} — open details">
+        <span class="comm-top">
+          <span class="comm-ava" aria-hidden="true">${initial}</span>
+          <span class="comm-who"><strong>${reader}</strong><small>${when}</small></span>
+        </span>
+        <span class="comm-quote">“${quoteFor(slug)}”</span>
+        <span class="comm-foot">
+          <span class="comm-book"><span class="comm-cover"><img src="${C}${slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span><span class="comm-book-name"><strong>${b.t}</strong><small>${b.a}</small></span></span>
+          <span class="comm-acts" aria-hidden="true"><span>♥ ${likes}</span><span>${replies} notes</span></span>
+        </span>
+      </button>
+    </li>`;
+  }).join("");
+  commFeed.querySelectorAll(".comm-post").forEach(el => {
+    el.addEventListener("click", () => openDrawer(bySlug[el.dataset.slug]));
+  });
+}
+document.getElementById("commShorts").addEventListener("click", () => setView("shorts"));
+document.getElementById("profSettings").addEventListener("click", () => openSettings());
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
 function readRecentBooks(){
@@ -1258,8 +1346,7 @@ function coverCard(b, s){
   el.innerHTML = `
     <span class="cover-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
     <span class="cover-title">${b.t}</span>
-    <span class="cover-author">${b.a}</span>
-    <span class="cover-note">+${s.newCh} ch · ${when}</span>`;
+    <span class="cover-update">+${s.newCh} ch · ${when}</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1369,17 +1456,19 @@ function buildDiscovery(){
   const day = Math.floor(Date.now() / 86400000);
   const pick = books[day % books.length];
   const ps = sampleStats(pick);
-  pickWrap.innerHTML = `
-    <button class="pick-card" style="--aura:${pick.c}" aria-label="Today's pick: ${pick.t} by ${pick.a} — open details">
-      <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
-      <span class="pick-main">
-        <strong class="pick-title">${pick.t}</strong>
-        <span class="pick-author">${pick.a} · ${pick.tags[0]}</span>
-        <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} book by ${pick.a}.`}</span>
-        <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
-      </span>
-    </button>`;
-  pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
+  if (pickWrap){
+    pickWrap.innerHTML = `
+      <button class="pick-card" style="--aura:${pick.c}" aria-label="Today's pick: ${pick.t} by ${pick.a} — open details">
+        <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
+        <span class="pick-main">
+          <strong class="pick-title">${pick.t}</strong>
+          <span class="pick-author">${pick.a} · ${pick.tags[0]}</span>
+          <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} book by ${pick.a}.`}</span>
+          <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
+        </span>
+      </button>`;
+    pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
+  }
 
   const ranked = books
     .map(b => ({ b, s: sampleStats(b) }))
@@ -1389,7 +1478,7 @@ function buildDiscovery(){
     <li${i >= 5 ? " hidden" : ""}><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
       <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
       <span class="chart-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="chart-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
+      <span class="chart-main"><strong>${b.t}</strong></span>
       <span class="chart-listens" aria-hidden="true">${s.listens}</span>
     </button></li>`).join("");
   topList.querySelectorAll(".chart-row").forEach(row => {
@@ -1667,9 +1756,9 @@ function searchChipRow(title, items, onPick, tail){
 
 function renderSearchEmpty(){
   searchResults.innerHTML = "";
-  const hint = document.createElement("p");
+  const hint = document.createElement("div");
   hint.className = "search-hint";
-  hint.textContent = "Search by title, author, or genre.";
+  hint.innerHTML = `<span class="search-hint-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span><span>Search by title, author, or genre.</span>`;
   searchResults.appendChild(hint);
   const pick = q => {
     searchInput.value = q;
@@ -1831,6 +1920,7 @@ function toggleSaved(slug){
   paintSaved();
   renderHomeRows();
   if (currentView === "library") renderLibrary();
+  if (currentView === "profile") paintLibUser();
   announce(saved ? "Saved to library" : "Removed from library");
   return saved;
 }
@@ -3944,7 +4034,7 @@ function bindSheetDismissDrag(dialog){
 const ctxMenu = document.getElementById("ctxMenu");
 let ctxSlug = null;
 let lpTimer = 0, lpStart = null, lpSuppressClick = false;
-const LP_TARGETS = ".grid-card, .cover-card, .chart-row, .mini-card, .explore-book, .done-card, .continue-art";
+const LP_TARGETS = ".grid-card, .cover-card, .chart-row, .mini-card, .explore-book, .done-card, .feat-art";
 
 function openCtx(slug){
   const b = bySlug[slug];

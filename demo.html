@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>SdabNovel — App demo</title>
+<link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
+<style>
+@font-face{ font-family: "Newsreader"; src: url("assets/fonts/newsreader-latin.woff2") format("woff2"); font-style: normal; font-weight: 400 700; font-display: swap; }
+:root{
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --font-d: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-book: "Newsreader", "New York", Georgia, serif;
+  --tint: #b74640;
+  --bg: #f7f8fa;
+  --bg-2: #ffffff;
+  --bg-3: #e9edf0;
+  --ink: #192126;
+  --ink-2: #606b72;
+  --ink-3: #727b82;
+  --line: rgba(33,48,58,.12);
+  --fill: rgba(41,62,76,.055);
+  --glass: rgba(249,250,251,.94);
+  --feature: #e8efee;
+  --feature-end: #f3f5f4;
+  --spine: rgba(23,37,43,.18);
+  --shadow-cover: 0 12px 18px -10px rgba(26,42,49,.4), 0 2px 4px rgba(26,42,49,.08), 0 0 0 .5px rgba(26,42,49,.12);
+  color-scheme: light;
+}
+[data-theme="dark"]{
+  --bg: #000000;
+  --bg-2: #181b1e;
+  --bg-3: #262c30;
+  --ink: #f2f4f5;
+  --ink-2: #a2abb1;
+  --ink-3: #909ba3;
+  --tint: #df827a;
+  --line: rgba(234,241,244,.12);
+  --fill: rgba(203,221,232,.065);
+  --glass: rgba(18,21,24,.94);
+  --feature: #25383b;
+  --feature-end: #182124;
+  --spine: rgba(255,255,255,.14);
+  --shadow-cover: 0 14px 20px -8px rgba(0,0,0,.8), 0 0 0 .5px rgba(255,255,255,.16);
+  color-scheme: dark;
+}
+*,*::before,*::after{ box-sizing: border-box; }
+html{ background: var(--bg); -webkit-text-size-adjust: 100%; }
+body{
+  margin: 0; min-height: 100dvh;
+  font-family: var(--font); font-size: .9375rem; line-height: 1.4;
+  letter-spacing: -.01em; color: var(--ink); background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+button{ font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input{ font: inherit; color: inherit; }
+img{ display: block; max-inline-size: 100%; }
+a{ color: inherit; text-decoration: none; }
+h1,h2,h3,p{ margin: 0; }
+
+.app{ position: relative; max-inline-size: 440px; margin-inline: auto; min-block-size: 100dvh; padding-block-end: calc(148px + env(safe-area-inset-bottom, 0px)); }
+
+.nav{
+  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 20px 6px 24px; background: var(--glass);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+}
+.brand{ display: inline-flex; align-items: center; gap: 8px; font-size: .9375rem; font-weight: 650; letter-spacing: -.025em; }
+.brand svg{ inline-size: 21px; block-size: 21px; fill: none; stroke: var(--tint); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.search{ min-inline-size: 0; display: flex; align-items: center; gap: 9px; min-block-size: 44px; padding: 10px 13px; margin: 0 24px 22px; border-radius: 12px; background: var(--fill); color: var(--ink-3); }
+.search svg{ inline-size: 17px; block-size: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.search input{ flex: 1 1 0%; min-inline-size: 0; border: 0; outline: none; background: none; font-size: .875rem; color: var(--ink); }
+.search input::placeholder{ color: var(--ink-3); }
+.icon-btn{ flex: 0 0 auto; display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; border-radius: 50%; background: none; color: var(--ink-2); transition: transform .12s ease, background-color .15s ease; }
+.icon-btn:active{ transform: scale(.95); background: var(--fill); }
+.icon-btn svg{ inline-size: 20px; block-size: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+[data-theme="light"] .i-sun{ display: none; }
+[data-theme="dark"] .i-moon{ display: none; }
+
+.large{ padding: 4px 24px 18px; font-family: var(--font-d); font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -.04em; }
+.hero{ position: relative; margin: 0 24px; padding: 22px 20px; display: grid; grid-template-columns: 108px minmax(0,1fr); align-items: center; gap: 20px; border-radius: 22px; background: linear-gradient(120deg, var(--feature), var(--feature-end)); box-shadow: inset 0 0 0 .5px var(--line), 0 12px 30px -26px rgba(24,46,54,.5); }
+.feature-book{ position: relative; transform: rotate(-3deg); }
+.feature-book::after{ content: ""; position: absolute; inset: 0 auto 0 2px; inline-size: 4px; border-radius: 3px 0 0 3px; background: linear-gradient(90deg, var(--spine), transparent); pointer-events: none; }
+.hero-art{ inline-size: 100%; block-size: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 4px 6px 6px 4px; box-shadow: 0 18px 24px -13px rgba(20,43,49,.5), 0 3px 6px rgba(20,43,49,.15), 0 0 0 .5px var(--spine); }
+.hero-copy{ min-inline-size: 0; }
+.kicker{ font-size: .6875rem; line-height: 1.4; font-weight: 600; color: var(--tint); }
+.hero h2{ margin-block-start: 9px; font-family: var(--font-book); font-size: 1.5rem; line-height: 1.04; font-weight: 500; letter-spacing: -.025em; text-wrap: balance; }
+.hero-sub{ margin-block-start: 8px; font-size: .8125rem; color: var(--ink-2); }
+.hero-stats{ margin-block-start: 4px; font-size: .6875rem; color: var(--ink-2); }
+.hero-cta{ display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 8px; margin-block-start: 17px; }
+.btn-tint{ display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-block-size: 44px; padding: 10px 17px; border-radius: 999px; background: var(--ink); color: var(--bg-2); font-size: .8125rem; font-weight: 600; transition: transform .12s ease; }
+.btn-tint:active{ transform: scale(.97); }
+.btn-tint svg{ inline-size: 10px; block-size: 10px; flex: none; fill: currentColor; }
+.hero-cta .btn-tint{ padding-inline: 10px; }
+.btn-glass{ display: grid; place-items: center; min-block-size: 44px; border-radius: 50%; color: var(--ink); background: color-mix(in srgb, var(--bg-2) 55%, transparent); box-shadow: inset 0 0 0 .5px var(--line); transition: transform .12s ease; }
+.btn-glass svg{ inline-size: 17px; block-size: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.btn-glass:active{ transform: scale(.95); }
+
+.sec-head{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 24px 9px; }
+.sec-head h2{ font-family: var(--font-d); font-size: 1.25rem; line-height: 1.2; font-weight: 650; letter-spacing: -.03em; }
+.see-all{ flex: 0 0 auto; display: inline-flex; align-items: center; min-block-size: 44px; font-size: .8125rem; font-weight: 500; color: var(--ink-2); }
+.cont{ display: grid; grid-template-columns: 46px minmax(0,1fr) 44px; align-items: center; gap: 14px; margin: 24px 24px 0; padding: 0 0 22px; border-block-end: .5px solid var(--line); }
+.cont-art{ inline-size: 46px; block-size: 62px; object-fit: cover; border-radius: 4px; box-shadow: var(--shadow-cover); }
+.cont-main{ min-inline-size: 0; }
+.cont-kicker{ font-size: .6875rem; font-weight: 500; color: var(--ink-2); }
+.cont-title{ margin-block-start: 3px; font-size: .9375rem; font-weight: 600; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cont-sub{ margin-block-start: 3px; font-size: .6875rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cont-bar{ margin-block-start: 9px; block-size: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.cont-bar i{ display: block; block-size: 100%; inline-size: 34%; border-radius: 2px; background: var(--ink-2); }
+.cont-time{ margin-block-start: 5px; font-size: .625rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.play-round{ display: grid; grid-template-columns: 1fr; place-items: center; inline-size: 44px; min-block-size: 44px; border-radius: 50%; background: var(--ink); color: var(--bg-2); transition: transform .12s ease; }
+.cont .play-round{ color: var(--ink); background: none; box-shadow: inset 0 0 0 .75px var(--line); }
+.play-round:active{ transform: scale(.96); }
+.play-round svg{ grid-area: 1 / 1; }
+.play-round .i-pause{ display: none; }
+.play-round.is-on .i-play{ display: none; }
+.play-round.is-on .i-pause{ display: block; }
+
+.rail{ display: flex; align-items: flex-start; gap: 18px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 24px; padding: 4px 24px 14px; scrollbar-width: none; }
+.rail::-webkit-scrollbar{ display: none; }
+.card{ flex: 0 0 126px; inline-size: 126px; scroll-snap-align: start; text-align: start; display: block; border-radius: 5px; }
+.card-art{ position: relative; display: block; border-radius: 4px 6px 6px 4px; overflow: hidden; box-shadow: var(--shadow-cover); background: var(--bg-3); }
+.card-art::after{ content: ""; position: absolute; inset: 0 auto 0 1px; inline-size: 3px; background: linear-gradient(90deg, var(--spine), transparent); pointer-events: none; }
+.card-art img{ inline-size: 100%; block-size: auto; aspect-ratio: 3 / 4; object-fit: cover; }
+.card:active{ opacity: .75; }
+.card-name{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-block-start: 11px; font-size: .8125rem; font-weight: 550; letter-spacing: -.01em; line-height: 1.3; }
+.card-meta{ display: block; margin-block-start: 4px; font-size: .6875rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group{ display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, auto); grid-auto-columns: 100%; gap: 0 24px; padding: 0 24px 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 24px; }
+.group::-webkit-scrollbar{ display: none; }
+.rank{ display: grid; grid-template-columns: 42px 18px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px 0; inline-size: 100%; text-align: start; border-block-end: .5px solid var(--line); }
+.rank:nth-child(3n+1){ scroll-snap-align: start; }
+.rank:active{ opacity: .65; }
+.rank-no{ grid-column: 2; grid-row: 1; font-size: .875rem; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: center; }
+.rank-art{ grid-column: 1; grid-row: 1; inline-size: 42px; block-size: 56px; object-fit: cover; border-radius: 4px; box-shadow: var(--shadow-cover); }
+.rank-main{ min-inline-size: 0; }
+.rank-name{ font-size: .875rem; font-weight: 550; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank-by{ margin-block-start: 4px; font-size: .6875rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank-n{ font-size: .6875rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.chips{ display: flex; gap: 4px; overflow-x: auto; scroll-padding-inline: 24px; padding: 0 24px 10px; scrollbar-width: none; }
+.chips::-webkit-scrollbar{ display: none; }
+.chips button{ flex: 0 0 auto; min-block-size: 44px; padding: 10px 14px; border-radius: 11px; font-size: .8125rem; font-weight: 500; color: var(--ink-2); }
+.chips button[aria-pressed="true"]{ background: var(--fill); color: var(--ink); font-weight: 600; }
+.grid{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; padding: 6px 24px 0; }
+.grid .card{ flex: none; inline-size: auto; min-inline-size: 0; }
+.grid .card-name{ font-size: .75rem; }
+.foot{ padding: 32px 24px 0; font-size: .6875rem; line-height: 1.5; color: var(--ink-3); display: grid; gap: 4px; }
+.foot a{ color: var(--ink-2); }
+
+.dock{ position: fixed; z-index: 45; left: 50%; translate: -50% 0; bottom: 0; inline-size: min(100vw, 440px); background: var(--glass); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); border-block-start: .5px solid var(--line); box-shadow: 0 -8px 24px -20px rgba(20,35,45,.2); }
+.tabbar{ display: flex; justify-content: space-around; align-items: center; padding: 6px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+.tab{ display: grid; justify-items: center; gap: 4px; min-block-size: 44px; min-inline-size: 80px; padding: 3px 14px; color: var(--ink-3); font-size: .625rem; font-weight: 500; }
+.tab svg{ inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.tab.is-on{ color: var(--ink); }
+.tab.is-on svg{ fill: color-mix(in srgb, var(--ink) 8%, transparent); stroke-width: 1.9; }
+.nowbar{ display: grid; grid-template-columns: 31px minmax(0,1fr) 44px; align-items: center; gap: 12px; padding: 10px 24px; margin-inline: 0; border-block-end: .5px solid var(--line); }
+.nowbar .n-art{ inline-size: 31px; block-size: 42px; object-fit: cover; border-radius: 3px; box-shadow: 0 3px 5px rgba(20,35,45,.14); }
+.n-main{ min-inline-size: 0; min-block-size: 44px; text-align: start; }
+.n-title{ font-size: .8125rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n-sub{ margin-block-start: 3px; font-size: .625rem; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.n-btn{ display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; color: var(--ink); }
+.n-btn:active{ opacity: .6; }
+.n-btn svg{ inline-size: 20px; block-size: 20px; fill: currentColor; }
+.n-btn .i-pause{ display: none; }
+.n-btn.is-on .i-play{ display: none; }
+.n-btn.is-on .i-pause{ display: block; }
+
+[hidden]{ display: none !important; }
+button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outline-offset: 4px; }
+.search:focus-within{ box-shadow: 0 0 0 2px var(--tint); }
+.search input:focus-visible{ outline: none; }
+.large:focus{ outline: none; }
+.app[data-view="listen"]{ padding-block-end: calc(76px + env(safe-area-inset-bottom, 0px)); }
+.view-title{ padding-block-end: 8px; }
+.view-sub{ padding: 0 24px 22px; color: var(--ink-2); font-size: .8125rem; }
+.empty{ margin: 12px 24px; padding: 32px 24px; text-align: center; border-radius: 20px; background: var(--bg-2); }
+.empty-icon{ display: grid; place-items: center; inline-size: 56px; block-size: 56px; margin: 0 auto 18px; border-radius: 18px; color: var(--ink-2); background: var(--fill); }
+.empty-icon svg{ inline-size: 25px; block-size: 25px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.empty h2{ font-size: 1.125rem; line-height: 1.3; font-weight: 600; letter-spacing: -.025em; text-wrap: balance; }
+.empty p{ margin: 10px 0 20px; font-size: .8125rem; color: var(--ink-2); line-height: 1.5; }
+.player{ padding: 10px 28px 24px; }
+.player-stage{ position: relative; isolation: isolate; padding: 12px 0 28px; }
+.player-stage::before{ content: ""; position: absolute; inset: 4% 0 5%; z-index: -1; background: radial-gradient(ellipse, color-mix(in srgb, var(--feature) 60%, transparent), transparent 67%); }
+.player-art{ inline-size: auto; block-size: clamp(144px, 28dvh, 248px); aspect-ratio: 3 / 4; object-fit: cover; margin: auto; border-radius: 5px 7px 7px 5px; box-shadow: 0 24px 34px -18px rgba(24,42,49,.5), var(--shadow-cover); }
+.player-heading{ display: flex; align-items: center; gap: 12px; }
+.player-heading>div{ flex: 1; min-inline-size: 0; }
+.player h2{ font-family: var(--font-book); font-size: 1.625rem; line-height: 1.12; font-weight: 500; letter-spacing: -.025em; text-wrap: balance; }
+.player-by{ margin-block-start: 7px; font-size: .8125rem; color: var(--ink-2); }
+.player-chapter{ margin: 22px 0 6px; font-size: .75rem; font-weight: 500; color: var(--ink-2); }
+.seek{ --seek-fill: 34%; -webkit-appearance: none; appearance: none; display: block; inline-size: 100%; block-size: 32px; margin: 0; background: transparent; cursor: pointer; }
+.seek::-webkit-slider-runnable-track{ block-size: 3px; border-radius: 3px; background: linear-gradient(to right, var(--ink-2) 0 var(--seek-fill), var(--line) var(--seek-fill) 100%); }
+.seek::-webkit-slider-thumb{ -webkit-appearance: none; inline-size: 10px; block-size: 10px; margin-block-start: -3.5px; border-radius: 50%; background: var(--ink); }
+.seek::-moz-range-track{ block-size: 3px; border-radius: 3px; background: var(--line); }
+.seek::-moz-range-progress{ block-size: 3px; border-radius: 3px; background: var(--ink-2); }
+.seek::-moz-range-thumb{ inline-size: 10px; block-size: 10px; border: 0; border-radius: 50%; background: var(--ink); }
+.player-times{ display: flex; justify-content: space-between; color: var(--ink-3); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+.transport{ display: flex; align-items: center; justify-content: center; gap: 32px; padding: 20px 0; }
+.transport .play-round{ inline-size: 64px; min-block-size: 64px; }
+.transport .play-round svg{ inline-size: 23px; block-size: 23px; fill: currentColor; }
+.skip{ inline-size: 48px; min-block-size: 48px; position: relative; display: grid; place-items: center; color: var(--ink); }
+.skip svg{ inline-size: 30px; block-size: 30px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.skip span{ position: absolute; font-size: .625rem; font-weight: 600; }
+.player-note{ padding: 8px 16px; font-size: .6875rem; line-height: 1.5; text-align: center; color: var(--ink-3); }
+.library-head{ margin: 0 24px 18px; padding: 18px 0; display: flex; gap: 14px; align-items: center; border-block-end: .5px solid var(--line); }
+.library-head .empty-icon{ inline-size: 42px; block-size: 42px; border-radius: 13px; flex: none; margin: 0; }
+.library-head b{ display: block; font-size: .9375rem; font-weight: 600; }
+.library-head p{ margin-block-start: 4px; font-size: .6875rem; color: var(--ink-2); }
+.sheet{ inline-size: min(calc(100vw - 24px), 416px); max-block-size: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 24px; color: var(--ink); background: var(--bg); box-shadow: 0 30px 90px rgba(0,0,0,.3); }
+.sheet:modal{ overscroll-behavior: contain; }
+.sheet::backdrop{ background: rgba(14,24,29,.38); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); overflow: hidden; overscroll-behavior: contain; }
+.sheet-top{ position: sticky; top: 0; z-index: 1; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; background: var(--bg); }
+.sheet-top p{ font-size: .8125rem; font-weight: 500; color: var(--ink-2); }
+.sheet-close{ display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; border-radius: 50%; color: var(--ink-2); font-size: 1.375rem; line-height: 1; }
+.sheet-body{ padding: 10px 24px 28px; }
+.detail-art{ inline-size: 138px; block-size: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 4px 6px 6px 4px; margin: 0 auto 28px; box-shadow: var(--shadow-cover); }
+.sheet h1{ font-family: var(--font-book); font-size: 1.875rem; line-height: 1.08; font-weight: 500; letter-spacing: -.025em; text-wrap: balance; }
+.detail-author{ margin-block-start: 9px; font-size: .8125rem; color: var(--ink-2); }
+.detail-tags{ display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px 24px; }
+.detail-tags span{ font-size: .6875rem; color: var(--ink-2); }
+.detail-tags span+span::before{ content: "·"; margin-inline-end: 8px; }
+.detail-actions{ display: flex; gap: 10px; }
+.detail-actions .btn-tint{ flex: 1; }
+.save-btn{ min-block-size: 44px; padding: 10px 18px; border-radius: 999px; font-size: .8125rem; font-weight: 500; color: var(--ink); background: var(--fill); }
+.save-btn[aria-pressed="true"]{ color: var(--tint); }
+.chapter-head{ margin: 28px 0 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.chapter-head h2{ font-size: 1.0625rem; font-weight: 600; letter-spacing: -.02em; }
+.chapter-head span{ font-size: .6875rem; color: var(--ink-3); }
+.chapter{ display: flex; align-items: center; justify-content: space-between; gap: 10px; inline-size: 100%; min-block-size: 52px; padding: 16px 0; border-block-end: .5px solid var(--line); text-align: start; font-size: .8125rem; font-weight: 500; }
+.chapter span:last-child{ font-size: .6875rem; color: var(--ink-2); font-weight: 400; flex: none; }
+.chapter:active{ opacity: .6; }
+.sheet-note{ margin-block-start: 20px; color: var(--ink-3); font-size: .6875rem; line-height: 1.5; }
+@media (max-height: 760px){ .player-stage{ padding: 0 0 18px; } .player-art{ block-size: clamp(120px, 25dvh, 190px); } .player{ padding-block-start: 0; } .player-chapter{ margin-block: 14px 6px; } .transport{ padding-block: 12px; } .view-sub{ padding-block-end: 12px; } .player-note{ padding: 6px 12px; } }
+@media (max-width: 360px){ .hero{ grid-template-columns: 86px minmax(0,1fr); gap: 16px; padding: 20px 16px; } .hero h2{ font-size: 1.375rem; } .hero-cta{ gap: 6px; } .player{ padding-inline: 24px; } }
+@media (prefers-reduced-transparency: reduce){ .nav,.dock{ background: var(--bg-2); backdrop-filter: none; -webkit-backdrop-filter: none; } .sheet::backdrop{ backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce){ *,*::before,*::after{ animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="nav">
+    <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9 4.4 5.8 4 3 4.8v14c3-.8 6-.4 9 1.7 3-2.1 6-2.5 9-1.7v-14c-2.8-.8-6-.4-9 1.7Zm0 0v14"/></svg>SdabNovel</span>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch to dark">
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <div id="homeView">
+    <h1 class="large" id="homeTitle">Discover</h1>
+    <label class="search" for="q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m15.6 15.6 4.2 4.2"/></svg><input id="q" type="search" placeholder="Find your next story" autocomplete="off" spellcheck="false" /></label>
+    <div id="homeShowcase">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="feature-book"><img class="hero-art" src="assets/covers/renegade-immortal.webp" alt="Renegade Immortal cover" width="480" height="640" /></div>
+      <div class="hero-copy">
+        <span class="kicker">Featured story</span>
+        <h2 id="heroTitle">Renegade Immortal</h2>
+        <p class="hero-sub">Er Gen · Xianxia</p>
+        <p class="hero-stats">16 demo chapters</p>
+        <div class="hero-cta">
+          <button class="btn-tint" type="button" id="heroPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>Listen</button>
+          <button class="btn-glass" id="heroDetails" type="button" data-book="renegade-immortal" aria-label="Renegade Immortal details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="cont" aria-label="Continue listening">
+      <img class="cont-art" src="assets/covers/hidden-marriage.webp" alt="" width="480" height="640" />
+      <div class="cont-main">
+        <p class="cont-kicker">Continue listening</p>
+        <p class="cont-title">Hidden Marriage</p>
+        <p class="cont-sub">Ch. 3 · Jiong Jiong You Yao</p>
+        <div class="cont-bar" aria-hidden="true"><i></i></div>
+        <p class="cont-time">6:12 / 18:04 · 4h 17m left</p>
+      </div>
+      <button class="play-round" id="contPlay" type="button" aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="fill:currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="fill:currentColor"><path d="M8 5h2.6v14H8zM13.4 5H16v14h-2.6z"/></svg>
+      </button>
+    </section>
+
+    <section aria-labelledby="freshH">
+      <header class="sec-head"><h2 id="freshH">New & noteworthy</h2><button class="see-all" id="allFresh" type="button" aria-label="See all new titles">See All</button></header>
+      <div class="rail" id="freshRail"></div>
+    </section>
+
+    <section aria-labelledby="topH">
+      <header class="sec-head"><h2 id="topH">Top this week</h2><button class="see-all" id="allRanked" type="button" aria-label="See all ranked titles">See All</button></header>
+      <div class="group" id="rankList"></div>
+    </section>
+    </div>
+
+    <section aria-labelledby="allH">
+      <header class="sec-head"><h2 id="allH">Browse</h2><span class="see-all" id="browseCount"></span></header>
+      <div class="chips" id="chips" role="group" aria-label="Genres"></div>
+      <div class="grid" id="grid"></div>
+      <div class="empty" id="searchEmpty" hidden><h2>No matching titles</h2><p>Try another title, author, or genre.</p><button class="save-btn" id="clearSearch" type="button">Clear filters</button></div>
+    </section>
+
+    <footer class="foot">
+      <span>Audio simulated · sample figures · Cover art © respective authors</span>
+      <a href="https://wuxia.click/" target="_blank" rel="noopener">WuxiaClick</a>
+    </footer>
+    </div>
+
+    <section id="listenView" aria-labelledby="listenTitle" hidden>
+      <h1 class="large view-title" id="listenTitle">Listen</h1>
+      <p class="view-sub">Simulated playback · no audio recording</p>
+      <div class="player">
+        <div class="player-stage"><img class="player-art" id="playerArt" src="assets/covers/hidden-marriage.webp" alt="Hidden Marriage cover" width="480" height="640" /></div>
+        <div class="player-heading"><div><h2 id="playerTitle">Hidden Marriage</h2><p class="player-by" id="playerAuthor">Jiong Jiong You Yao</p></div><button class="icon-btn" id="playerDetails" type="button" aria-label="Book details"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6M12 7.5v.5"/></svg></button></div>
+        <p class="player-chapter" id="playerChapter">Chapter 3</p>
+        <input class="seek" id="seek" type="range" min="0" max="1084" value="372" aria-label="Simulated chapter position" />
+        <div class="player-times"><span id="elapsed">6:12</span><span id="remaining">−11:52</span></div>
+        <div class="transport">
+          <button class="skip" id="skipBack" type="button" aria-label="Back 15 seconds"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 6a12 12 0 1 1-6 10M10 2v7H3"/></svg><span>15</span></button>
+          <button class="play-round" id="playerPlay" type="button" aria-label="Play simulated audio"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h2.6v14H8zM13.4 5H16v14h-2.6z"/></svg></button>
+          <button class="skip" id="skipForward" type="button" aria-label="Forward 15 seconds"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22 6a12 12 0 1 0 6 10M22 2v7h7"/></svg><span>15</span></button>
+        </div>
+        <p class="player-note">Interactive playback preview. The timer and controls are simulated; no audio recording plays.</p>
+      </div>
+    </section>
+
+    <section id="libraryView" aria-labelledby="libraryTitle" hidden>
+      <h1 class="large view-title" id="libraryTitle">Library</h1>
+      <p class="view-sub">Your saved stories, all in one place.</p>
+      <div class="library-head"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><div><b id="savedCount">Your collection</b><p>Saved in this browser · demo library only</p></div></div>
+      <div class="grid" id="libraryGrid"></div>
+      <div class="empty" id="libraryEmpty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><h2>Your next favorite lives here</h2><p>Open any book and tap Save to keep it in your collection.</p><button class="btn-tint" id="exploreBooks" type="button">Explore books</button></div>
+    </section>
+  </main>
+
+  <div class="dock">
+  <div class="nowbar" role="group" aria-label="Now playing">
+    <img class="n-art" src="assets/covers/hidden-marriage.webp" alt="" width="480" height="640" />
+    <button class="n-main" id="openListen" type="button" aria-label="Open listening view">
+      <span class="n-title" style="display:block">Hidden Marriage</span>
+      <span class="n-sub" style="display:block">Ch. 3 · 6:12 / 18:04</span>
+    </button>
+    <button class="n-btn" id="nowPlay" type="button" aria-label="Play">
+      <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+      <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h2.6v14H8zM13.4 5H16v14h-2.6z"/></svg>
+    </button>
+  </div>
+
+  <nav class="tabbar" aria-label="App">
+    <button class="tab is-on" type="button" aria-label="Home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.4 12 4l8 6.4V20a1 1 0 0 1-1 1h-4.4v-5.4H9.4V21H5a1 1 0 0 1-1-1Z"/></svg><span>Home</span></button>
+    <button class="tab" type="button" aria-label="Listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 14v-2.2a7.5 7.5 0 0 1 15 0V14"/><rect x="3.5" y="13" width="4.2" height="6.4" rx="2"/><rect x="16.3" y="13" width="4.2" height="6.4" rx="2"/></svg><span>Listen</span></button>
+    <button class="tab" type="button" aria-label="Library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v15.5l-7-4.4-7 4.4V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg><span>Library</span></button>
+  </nav>
+  </div>
+</div>
+
+<dialog class="sheet" id="bookSheet" aria-labelledby="detailTitle" closedby="any">
+  <header class="sheet-top"><p>Book details</p><form method="dialog"><button class="sheet-close" type="submit" aria-label="Close book details" autofocus>×</button></form></header>
+  <div class="sheet-body">
+    <img class="detail-art" id="detailArt" alt="" width="480" height="640" />
+    <h1 id="detailTitle"></h1>
+    <p class="detail-author" id="detailAuthor"></p>
+    <div class="detail-tags" id="detailTags"></div>
+    <div class="detail-actions"><button class="btn-tint" id="detailPlay" type="button">Listen now</button><button class="save-btn" id="detailSave" type="button" aria-pressed="false">Save</button></div>
+    <div class="chapter-head"><h2>Chapters</h2><span>16 sample chapters</span></div>
+    <div class="chapters" id="detailChapters"></div>
+    <p class="sheet-note">Chapter listings and playback are for this demo. No recordings are available.</p>
+  </div>
+</dialog>
+
+<script>
+const C = "assets/covers/";
+const books = [
+  { slug:"renegade-immortal", t:"Renegade Immortal", a:"Er Gen", tags:["Xianxia","Adventure"] },
+  { slug:"remarried-empress", t:"Remarried Empress", a:"Alpha Tart", tags:["Drama","Josei"] },
+  { slug:"my-vampire-system", t:"My Vampire System", a:"Jksmanga", tags:["Action","Sci-fi"] },
+  { slug:"hidden-marriage", t:"Hidden Marriage", a:"Jiong Jiong You Yao", tags:["Drama","Mature"] },
+  { slug:"damn-reincarnation", t:"Damn Reincarnation", a:"Mogma", tags:["Fantasy","Action"] },
+  { slug:"the-martial-unity", t:"The Martial Unity", a:"Lord_Streak", tags:["Martial Arts","Xuanhuan"] },
+  { slug:"armipotent", t:"Armipotent", a:"HotIce", tags:["Action","Adventure"] },
+  { slug:"master-of-none", t:"Master Of None", a:"1King_Rep1", tags:["Fantasy","Comedy"] },
+  { slug:"the-god-eater", t:"The God Eater", a:"DMadLord", tags:["Sci-fi","Dark"] },
+  { slug:"reborn-as-an-extra", t:"Reborn as an Extra", a:"Calm_Mountains", tags:["Action","School Life"] },
+  { slug:"death-and-me", t:"Death… And Me", a:"Suiyan", tags:["Fantasy","Reincarnation"] },
+  { slug:"the-first-legendary-beast-master", t:"The First Legendary Beast Master", a:"Aoki_Aku", tags:["Adventure","Beasts"] },
+  { slug:"reincarnated-as-a-fox-with-system", t:"Reincarnated As a Fox With System", a:"Godadi", tags:["Fantasy","System"] },
+  { slug:"warlock-of-the-magus-world", t:"Warlock of the Magus World", a:"Wen Chao Gong", tags:["Sci-fi","Cultivation"] },
+  { slug:"the-knights-mysterious-maid", t:"The Knight's Mysterious Maid", a:"Violet_167", tags:["Romance","Historical"] },
+  { slug:"sleeping-with-the-ceo", t:"Sleeping With The CEO", a:"cai_hong", tags:["Romance","Drama"] },
+  { slug:"alchemy-emperor-of-the-divine-dao", t:"Alchemy Emperor of the Divine Dao", a:"Flying Alone", tags:["Xianxia","Alchemy"] },
+  { slug:"path-to-immortality-begins-with-marriage", t:"Path to Immortality Begins With Marriage", a:"imakeussob", tags:["Xianxia","Romance"] },
+  { slug:"reincarnation-of-the-strongest-sword-god", t:"Reincarnation of the Strongest Sword God", a:"Lucky Old Cat", tags:["Action","VRMMO"] }
+];
+function hashStr(s){
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function stats(b){
+  let h = 0;
+  for (const ch of b.slug) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  h = Math.abs(h);
+  const listensN = 12 + ((h >> 4) % 380) + ((h >> 9) % 10) / 10;
+  return { listensN, listens: listensN.toFixed(1) + "K", fresh: hashStr(b.slug + "fresh") % 7 };
+}
+const $ = s => document.querySelector(s);
+
+function bookCard(b, author = false){
+  return `<button class="card" type="button" data-book="${b.slug}"><span class="card-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span><span class="card-name">${b.t}</span>${author ? `<span class="card-meta">${b.a}</span>` : ""}</button>`;
+}
+const fresh = [...books].sort((a, b) => stats(a).fresh - stats(b).fresh || stats(b).listensN - stats(a).listensN);
+const ranked = [...books].sort((a, b) => stats(b).listensN - stats(a).listensN);
+$("#freshRail").innerHTML = fresh.slice(0, 10).map(b => bookCard(b, true)).join("");
+$("#rankList").innerHTML = ranked.slice(0, 6).map((b, i) => `
+  <button class="rank${i < 3 ? " is-top" : ""}" type="button" data-book="${b.slug}">
+    <span class="rank-no">${i + 1}</span>
+    <img class="rank-art" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
+    <span class="rank-main"><span class="rank-name" style="display:block">${b.t}</span><span class="rank-by" style="display:block">${b.a} · ${b.tags[0]}</span></span>
+    <span class="rank-n">${stats(b).listens}</span>
+  </button>`).join("");
+
+let activeTag = null, query = "", order = "browse", view = "home";
+const counts = new Map();
+books.forEach(b => b.tags.forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+const tags = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 7).map(e => e[0]);
+const chipsEl = $("#chips");
+[null, ...tags].forEach(tag => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = tag || "All";
+  btn.setAttribute("aria-pressed", String(tag === activeTag));
+  btn.addEventListener("click", () => { activeTag = tag; paintChips(); renderGrid(); });
+  chipsEl.appendChild(btn);
+});
+function paintChips(){
+  [...chipsEl.children].forEach((btn, i) => btn.setAttribute("aria-pressed", String([null, ...tags][i] === activeTag)));
+}
+function renderGrid(){
+  const q = query.trim().toLowerCase();
+  const source = order === "fresh" ? fresh : order === "ranked" ? ranked : books;
+  const list = source.filter(b => (!activeTag || b.tags.includes(activeTag)) &&
+    (!q || [b.t, b.a, ...b.tags].some(t => t.toLowerCase().includes(q))));
+  $("#browseCount").textContent = list.length + (list.length === 1 ? " title" : " titles");
+  $("#grid").innerHTML = list.map(b => bookCard(b)).join("");
+  $("#searchEmpty").hidden = list.length > 0;
+  $("#homeShowcase").hidden = Boolean(q) || order !== "browse";
+  $("#homeTitle").textContent = q ? "Search" : order === "fresh" ? "New this week" : order === "ranked" ? "Top this week" : "Discover";
+  $("#allH").textContent = q ? "Results" : order === "browse" ? "Browse" : "All titles";
+}
+const tabs = [...document.querySelectorAll(".tabbar .tab")];
+function setView(next, resetHome = true, focus = true){
+  view = next;
+  $(".app").dataset.view = next;
+  ["home", "listen", "library"].forEach((name, i) => {
+    $("#" + name + "View").hidden = name !== next;
+    tabs[i].classList.toggle("is-on", name === next);
+    if (name === next) tabs[i].setAttribute("aria-current", "page");
+    else tabs[i].removeAttribute("aria-current");
+  });
+  $(".nowbar").hidden = next === "listen";
+  if (next === "home" && resetHome){ query = ""; activeTag = null; order = "browse"; $("#q").value = ""; paintChips(); renderGrid(); }
+  if (next === "library") renderLibrary();
+  window.scrollTo({ top: 0, behavior: "instant" });
+  if (focus){ const title = $("#" + next + "Title"); title.tabIndex = -1; title.focus({ preventScroll: true }); }
+}
+tabs.forEach((btn, i) => btn.addEventListener("click", () => setView(["home", "listen", "library"][i])));
+$("#q").setAttribute("aria-label", "Search titles, authors, and genres");
+$("#q").addEventListener("input", e => {
+  query = e.target.value;
+  if (view !== "home") setView("home", false, false);
+  renderGrid();
+});
+$("#clearSearch").addEventListener("click", () => setView("home"));
+[["#allFresh", "fresh"], ["#allRanked", "ranked"]].forEach(([id, sort]) => $(id).addEventListener("click", () => {
+  query = ""; activeTag = null; order = sort; $("#q").value = ""; paintChips(); renderGrid(); setView("home", false);
+}));
+$("#exploreBooks").addEventListener("click", () => setView("home"));
+$("#openListen").addEventListener("click", () => setView("listen"));
+
+const savedKey = "sdabnovel-demo-saved-v1";
+let saved = new Set();
+let storageAvailable = true;
+try {
+  const data = JSON.parse(localStorage.getItem(savedKey) || "[]");
+  if (Array.isArray(data)) saved = new Set(data.filter(slug => books.some(b => b.slug === slug)));
+} catch { storageAvailable = false; }
+function renderLibrary(){
+  const list = books.filter(b => saved.has(b.slug));
+  $("#libraryGrid").innerHTML = list.map(b => bookCard(b, true)).join("");
+  $("#libraryEmpty").hidden = list.length > 0;
+  $("#savedCount").textContent = list.length ? list.length + (list.length === 1 ? " saved book" : " saved books") : "Your collection";
+  $(".library-head p").textContent = storageAvailable ? "Saved in this browser · demo library only" : "Saved for this session · browser storage unavailable";
+}
+
+const sheet = $("#bookSheet");
+let detailBook = books[0];
+function paintSave(){
+  const isSaved = saved.has(detailBook.slug);
+  $("#detailSave").textContent = isSaved ? "Saved" : "Save";
+  $("#detailSave").setAttribute("aria-pressed", String(isSaved));
+  $("#detailSave").setAttribute("aria-label", (isSaved ? "Remove from library: " : "Save to library: ") + detailBook.t);
+}
+function openDetails(slug){
+  detailBook = books.find(b => b.slug === slug);
+  $("#detailTitle").textContent = detailBook.t;
+  $("#detailAuthor").textContent = "By " + detailBook.a;
+  $("#detailArt").src = C + detailBook.slug + ".webp";
+  $("#detailArt").alt = detailBook.t + " cover";
+  $("#detailTags").innerHTML = detailBook.tags.map(t => `<span>${t}</span>`).join("");
+  $("#detailChapters").innerHTML = Array.from({length: 16}, (_, i) => `<button class="chapter" type="button" data-chapter="${i + 1}"><span>Chapter ${i + 1}</span><span>18:04 · Demo</span></button>`).join("");
+  paintSave();
+  sheet.showModal();
+}
+document.addEventListener("click", e => {
+  const card = e.target.closest("[data-book]");
+  if (card) openDetails(card.dataset.book);
+});
+$("#detailSave").addEventListener("click", () => {
+  if (saved.has(detailBook.slug)) saved.delete(detailBook.slug); else saved.add(detailBook.slug);
+  try { localStorage.setItem(savedKey, JSON.stringify([...saved])); } catch { storageAvailable = false; }
+  paintSave(); renderLibrary();
+});
+if (!("closedBy" in HTMLDialogElement.prototype)){
+  const outside = e => { const r = sheet.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let pressedOutside = false;
+  sheet.addEventListener("pointerdown", e => { pressedOutside = outside(e); });
+  sheet.addEventListener("pointerup", e => { if (pressedOutside && outside(e)) sheet.close(); });
+}
+
+let currentBook = books.find(b => b.slug === "hidden-marriage"), chapter = 3, position = 372, playing = false;
+const duration = 1084;
+function time(s){ return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function paintPlayback(){
+  $("#playerTitle").textContent = currentBook.t;
+  $("#playerAuthor").textContent = currentBook.a;
+  $("#playerArt").src = C + currentBook.slug + ".webp";
+  $("#playerArt").alt = currentBook.t + " cover";
+  $("#playerChapter").textContent = "Chapter " + chapter;
+  $(".n-art").src = C + currentBook.slug + ".webp";
+  $(".n-title").textContent = currentBook.t;
+  $(".n-sub").textContent = "Ch. " + chapter + " · " + time(position) + " / " + time(duration) + " · Demo";
+  $("#seek").value = position;
+  $("#seek").style.setProperty("--seek-fill", position / duration * 100 + "%");
+  $("#seek").setAttribute("aria-valuetext", time(position) + " of " + time(duration));
+  $("#elapsed").textContent = time(position);
+  $("#remaining").textContent = "−" + time(duration - position);
+  [$("#playerPlay"), $("#nowPlay"), $("#contPlay")].forEach(btn => {
+    const on = playing && (btn.id !== "contPlay" || currentBook.slug === "hidden-marriage");
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-label", (on ? "Pause" : "Play") + " simulated audio");
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  if (currentBook.slug === "hidden-marriage"){
+    $(".cont-sub").textContent = "Ch. " + chapter + " · " + currentBook.a;
+    $(".cont-bar i").style.inlineSize = position / duration * 100 + "%";
+    $(".cont-time").textContent = time(position) + " / " + time(duration) + " · Demo";
+  }
+}
+function startBook(book, ch = 1, pos = 0){
+  currentBook = book; chapter = ch; position = pos; playing = true; paintPlayback();
+  if (sheet.open) sheet.close();
+  setView("listen");
+}
+function togglePlay(){
+  if (position === duration) position = 0;
+  playing = !playing; paintPlayback();
+}
+$("#heroPlay").addEventListener("click", () => startBook(books[0]));
+$("#detailPlay").addEventListener("click", () => startBook(detailBook));
+$("#detailChapters").addEventListener("click", e => {
+  const button = e.target.closest("[data-chapter]");
+  if (button) startBook(detailBook, Number(button.dataset.chapter));
+});
+$("#playerDetails").addEventListener("click", () => openDetails(currentBook.slug));
+$("#contPlay").addEventListener("click", () => {
+  if (currentBook.slug === "hidden-marriage") togglePlay();
+  else startBook(books.find(b => b.slug === "hidden-marriage"), 3, 372);
+});
+[$("#nowPlay"), $("#playerPlay")].forEach(btn => btn.addEventListener("click", togglePlay));
+function seekTo(value){ position = Math.max(0, Math.min(duration, value)); if (position === duration) playing = false; paintPlayback(); }
+$("#seek").addEventListener("input", e => seekTo(Number(e.target.value)));
+$("#skipBack").addEventListener("click", () => seekTo(position - 15));
+$("#skipForward").addEventListener("click", () => seekTo(position + 15));
+setInterval(() => { if (playing) seekTo(position + 1); }, 1000);
+
+const root = document.documentElement;
+const themeBtn = $("#themeBtn");
+function paintThemeBtn(){ themeBtn.setAttribute("aria-label", root.dataset.theme === "dark" ? "Switch to light" : "Switch to dark"); }
+if (new URLSearchParams(location.search).get("theme") === "dark") root.dataset.theme = "dark";
+paintThemeBtn();
+themeBtn.addEventListener("click", () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; paintThemeBtn(); });
+renderGrid(); renderLibrary(); paintPlayback();
+</script>
+
+</body>
+</html>

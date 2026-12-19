@@ -1252,3 +1252,14 @@ Headless QA at 390 and 320 in both themes found two live sub-12px metadata eleme
 - **Cache.** Service worker `sdabnovel-v161` → `sdabnovel-v162`.
 
 Measurements in `quality-check.md`.
+
+## UI/UX review pass (2026-12-19, v189 → v190)
+
+A UI/UX Pro Max review of the v189 screens (Home, Library, Community, Profile, Shorts, detail, player, search, sheets; 320/390/768/1280, both themes) found five issues and fixed them without changing the design language.
+
+- **Desktop Home grid hole.** Removing Today's pick left the ≥960px grid with an empty right column on rows 1–2 and "Popular this week" (`grid-column: 2`) stranded below Featured with the left column blank. The hero and chart now share row 2 (chart as the right rail, the role Today's pick used to play; the hero stretches to the row height, capped at 520px), and Latest updates (6 across), Featured (4 across ≥1200) and Browse run full width below. "Home" is pinned to row 1.
+- **Community column alignment ≥760px.** `Reader notes` sat at the viewport gutter while the 640px feed was centred, and the feed cards were inset 20px against the Shorts banner. `#viewCommunity .sec` is now capped to 640px with the head and feed padding zeroed: banner, heading and cards share both edges at 768 and 1280.
+- **Gradient CTAs failed contrast.** White on `#FF9F0A → #F0501C` measured 2.06–3.58:1 (Community Shorts banner, Profile Bookshelf pill) and the seal monogram on `#FFB020 → #E23E0C` 1.9–2.9:1. All accent gradients now use the committed accent family: banner `#c8451f → #bd3f15 → #a8350f` (white ≥4.85:1, subtitle at .95 alpha ≥4.54:1), Bookshelf pill `#c8451f → #b13a15` (4.85–6.03:1), seal `#e8630f → #c8451f → #a8350f` (white monogram 3.37–6.60:1, large text ≥3:1), goal bar and week bars match.
+- **Type floor.** `.feat-kicker` was 11.5px → 12px. Only the documented 10.5px dock label remains below 12px.
+- **Tap targets under 44px.** `--dock-h` 56 → 60 (items 42 → 46px; the dock top now also meets the 70px player-slot bottom exactly); hero title button gets padding-block 8px with −8px margins (the old `::after` hit extension was clipped by the button's own `overflow: hidden`) → 53px at 390, 46px at 320; `.me-edit` 42 → 44; `.prof-link` gains a 44px `::after` hit area; desktop `.desk-link` 38 → 44 and `.home-search` 40 → 44.
+- **Cache.** Service worker `sdabnovel-v189` → `sdabnovel-v190`.
