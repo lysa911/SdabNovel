@@ -1351,3 +1351,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - `.trend-panel` is transparent and carries `--melt-top: 46px`, `--melt-bottom: 42px` and a shared `--melt-mask` (transparent → opaque at the top edge, opaque → transparent at the bottom edge). `.trend-bg`, `.trend-shade` and `.trend-feathers` all wear the mask, so the poster dissolves into the page ground: black on the dark ground, white/light on the light one, automatically matching the wash.
 - The top dark scrim is gone (the art itself melts upward into the "Trending now" section); the bottom scrim was stretched up (`.97 / .86 @40% / .55 @62% / 0 @86%`) and `.trend-body` clears the melt (`padding-bottom: calc(var(--melt-bottom) + 10px)`), so the copy and the white Listen pill sit above the fade.
 - **Cache.** `sdabnovel-v200` → `sdabnovel-v201`.
+
+## Trending melt, corrected (2026-12-19, v201 → v202)
+
+- The full-edge mask (v201) let bright art bleed through the bottom melt and read muddy in light mode; removed.
+- The mask now covers only the top edge (`--melt-mask: transparent 0 → #000 var(--melt-top) → #000 100%`), so the top of the poster melts into the section ground while the bottom keeps the solid scrim fade from v200.
+- Light theme gets its own melt: `.theme-light .trend-shade` paints a paper-white bottom fade (`color-mix(home-aura 10%, bg)` at the edge, `bg 88%` @34%, `bg 50%` @58%, transparent @84%) plus a 20% aura radial; the copy switches to ink: kicker and title `--ink`, byline and meta `--ink-2`, star `--link`, and an ink CTA pill with white text.
+- **Cache.** `sdabnovel-v201` → `sdabnovel-v202`.
