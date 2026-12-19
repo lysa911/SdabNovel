@@ -4843,10 +4843,9 @@ body.view-home{
   scroll-snap-align: start;
   overflow: hidden;
   isolation: isolate;
-  --melt-top: 46px;
   --melt-bottom: 42px;
-  /* the poster's top edge melts into the page ground; the bottom fades through the scrim */
-  --melt-mask: linear-gradient(180deg, transparent 0, #000 var(--melt-top), #000 100%);
+  /* the poster rises out of the page ground: a long eased fade down the top third */
+  --melt-mask: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.14) 10%, rgba(0,0,0,.45) 22%, rgba(0,0,0,.82) 31%, #000 38%);
   background: transparent;
   color: #fff;
 }

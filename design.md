@@ -1358,3 +1358,8 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - The mask now covers only the top edge (`--melt-mask: transparent 0 → #000 var(--melt-top) → #000 100%`), so the top of the poster melts into the section ground while the bottom keeps the solid scrim fade from v200.
 - Light theme gets its own melt: `.theme-light .trend-shade` paints a paper-white bottom fade (`color-mix(home-aura 10%, bg)` at the edge, `bg 88%` @34%, `bg 50%` @58%, transparent @84%) plus a 20% aura radial; the copy switches to ink: kicker and title `--ink`, byline and meta `--ink-2`, star `--link`, and an ink CTA pill with white text.
 - **Cache.** `sdabnovel-v201` → `sdabnovel-v202`.
+
+## Longer eased top melt (2026-12-19, v202 → v203)
+
+- The 46px top fade read as a smudge band. `--melt-mask` now eases the top over ~38% of the panel height (`transparent 0% → .14 @10% → .45 @22% → .82 @31% → #000 @38%`), so the poster rises out of the section ground instead of ending at a seam. Bottom fade unchanged.
+- **Cache.** `sdabnovel-v202` → `sdabnovel-v203`.
