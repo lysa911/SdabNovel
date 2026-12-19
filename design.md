@@ -1363,3 +1363,8 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 
 - The 46px top fade read as a smudge band. `--melt-mask` now eases the top over ~38% of the panel height (`transparent 0% → .14 @10% → .45 @22% → .82 @31% → #000 @38%`), so the poster rises out of the section ground instead of ending at a seam. Bottom fade unchanged.
 - **Cache.** `sdabnovel-v202` → `sdabnovel-v203`.
+
+## Drop the "Trending now" heading (2026-12-19, v203 → v204)
+
+- Removed the `#trendSec` `.sec-head` (h2 "Trending now"); the section is labelled with `aria-label="Trending novels"` only, so the poster opens right under the header and its top melt blends into the wash.
+- **Cache.** `sdabnovel-v203` → `sdabnovel-v204`.
