@@ -1309,3 +1309,11 @@ The square grid was not what the user meant: "a novel panel full side to side in
 - Desktop: the h1 row is gone from the Home grid; Trending now is row 1 (24px top margin), Latest updates + Top today are row 2.
 - Removed the dead `.home-chip*` CSS and `buildHomeChips()`.
 - **Cache.** `sdabnovel-v194` → `sdabnovel-v195`.
+
+## Original header restored: logo, long search, settings (2026-12-19, v195 → v196)
+
+- Restored the `<svg class="brand">` mark in the app bar (taken from 3ac08d9) and made the phone/tablet bar the original header on every tab: brand mark, the long `#homeSearch` field ("Search titles, authors, genres"), and the `#settingsBtn` sliders glyph.
+- The bar title and the circle `#barSearch` are hidden ≤959px; the old `#settingsBtn { display: none !important }` rule is removed.
+- Dropped the in-page search (`#homeFind` / `.home-find-wrap`) and the v195 dock-on-scroll rule: the header now carries search at rest and on scroll.
+- Desktop unchanged: the bar search field stays Home-only, other views keep the circle.
+- **Cache.** `sdabnovel-v195` → `sdabnovel-v196`.

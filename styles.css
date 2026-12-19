@@ -902,7 +902,7 @@ body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom));
 #barSearch{ display: none; }
 body:not(.view-home) #barSearch{ display: grid; }
 .home-search{ display: none; }
-body.view-home .home-search{
+.home-search{
   display: flex;
   align-items: center;
   gap: 8px;
@@ -934,7 +934,7 @@ body.view-home .home-search{
   stroke-width: 1.9;
   stroke-linecap: round;
 }
-body.view-home .home-search:active{ background: color-mix(in oklab, var(--ink) 6%, var(--surface-2)); }
+.home-search:active{ background: color-mix(in oklab, var(--ink) 6%, var(--surface-2)); }
 body.view-home .bar-title{ display: none; }
 
 /* ---------- featured banner ---------- */
@@ -3609,7 +3609,6 @@ html.theme-vt::view-transition-new(root){
   .page-note,
   .lib-seg,
   .acct{ max-inline-size: 640px; margin-inline: auto; }
-  .home-find-wrap,
   .trend-deck{ max-inline-size: 704px; margin-inline: auto; }
   .trend-deck{ gap: 12px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
   .trend-panel{ flex-basis: calc(100% - 24px); aspect-ratio: 16 / 9; max-block-size: 440px; border-radius: 26px; }
@@ -4722,17 +4721,17 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
 }
 .glyph-btn svg{ stroke-width: 2; }
 .glyph-btn:active{ background: var(--surface-2); }
-body.view-home .home-search{ display: none; }
-body.view-home #barSearch{ display: none; }
-body.view-home .bar-title{ display: none; }
 #barSearch{ margin-inline-start: auto; }
-/* phone + tablet: once Home scrolls, the page search docks into the header */
+/* phone + tablet header: brand mark, long search field and settings on every tab */
 @media (max-width: 959px){
-  html.is-scrolled body.view-home .home-search{
-    display: flex;
+  .bar-title{ display: none; }
+  body.view-home #barSearch,
+  body:not(.view-home) #barSearch{ display: none; }
+  .brand{ margin-inline-end: 2px; }
+  .home-search{
     flex: 1 1 auto;
     min-inline-size: 0;
-    margin-inline-start: 0;
+    margin-inline-start: 4px;
     border-radius: 12px;
     background: var(--surface);
     box-shadow: inset 0 0 0 .5px var(--line);
@@ -4818,26 +4817,6 @@ body.view-home{
 #viewHome .recent-list{ max-inline-size: none; margin: 0 var(--gutter); }
 
 /* ---- home front door: find, genre shortcuts, trending strip ---- */
-.home-find-wrap{ padding: 12px var(--gutter) 0; }
-.home-find{
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  inline-size: 100%;
-  min-block-size: 46px;
-  padding: 0 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: 0 0 0 .5px var(--line), 0 10px 24px -18px rgba(0,0,0,.5);
-  color: var(--muted);
-  font-size: 14.5px;
-  text-align: start;
-  transition: background var(--d-1) var(--ease), transform var(--d-2) var(--spring);
-}
-.home-find svg{ flex: 0 0 auto; inline-size: 18px; block-size: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.home-find span{ min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-find:active{ transform: scale(.985); background: var(--surface-2); }
-
 /* trending: one full-bleed novel panel per slide. The cover fills the panel,
    the copy rides a film scrim at the bottom, and scroll-snap swaps novels. */
 .trend-deck{
@@ -5758,6 +5737,7 @@ body.view-home{
   }
 body.view-home .home-search .search-full{ display: inline; }
   body.view-home #barSearch{ display: none; }
+  body:not(.view-home) .home-search{ display: none; }
   .dock{ display: none; }
   html{ scroll-padding-block-start: 72px; scroll-padding-block-end: 24px; }
   .player-slot{ inset: auto 24px 20px auto; margin: 0; max-inline-size: 380px; block-size: 80px; }
@@ -5774,9 +5754,6 @@ body.view-home .home-search .search-full{ display: inline; }
     padding: 0 32px 24px;
   }
   #viewHome .sec{ margin-block-start: 0; }
-  /* the desktop bar owns search and Browse owns genres, so the phone-only
-     front-door pieces step aside */
-  .home-find-wrap{ display: none; }
   /* row 1: the trending wall runs full width, four square panels across */
   #viewHome #trendSec{ grid-column: 1 / -1; grid-row: 1; margin-block-start: 24px; }
   #viewHome .trend-deck{ max-inline-size: none; padding-inline: 0; gap: 0; }
@@ -5919,11 +5896,6 @@ body.view-home .home-search .search-full{ display: inline; }
   box-shadow:
     0 1px 2px rgba(0,0,0,.60),
     0 14px 26px -14px rgba(0,0,0,.92);
-}
-
-/* the phone dock carries the tabs: Settings lives in Profile, the bar keeps search */
-@media (max-width: 959px){
-  #settingsBtn{ display: none !important; }
 }
 
 /* ---- community: shorts entry + reader notes ---- */

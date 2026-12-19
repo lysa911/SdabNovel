@@ -614,8 +614,6 @@ function setGenre(tag){
 /* home top: the search field opens the Search overlay */
 const homeSearchBtn = document.getElementById("homeSearch");
 homeSearchBtn.addEventListener("click", () => openSearch());
-const homeFindBtn = document.getElementById("homeFind");
-if (homeFindBtn) homeFindBtn.addEventListener("click", () => openSearch());
 
 /* ---------- home front door: trending strip + genre shortcuts ----------
    The first screen answers "what do I read next": the top-ranked books carry
