@@ -1301,3 +1301,11 @@ The square grid was not what the user meant: "a novel panel full side to side in
 - Dots (`#trendDots`) sync on scroll; `--home-aura` follows the active slide.
 - ≥760: 640-wide 16:9 rounded panel (radius 26) with a peek of the next slide; ≥960: one full-content-width 2.4:1 panel capped at 460px.
 - **Cache.** `sdabnovel-v193` → `sdabnovel-v194`.
+
+## Home: search-first top, docked header search (2026-12-19, v194 → v195)
+
+- Removed the large "Home" title and the genre chip row from Home; the page now opens directly on the search field (`#homeFind`) and Trending now.
+- Mobile bar: Home shows no bar title and no search circle (`body.view-home .bar-title, #barSearch { display: none }`). Once scrolled (`html.is-scrolled`) the bar shows the search field (`body.view-home .home-search`), so the page search docks into the header while scrolling.
+- Desktop: the h1 row is gone from the Home grid; Trending now is row 1 (24px top margin), Latest updates + Top today are row 2.
+- Removed the dead `.home-chip*` CSS and `buildHomeChips()`.
+- **Cache.** `sdabnovel-v194` → `sdabnovel-v195`.

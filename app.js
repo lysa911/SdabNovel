@@ -602,7 +602,7 @@ function buildGenreTabs(){
 function setGenre(tag){
   activeTag = tag;
   ensureTab(tag);
-  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag], .home-chip[data-tag]").forEach(el => {
+  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag]").forEach(el => {
     el.setAttribute("aria-pressed", String((el.dataset.tag || null) === activeTag));
   });
   syncThumb();
@@ -621,7 +621,6 @@ if (homeFindBtn) homeFindBtn.addEventListener("click", () => openSearch());
    The first screen answers "what do I read next": the top-ranked books carry
    live numbers and a one-tap Listen, and the chips jump straight into Browse. */
 const trendRail = document.getElementById("trendRail");
-const homeChips = document.getElementById("homeChips");
 
 const trendDots = document.getElementById("trendDots");
 let trendIdx = 0;
@@ -685,25 +684,6 @@ function renderTrend(){
       root.style.setProperty("--home-aura", ranked[i].b.c);
     });
   }, { passive: true });
-}
-
-function buildHomeChips(){
-  if (!homeChips) return;
-  homeChips.innerHTML = "";
-  [""].concat(FEATURED_TAGS).forEach(tag => {
-    const chip = document.createElement("button");
-    chip.type = "button";
-    chip.className = "home-chip";
-    chip.dataset.tag = tag;
-    chip.setAttribute("aria-pressed", String((tag || null) === activeTag));
-    chip.textContent = tag || "All books";
-    chip.addEventListener("click", () => {
-      setGenre(tag || null);
-      const browse = document.querySelector(".genre-sec");
-      if (browse) browse.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-    });
-    homeChips.appendChild(chip);
-  });
 }
 
 function gridCard(b, mark = false, resume = ""){
@@ -4304,7 +4284,6 @@ buildShelves();
 buildDiscovery();
 buildFeatured();
 renderTrend();
-buildHomeChips();
 renderHomeRows();
 restorePlayer();
 setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");
