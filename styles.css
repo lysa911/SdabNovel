@@ -4843,8 +4843,19 @@ body.view-home{
   scroll-snap-align: start;
   overflow: hidden;
   isolation: isolate;
-  background: #141113;
+  --melt-top: 46px;
+  --melt-bottom: 42px;
+  /* the poster melts into the page ground at both edges, so the melt reads black
+     on the dark ground and light on the light one */
+  --melt-mask: linear-gradient(180deg, transparent 0, #000 var(--melt-top), #000 calc(100% - var(--melt-bottom)), transparent 100%);
+  background: transparent;
   color: #fff;
+}
+.trend-bg,
+.trend-shade,
+.trend-feathers{
+  -webkit-mask-image: var(--melt-mask);
+  mask-image: var(--melt-mask);
 }
 .trend-hit{ position: absolute; inset: 0; z-index: 2; }
 .trend-bg{
@@ -4875,8 +4886,7 @@ body.view-home{
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(5,5,7,.72) 0%, rgba(5,5,7,.42) 12%, rgba(5,5,7,.12) 24%, rgba(5,5,7,0) 36%),
-    linear-gradient(0deg, rgba(5,5,7,.96) 0%, rgba(5,5,7,.84) 28%, rgba(5,5,7,.46) 52%, rgba(5,5,7,0) 72%),
+    linear-gradient(0deg, rgba(5,5,7,.97) 0%, rgba(5,5,7,.86) 40%, rgba(5,5,7,.55) 62%, rgba(5,5,7,0) 86%),
     linear-gradient(90deg, rgba(5,5,7,.44) 0%, rgba(5,5,7,.12) 44%, rgba(5,5,7,0) 68%),
     radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 34%, transparent) 0%, transparent 68%);
 }
@@ -4926,7 +4936,7 @@ html.reduce-motion .trend-feathers{ display: none; }
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 0 20px 22px;
+  padding: 0 20px calc(var(--melt-bottom, 42px) + 10px);
   pointer-events: none;
 }
 .trend-kicker{

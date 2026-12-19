@@ -1345,3 +1345,9 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - `@property --home-aura { syntax: "<color>"; inherits: true; initial-value: #c94817; }` registers the wash colour as a typed custom property; `body.view-home { transition: --home-aura 720ms var(--ease); }` interpolates it whenever the active panel changes, so the page wash, Top today's tint and the panel radial crossfade instead of snapping. Reduced motion collapses it via the global transition override.
 - Probed: `transition-property: --home-aura`, `duration: 0.72s`, computed aura `rgb(139, 124, 99)` for slide 1.
 - **Cache.** `sdabnovel-v199` → `sdabnovel-v200`.
+
+## Trending panel melts into the page on both edges (2026-12-19, v200 → v201)
+
+- `.trend-panel` is transparent and carries `--melt-top: 46px`, `--melt-bottom: 42px` and a shared `--melt-mask` (transparent → opaque at the top edge, opaque → transparent at the bottom edge). `.trend-bg`, `.trend-shade` and `.trend-feathers` all wear the mask, so the poster dissolves into the page ground: black on the dark ground, white/light on the light one, automatically matching the wash.
+- The top dark scrim is gone (the art itself melts upward into the "Trending now" section); the bottom scrim was stretched up (`.97 / .86 @40% / .55 @62% / 0 @86%`) and `.trend-body` clears the melt (`padding-bottom: calc(var(--melt-bottom) + 10px)`), so the copy and the white Listen pill sit above the fade.
+- **Cache.** `sdabnovel-v200` → `sdabnovel-v201`.
