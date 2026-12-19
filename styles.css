@@ -4848,9 +4848,20 @@ body.view-home{
   block-size: 100%;
   object-fit: cover;
   object-position: center 30%;
-  transition: transform var(--d-2) var(--spring);
+  transform: scale(1.04);
+  transform-origin: 50% 35%;
 }
-.trend-hit:active ~ .trend-bg{ transform: scale(1.02); }
+/* slow Ken Burns drift on the active slide only; offscreen panels stay still */
+.trend-panel.is-current .trend-bg{ animation: trend-drift-a 14s ease-in-out infinite alternate; }
+.trend-panel:nth-child(even).is-current .trend-bg{ animation-name: trend-drift-b; }
+@keyframes trend-drift-a{
+  from{ transform: scale(1.04) translate3d(0, 0, 0); }
+  to{ transform: scale(1.11) translate3d(-1.6%, -1.2%, 0); }
+}
+@keyframes trend-drift-b{
+  from{ transform: scale(1.04) translate3d(0, 0, 0); }
+  to{ transform: scale(1.11) translate3d(1.6%, -1.2%, 0); }
+}
 .trend-shade{
   position: absolute;
   inset: 0;
@@ -4930,15 +4941,54 @@ body.view-home{
 }
 .trend-cta svg{ flex: 0 0 auto; inline-size: 15px; block-size: 15px; }
 .trend-cta:active{ transform: scale(.96); filter: brightness(.92); }
+/* the copy arrives per slide: kicker, title, byline, stats, CTA */
+.trend-panel.is-current .trend-body > *{ animation: trend-rise 520ms var(--ease-out) backwards; }
+.trend-panel.is-current .trend-kicker{ animation-delay: 60ms; }
+.trend-panel.is-current .trend-ptitle{ animation-delay: 110ms; }
+.trend-panel.is-current .trend-by{ animation-delay: 160ms; }
+.trend-panel.is-current .trend-pmeta{ animation-delay: 210ms; }
+.trend-panel.is-current .trend-cta{ animation-delay: 260ms; }
+@keyframes trend-rise{
+  from{ opacity: 0; transform: translateY(8px); }
+  to{ opacity: 1; transform: none; }
+}
 .trend-dots{ display: flex; align-items: center; justify-content: center; gap: 5px; padding: 12px 0 2px; }
 .trend-dot{
+  position: relative;
   inline-size: 6px;
   block-size: 6px;
   border-radius: var(--r-pill);
   background: color-mix(in oklab, var(--ink) 24%, transparent);
-  transition: inline-size var(--d-2) var(--spring), background var(--d-1) var(--ease);
+  overflow: hidden;
+  transition: inline-size var(--d-2) var(--spring);
 }
-.trend-dot.is-on{ inline-size: 18px; background: var(--ink); }
+.trend-dot.is-on{ inline-size: 24px; }
+/* the active dot is a timer: it fills across the slide's dwell */
+.trend-dot.is-on::after{
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ink);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: trend-dot-fill 5600ms linear forwards;
+}
+/* once the reader touches the deck, the timer is off and the active dot stays solid */
+.trend-dots.is-manual .trend-dot.is-on::after{ animation: none; transform: none; }
+@keyframes trend-dot-fill{ to{ transform: none; } }
+
+/* reduced motion: no drift, no stagger, no timer; the active dot reads solid */
+html.reduce-motion .trend-panel .trend-bg,
+html.reduce-motion .trend-panel .trend-body > *,
+html.reduce-motion .trend-dot.is-on::after{ animation: none !important; }
+html.reduce-motion .trend-dot.is-on::after{ transform: none !important; }
+@media (prefers-reduced-motion: reduce){
+  .trend-panel .trend-bg,
+  .trend-panel .trend-body > *,
+  .trend-dot.is-on::after{ animation: none !important; }
+  .trend-dot.is-on::after{ transform: none !important; }
+}
 
 /* ---- latest updates: cover-first shelf ---- */
 .cover-rail{

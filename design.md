@@ -1317,3 +1317,12 @@ The square grid was not what the user meant: "a novel panel full side to side in
 - Dropped the in-page search (`#homeFind` / `.home-find-wrap`) and the v195 dock-on-scroll rule: the header now carries search at rest and on scroll.
 - Desktop unchanged: the bar search field stays Home-only, other views keep the circle.
 - **Cache.** `sdabnovel-v195` → `sdabnovel-v196`.
+
+## Trending now comes alive (2026-12-19, v196 → v197)
+
+Three calm motion layers on the full-bleed panel deck, all off under reduced motion:
+
+- **Ken Burns drift.** The active slide's `.trend-bg` runs `trend-drift-a`/`-b` (14s, ease-in-out, alternate; scale 1.04 → 1.11 with a small opposite pan on even slides). Offscreen panels stay still. The old press-scale on the art is removed.
+- **Auto-advance + timer dot.** `queueTrendAuto()` waits `TREND_DWELL` (5600ms) and calls `trendRail.scrollTo({ left: next * step, behavior: "smooth" })`, wrapping to the first slide. The active dot is a 24px track whose `::after` fills over 5600ms (`trend-dot-fill`). Any `pointerdown`/`touchstart`/`wheel` on the deck calls `stopTrendAuto()`: timer cleared, `is-manual` added, dot reads solid. Skips ticks while `document.hidden`, off Home, or reduced motion.
+- **Per-slide copy stagger.** `.trend-panel.is-current` plays `trend-rise` (520ms, backwards fill) on kicker → title → byline → meta → CTA with 50ms delays; the class moves in the scroll handler so each swap re-choreographs.
+- **Cache.** `sdabnovel-v196` → `sdabnovel-v197`.

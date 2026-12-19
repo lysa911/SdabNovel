@@ -622,6 +622,33 @@ const trendRail = document.getElementById("trendRail");
 
 const trendDots = document.getElementById("trendDots");
 let trendIdx = 0;
+let trendAuto = true;
+let trendTimer = 0;
+const TREND_DWELL = 5600;
+
+function stopTrendAuto(){
+  if (!trendAuto) return;
+  trendAuto = false;
+  clearTimeout(trendTimer);
+  if (trendDots) trendDots.classList.add("is-manual");
+}
+
+function queueTrendAuto(){
+  clearTimeout(trendTimer);
+  if (!trendAuto || !trendRail) return;
+  const panels = trendRail.querySelectorAll(".trend-panel");
+  if (panels.length < 2) return;
+  trendTimer = setTimeout(() => {
+    if (!trendAuto) return;
+    if (reduceMotion || document.hidden || currentView !== "home"){ queueTrendAuto(); return; }
+    const first = panels[0];
+    const gap = parseFloat(getComputedStyle(trendRail).columnGap) || 0;
+    const s = first.offsetWidth + gap;
+    if (!s){ queueTrendAuto(); return; }
+    trendRail.scrollTo({ left: ((trendIdx + 1) % panels.length) * s, behavior: "smooth" });
+    queueTrendAuto();
+  }, TREND_DWELL);
+}
 
 function renderTrend(){
   if (!trendRail) return;
@@ -651,10 +678,12 @@ function renderTrend(){
   }).join("");
   if (trendDots){
     trendDots.innerHTML = ranked.map((_, i) => `<span class="trend-dot${i === 0 ? " is-on" : ""}"></span>`).join("");
+    trendDots.classList.remove("is-manual");
   }
   const panels = [...trendRail.querySelectorAll(".trend-panel")];
   const dots = trendDots ? [...trendDots.querySelectorAll(".trend-dot")] : [];
-  panels.forEach(panel => {
+  panels.forEach((panel, k) => {
+    panel.classList.toggle("is-current", k === 0);
     const b = bySlug[panel.dataset.slug];
     panel.querySelector(".trend-hit").addEventListener("click", () => openDrawer(b));
     panel.querySelector(".trend-cta").addEventListener("click", () => {
@@ -678,10 +707,13 @@ function renderTrend(){
       const i = Math.max(0, Math.min(panels.length - 1, Math.round(trendRail.scrollLeft / s)));
       if (i === trendIdx) return;
       trendIdx = i;
+      panels.forEach((p, k) => p.classList.toggle("is-current", k === i));
       dots.forEach((dot, k) => dot.classList.toggle("is-on", k === i));
       root.style.setProperty("--home-aura", ranked[i].b.c);
     });
   }, { passive: true });
+  ["pointerdown", "touchstart", "wheel"].forEach(ev => trendRail.addEventListener(ev, stopTrendAuto, { passive: true }));
+  queueTrendAuto();
 }
 
 function gridCard(b, mark = false, resume = ""){
