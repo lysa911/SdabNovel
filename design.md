@@ -1326,3 +1326,9 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - **Auto-advance + timer dot.** `queueTrendAuto()` waits `TREND_DWELL` (5600ms) and calls `trendRail.scrollTo({ left: next * step, behavior: "smooth" })`, wrapping to the first slide. The active dot is a 24px track whose `::after` fills over 5600ms (`trend-dot-fill`). Any `pointerdown`/`touchstart`/`wheel` on the deck calls `stopTrendAuto()`: timer cleared, `is-manual` added, dot reads solid. Skips ticks while `document.hidden`, off Home, or reduced motion.
 - **Per-slide copy stagger.** `.trend-panel.is-current` plays `trend-rise` (520ms, backwards fill) on kicker → title → byline → meta → CTA with 50ms delays; the class moves in the scroll handler so each swap re-choreographs.
 - **Cache.** `sdabnovel-v196` → `sdabnovel-v197`.
+
+## Trending feathers (2026-12-19, v197 → v198)
+
+- Added `.trend-feathers`: six soft white feather plumes (inline SVG) drifting down across each panel with lateral sway and rotation (`trend-feather-fall`, 16–25s loops, negative delays so they are mid-flight at load, 13–27px, opacity .34–.52, two blurred for depth). Pointer-events none, layered above the scrim and below the copy.
+- Hidden under reduced motion (`html.reduce-motion` and `prefers-reduced-motion`).
+- **Cache.** `sdabnovel-v197` → `sdabnovel-v198`.

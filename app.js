@@ -620,6 +620,9 @@ homeSearchBtn.addEventListener("click", () => openSearch());
    live numbers and a one-tap Listen, and the chips jump straight into Browse. */
 const trendRail = document.getElementById("trendRail");
 
+const FEATHER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3c-6.8.3-12.8 3.4-15.6 9.2-.9 2-1.3 4.3-1.4 6.3 2-.1 4.3-.5 6.3-1.4C16.1 14.3 20.7 9.8 21 3Z" fill="currentColor"/><path d="M4.8 19.2c3-4.4 7.3-8.7 12.2-12.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".5"/></svg>';
+const FEATHERS = '<span class="trend-feathers" aria-hidden="true">' + Array.from({ length: 6 }, () => '<span class="trend-feather">' + FEATHER_SVG + '</span>').join("") + '</span>';
+
 const trendDots = document.getElementById("trendDots");
 let trendIdx = 0;
 let trendAuto = true;
@@ -664,6 +667,7 @@ function renderTrend(){
       <button class="trend-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>
       <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
       <span class="trend-shade" aria-hidden="true"></span>
+      ${FEATHERS}
       <div class="trend-body">
         <p class="trend-kicker">#${i + 1} · ${b.tags[0]}</p>
         <h3 class="trend-ptitle">${b.t}</h3>
