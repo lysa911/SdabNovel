@@ -357,7 +357,6 @@ function setView(name){
   if (name === "community") renderCommunity();
   if (name === "profile"){ paintLibUser(); paintProfileShelf(); }
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
-  if (name === "home") renderContinue();
   // tabs remember where you were, as on iOS — instant, never smooth
   if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
   if (name !== "shorts") window.scrollTo({ top: viewScroll[name] || 0, behavior: "instant" });
@@ -603,7 +602,7 @@ function buildGenreTabs(){
 function setGenre(tag){
   activeTag = tag;
   ensureTab(tag);
-  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag]").forEach(el => {
+  document.querySelectorAll(".genre-tab[data-tag], .genre-row[data-tag], .home-chip[data-tag]").forEach(el => {
     el.setAttribute("aria-pressed", String((el.dataset.tag || null) === activeTag));
   });
   syncThumb();
@@ -615,132 +614,74 @@ function setGenre(tag){
 /* home top: the search field opens the Search overlay */
 const homeSearchBtn = document.getElementById("homeSearch");
 homeSearchBtn.addEventListener("click", () => openSearch());
+const homeFindBtn = document.getElementById("homeFind");
+if (homeFindBtn) homeFindBtn.addEventListener("click", () => openSearch());
 
-/* ---------- featured novel: the landing hero spotlights one novel ----------
-   A cover-lit panel opens Home on a different curated novel each day. Tapping
-   the cover or title opens details; the CTA starts (or resumes) playback. */
-const HOME_FEATURED = ["renegade-immortal", "my-vampire-system", "damn-reincarnation", "the-god-eater", "armipotent", "remarried-empress"];
-const continueWrap = document.getElementById("continueWrap");
+/* ---------- home front door: trending strip + genre shortcuts ----------
+   The first screen answers "what do I read next": the top-ranked books carry
+   live numbers and a one-tap Listen, and the chips jump straight into Browse. */
+const trendRail = document.getElementById("trendRail");
+const homeChips = document.getElementById("homeChips");
 
-function shortLeft(sec){
-  const h = Math.floor(sec / 3600);
-  if (h >= 1) return h + "h left";
-  const m = Math.max(1, Math.round(sec / 60));
-  return m + "m left";
+function trendUpdate(s){
+  return "+" + s.newCh + " ch · " + (s.fresh === 0 ? "Today" : s.fresh + "d ago");
 }
 
-function featuredPick(offset = 0){
-  const pool = HOME_FEATURED.filter(slug => bySlug[slug]);
-  const day = Math.floor(Date.now() / 86400000);
-  return bySlug[pool[(((day + offset) % pool.length) + pool.length) % pool.length]] || books[0];
-}
-
-function heroSlide(b){
-  const meta = metaFor(b.slug);
-  const stats = sampleStats(b);
-  const chapters = chaptersFor(b.slug).length;
-  const prog = readProgress()[b.slug];
-  const at = prog && Number.isFinite(prog.pos) ? Math.max(0, Math.min(meta.total, prog.pos)) : 0;
-  const started = at > 0 || (player && player.slug === b.slug);
-  const h = Math.floor(meta.total / 3600), m = Math.round((meta.total % 3600) / 60);
-  const dur = h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
-  return `
-    <div class="hero-slide">
-      <article class="continue-card feature-hero" data-slug="${b.slug}" style="--aura:${b.c}">
-        <button class="feat-art" type="button" aria-label="${b.t} by ${b.a} — open details">
-          <img src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
+function renderTrend(){
+  if (!trendRail) return;
+  const ranked = books.map(b => ({ b, s: sampleStats(b) }))
+    .sort((x, y) => y.s.listensN - x.s.listensN)
+    .slice(0, 4);
+  if (!ranked.length) return;
+  root.style.setProperty("--home-aura", ranked[0].b.c);
+  trendRail.innerHTML = ranked.map(({ b, s }, i) => {
+    const chapters = chaptersFor(b.slug).length;
+    return `<article class="trend-card" data-slug="${b.slug}" style="--aura:${b.c}">
+      <button class="trend-main" type="button" aria-label="${b.t} by ${b.a} — open details">
+        <span class="trend-art"><img src="${C}${b.slug}.webp" alt="" loading="eager" decoding="async" width="480" height="640" /></span>
+        <span class="trend-info">
+          <span class="trend-rank">#${i + 1} · ${b.tags[0]}</span>
+          <strong class="trend-title">${b.t}</strong>
+          <span class="trend-sub">${b.a}</span>
+          <span class="trend-meta"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} chapters · ${s.listens} listens</span>
+        </span>
+      </button>
+      <div class="trend-foot">
+        <span class="trend-upd">${trendUpdate(s)}</span>
+        <button class="trend-play" type="button" aria-label="Listen to ${b.t}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
+          <span>Listen</span>
         </button>
-        <span class="feat-scrim" aria-hidden="true"></span>
-        <div class="feat-body">
-          <p class="feat-kicker">Featured novel</p>
-          <h2 class="feat-title"><button class="feat-title-btn" type="button" aria-label="${b.t} by ${b.a} — open details">${b.t}</button></h2>
-          <p class="feat-meta"><span class="star" aria-hidden="true">★</span> ${stats.rating}<i aria-hidden="true"></i>${b.a}<i aria-hidden="true"></i>${chapters} chapters<i aria-hidden="true"></i>${dur}</p>
-          <div class="feat-actions">
-            <button class="feat-play" type="button" aria-label="${started ? "Continue" : "Listen now"} ${b.t}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
-              <span>${started ? "Continue" : "Listen now"}</span>
-            </button>
-            <button class="feat-more" type="button" aria-label="More info about ${b.t}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="8.1" r="1.05" fill="currentColor" stroke="none"/></svg>
-              <span>More info</span>
-            </button>
-          </div>
-        </div>
-      </article>
-    </div>`;
-}
-
-function wireHero(slide){
-  const b = bySlug[slide.querySelector(".feature-hero").dataset.slug];
-  if (!b) return;
-  const open = () => openDrawer(b);
-  slide.querySelector(".feat-art").addEventListener("click", open);
-  slide.querySelector(".feat-title-btn").addEventListener("click", open);
-  slide.querySelector(".feat-more").addEventListener("click", open);
-  slide.querySelector(".feat-play").addEventListener("click", () => {
-    if (player && player.slug === b.slug){
-      if (!player.playing) setPlaying(true);
-    } else {
-      const meta = metaFor(b.slug);
-      const prog = readProgress()[b.slug];
-      const at = prog && Number.isFinite(prog.pos) ? Math.max(0, Math.min(meta.total, prog.pos)) : 0;
-      startDemo(b.slug, chapterAt(meta, at).no, true);
-    }
-    openNpFromMini();
+      </div>
+    </article>`;
+  }).join("");
+  trendRail.querySelectorAll(".trend-card").forEach(card => {
+    const b = bySlug[card.dataset.slug];
+    card.querySelector(".trend-main").addEventListener("click", () => openDrawer(b));
+    card.querySelector(".trend-play").addEventListener("click", () => {
+      startDemo(b.slug, 1, true);
+      openNpFromMini();
+    });
   });
 }
 
-let heroIdx = 0;
-function renderContinue(){
-  if (!continueWrap) return;
-  const picks = [0, 1, 2].map(featuredPick);
-  if (!picks[0]) return;
-  heroIdx = Math.min(heroIdx, picks.length - 1);
-  root.style.setProperty("--home-aura", picks[heroIdx].c);
-  continueWrap.innerHTML = `
-    <div class="hero-pager" id="heroPager" aria-label="Featured novels">
-      ${picks.map(heroSlide).join("")}
-    </div>
-    <div class="hero-dots" id="heroDots" aria-hidden="true">${picks.map((_, i) => `<span class="hero-dot${i === heroIdx ? " is-on" : ""}"></span>`).join("")}</div>`;
-  const pager = continueWrap.querySelector(".hero-pager");
-  pager.querySelectorAll(".hero-slide").forEach(wireHero);
-  const dots = [...continueWrap.querySelectorAll(".hero-dot")];
-  const step = () => {
-    const slide = pager.querySelector(".hero-slide");
-    if (!slide) return 0;
-    const gap = parseFloat(getComputedStyle(pager).columnGap) || 0;
-    return slide.offsetWidth + gap;
-  };
-  if (heroIdx) requestAnimationFrame(() => { pager.scrollLeft = heroIdx * step(); });
-  let raf = 0;
-  pager.addEventListener("scroll", () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      const s = step();
-      if (!s) return;
-      const i = Math.max(0, Math.min(picks.length - 1, Math.round(pager.scrollLeft / s)));
-      if (i === heroIdx) return;
-      heroIdx = i;
-      dots.forEach((dot, k) => dot.classList.toggle("is-on", k === i));
-      root.style.setProperty("--home-aura", picks[i].c);
+function buildHomeChips(){
+  if (!homeChips) return;
+  homeChips.innerHTML = "";
+  [""].concat(FEATURED_TAGS).forEach(tag => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "home-chip";
+    chip.dataset.tag = tag;
+    chip.setAttribute("aria-pressed", String((tag || null) === activeTag));
+    chip.textContent = tag || "All books";
+    chip.addEventListener("click", () => {
+      setGenre(tag || null);
+      const browse = document.querySelector(".genre-sec");
+      if (browse) browse.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     });
-  }, { passive: true });
-}
-
-/* while audio runs the player ticks every frame; keep the matching hero
-   card honest in place instead of rebuilding it (and never move focus) */
-function syncContinue(){
-  if (!continueWrap || !player) return;
-  const card = continueWrap.querySelector(`.continue-card[data-slug="${player.slug}"]`);
-  if (!card) return;
-  const started = player.pos > 0 || player.playing;
-  const label = card.querySelector(".feat-play span");
-  const word = started ? "Continue" : "Listen now";
-  if (label && label.textContent !== word){
-    label.textContent = word;
-    card.querySelector(".feat-play").setAttribute("aria-label", `${word} ${bySlug[player.slug].t}`);
-  }
+    homeChips.appendChild(chip);
+  });
 }
 
 function gridCard(b, mark = false, resume = ""){
@@ -1075,7 +1016,7 @@ function paintProfileShelf(){
   if (!profShelf || !profShelfRail) return;
   const saved = books.filter(b => savedSlugs.has(b.slug));
   if (meHeroArt){
-    const art = saved[0] || featuredPick() || books[0];
+    const art = saved[0] || books[0];
     const src = C + art.slug + ".webp";
     if (meHeroArt.getAttribute("src") !== src) meHeroArt.src = src;
   }
@@ -1314,7 +1255,6 @@ const moreTitle = document.getElementById("moreTitle");
 let moreSig = "";
 
 function renderHomeRows(){
-  renderContinue();
   const recent = readRecentBooks();
   recentSec.hidden = recent.length === 0;
   recentRow.innerHTML = "";
@@ -2244,7 +2184,6 @@ function startDemo(slug, chNo, resume){
   const start = same ? player.pos : canResume ? Math.min(meta.total, saved.pos) : ch.start;
   player = { slug, pos: start, speed: same ? player.speed : canResume ? (saved.speed || 1) : 1, playing: true };
   savePlayer();
-  renderContinue();
   playerEl.hidden = false;
   root.classList.add("has-player");
   listBuiltFor = "";
@@ -2408,7 +2347,6 @@ function paintProgress(){
   const meta = metaFor(player.slug);
   const pct = meta.total ? player.pos / meta.total : 0;
   playerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
-  syncContinue();
   if (np.open){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
@@ -2972,7 +2910,6 @@ np.addEventListener("close", () => {
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
-  renderContinue();
   const op = np.__opener;
   if (op && op.isConnected) op.focus({ preventScroll: true });
 });
@@ -4344,7 +4281,8 @@ renderGrid();
 buildShelves();
 buildDiscovery();
 buildFeatured();
-renderContinue();
+renderTrend();
+buildHomeChips();
 renderHomeRows();
 restorePlayer();
 setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");

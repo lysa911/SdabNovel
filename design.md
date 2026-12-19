@@ -1272,3 +1272,14 @@ The review pass was nearly invisible on a phone; this pass makes the two weakest
 - **Library header.** `#libSub` under the title states the shelf in numbers ("4 saved · 2 in progress"), tabular muted figures, hidden when both are zero. The Saved/History segment sits 12px below it.
 - **Authors on grid cards.** `gridCard()` emits `.grid-author` under the title (CSS already existed); Library and Home's Browse wall read title → author at 12px.
 - **Cache.** Service worker `sdabnovel-v190` → `sdabnovel-v191`.
+
+## Home rebuild: reader's front door (2026-12-19, v191 → v192)
+
+User verdict on the hero Home: "If I was the user, I will leave the app after seeing the homepage." A first screen that is one billboard for one book gives a new reader no door that matches their taste. Home was rebuilt as a feed-first front door; the hero billboard, its pager JS and its CSS are removed.
+
+- **Above the fold:** `Home` title, a full-width search field (`#homeFind` → the existing search overlay), and a genre chip row (All books + the 8 featured tags → `setGenre` then scroll to Browse). Chips share the `aria-pressed` state with the Browse tabs.
+- **Trending now (`#trendSec`):** horizontal rail of the top 4 ranked books. Each `trend-card` carries a mono-free eyebrow `#rank · genre`, title, author, `★ rating · chapters · listens`, a foot with `+ch · when` and an accent `Listen` pill that starts playback and opens the player. The whole card body opens details. The #1 cover colour sets `--home-aura` for the page wash.
+- **Top today (`#topSec`)** follows as the ranked list with listens; then Latest updates, Featured, Recently opened / More like this when present, and Browse.
+- **Desktop ≥960:** Trending now is a 2-column grid in column 1 with Top today as the right rail (same row); shelves stay full width. The in-view search and chips hide (the bar owns search, Browse owns genres).
+- **Removed:** `#continueSec` hero, `renderContinue`/`syncContinue`/`heroSlide`/`wireHero`/`featuredPick`, `.feat-*`/`.hero-*`/`.continue-*` main CSS, the ≥959 hero overlap rules, the hidden `#exploreSec` markup.
+- **Cache.** Service worker `sdabnovel-v191` → `sdabnovel-v192`.

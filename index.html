@@ -67,8 +67,23 @@
     <div class="ptr" id="ptr" aria-hidden="true"><span></span></div>
     <h1 class="large-title home-title">Home</h1>
 
-    <section class="sec continue-sec" id="continueSec" aria-label="Featured novel">
-      <div id="continueWrap"></div>
+    <div class="home-find-wrap">
+      <button class="home-find" id="homeFind" type="button" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg>
+        <span>Search titles, authors, genres</span>
+      </button>
+    </div>
+    <div class="home-chips" id="homeChips" role="group" aria-label="Browse by genre"></div>
+
+    <section class="sec trend-sec" id="trendSec" aria-labelledby="trendTitle">
+      <div class="sec-head"><h2 id="trendTitle">Trending now</h2></div>
+      <div class="trend-rail" id="trendRail"></div>
+    </section>
+
+    <section class="sec" id="topSec" aria-labelledby="topTitle">
+      <div class="sec-head"><h2 id="topTitle">Top today</h2></div>
+      <ol class="chart-list" id="topList"></ol>
+      <button class="more-btn" id="topMore" type="button" aria-expanded="false">Show all 10</button>
     </section>
 
     <section class="sec" id="freshSec" aria-labelledby="freshTitle">
@@ -81,30 +96,13 @@
       <div class="feature-rail" id="featuredRail"></div>
     </section>
 
-    <section class="sec" id="topSec" aria-labelledby="topTitle">
-      <div class="sec-head"><h2 id="topTitle">Popular this week</h2></div>
-      <ol class="chart-list" id="topList"></ol>
-      <button class="more-btn" id="topMore" type="button" aria-expanded="false">Show all 10</button>
-    </section>
-
-    <section class="sec explore-sec" id="exploreSec" aria-labelledby="exploreTitle" hidden>
-      <div class="sec-head">
-        <h2 id="exploreTitle">Explore</h2>
-        <div class="seg explore-seg" id="exploreSeg" role="group" aria-label="Explore lists">
-          <button type="button" data-explore="gems" aria-pressed="true">Hidden gems</button>
-          <button type="button" data-explore="done" aria-pressed="false">Completed</button>
-        </div>
-      </div>
-      <div class="explore-panel" id="explorePanel"></div>
-    </section>
-
     <section class="sec" id="recentSec" aria-labelledby="recentTitle" hidden>
       <div class="sec-head"><h2 id="recentTitle">Recently opened</h2></div>
       <div class="recent-list" id="recentRow"></div>
     </section>
 
     <section class="sec shelf-sec" id="moreSec" aria-labelledby="moreTitle" hidden>
-      <div class="sec-head"><h2 id="moreTitle">More like this</h2><span class="sec-count">Because you opened it</span></div>
+      <div class="sec-head"><h2 id="moreTitle">More like this</h2></div>
       <div class="shelf-rail" id="moreRail"></div>
     </section>
 
