@@ -759,6 +759,7 @@ function gridCard(b, mark = false, resume = ""){
       <span class="grid-fade" aria-hidden="true"></span>
     </span>
     <span class="grid-title">${b.t}</span>
+    <span class="grid-author">${b.a}</span>
     ${resume ? `<span class="grid-resume">${resume}</span>` : ""}`;
   el.addEventListener("click", () => openDrawer(b));
   el.addEventListener("keydown", e => {
@@ -951,6 +952,7 @@ genresSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(g
 /* ---------- library ---------- */
 let libTab = "saved";
 let libSig = "", libSigTab = "";
+const libSub = document.getElementById("libSub");
 /* ---------- the reader's own numbers (all local, all real) ----------
    Listening time is counted from the playback clock itself: every frame the
    engine advances, the wall-clock delta is added to today's bucket, so a seek
@@ -1167,6 +1169,15 @@ setNameInput.addEventListener("input", () => {
 function renderLibrary(){
   const grid = document.getElementById("libraryGrid");
   paintLibUser();
+  if (libSub){
+    const savedN = books.filter(b => savedSlugs.has(b.slug)).length;
+    const progN = Object.keys(readProgress()).filter(s => bySlug[s]).length;
+    const parts = [];
+    if (savedN) parts.push(`${savedN} saved`);
+    if (progN) parts.push(`${progN} in progress`);
+    libSub.textContent = parts.join(" · ");
+    libSub.hidden = parts.length === 0;
+  }
   let entries = [];
   if (libTab === "history"){
     const prog = readProgress();

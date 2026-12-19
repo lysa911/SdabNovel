@@ -1263,3 +1263,12 @@ A UI/UX Pro Max review of the v189 screens (Home, Library, Community, Profile, S
 - **Type floor.** `.feat-kicker` was 11.5px → 12px. Only the documented 10.5px dock label remains below 12px.
 - **Tap targets under 44px.** `--dock-h` 56 → 60 (items 42 → 46px; the dock top now also meets the 70px player-slot bottom exactly); hero title button gets padding-block 8px with −8px margins (the old `::after` hit extension was clipped by the button's own `overflow: hidden`) → 53px at 390, 46px at 320; `.me-edit` 42 → 44; `.prof-link` gains a 44px `::after` hit area; desktop `.desk-link` 38 → 44 and `.home-search` 40 → 44.
 - **Cache.** Service worker `sdabnovel-v189` → `sdabnovel-v190`.
+
+## Mobile polish: editorial reader notes and a richer Library (2026-12-19, v190 → v191)
+
+The review pass was nearly invisible on a phone; this pass makes the two weakest mobile surfaces visibly better without changing the design language.
+
+- **Reader notes become an editorial feed.** The stack of identical rounded cards is gone. Each note sits on the page ground under a hairline: byline inline (28px aura avatar, name · time), the quote as the loudest text in the row (18px medium, -.014em), then the book row (26×34 cover) with likes/notes right-aligned. Press feedback is an opacity dip; no card chrome.
+- **Library header.** `#libSub` under the title states the shelf in numbers ("4 saved · 2 in progress"), tabular muted figures, hidden when both are zero. The Saved/History segment sits 12px below it.
+- **Authors on grid cards.** `gridCard()` emits `.grid-author` under the title (CSS already existed); Library and Home's Browse wall read title → author at 12px.
+- **Cache.** Service worker `sdabnovel-v190` → `sdabnovel-v191`.
