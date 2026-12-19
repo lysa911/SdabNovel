@@ -653,6 +653,40 @@ function queueTrendAuto(){
   }, TREND_DWELL);
 }
 
+/* the square panel crops the 3:4 cover, so its aura comes from the crop itself:
+   draw the visible square (y 10%..85% of the source, like object-position 30%)
+   into a tiny canvas, average the colourful pixels, lift enough to read */
+function coverAuraFromImage(img){
+  try {
+    const N = 20;
+    const c = document.createElement("canvas");
+    c.width = N; c.height = N;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const sw = img.naturalWidth, sh = img.naturalHeight;
+    if (!sw || !sh) return "";
+    g.drawImage(img, 0, sh * 0.10, sw, sh * 0.75, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data;
+    let r = 0, gr = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4){
+      const R = d[i], G = d[i + 1], B = d[i + 2];
+      const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+      const sat = mx ? (mx - mn) / mx : 0;
+      const lum = (0.299 * R + 0.587 * G + 0.114 * B) / 255;
+      const w = (0.18 + sat * 2.4) * (0.3 + Math.min(1, lum * 1.7));
+      r += R * w; gr += G * w; b += B * w; n += w;
+    }
+    if (!n) return "";
+    r /= n; gr /= n; b /= n;
+    const m = (r + gr + b) / 3;
+    r = m + (r - m) * 1.45; gr = m + (gr - m) * 1.45; b = m + (b - m) * 1.45;
+    const hi = Math.max(r, gr, b);
+    const lift = hi < 96 ? 96 / Math.max(1, hi) : hi > 190 ? 190 / hi : 1;
+    r *= lift; gr *= lift; b *= lift;
+    const hex = v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+    return "#" + hex(r) + hex(gr) + hex(b);
+  } catch { return ""; }
+}
+
 function renderTrend(){
   if (!trendRail) return;
   const ranked = books.map(b => ({ b, s: sampleStats(b) }))
@@ -689,6 +723,16 @@ function renderTrend(){
   panels.forEach((panel, k) => {
     panel.classList.toggle("is-current", k === 0);
     const b = bySlug[panel.dataset.slug];
+    const img = panel.querySelector(".trend-bg");
+    const applyAura = () => {
+      const col = coverAuraFromImage(img);
+      if (!col) return;
+      panel.style.setProperty("--aura", col);
+      panel.dataset.aura = col;
+      if (panel.classList.contains("is-current")) root.style.setProperty("--home-aura", col);
+    };
+    if (img.complete && img.naturalWidth) applyAura();
+    else img.addEventListener("load", applyAura, { once: true });
     panel.querySelector(".trend-hit").addEventListener("click", () => openDrawer(b));
     panel.querySelector(".trend-cta").addEventListener("click", () => {
       startDemo(b.slug, 1, true);
@@ -713,7 +757,7 @@ function renderTrend(){
       trendIdx = i;
       panels.forEach((p, k) => p.classList.toggle("is-current", k === i));
       dots.forEach((dot, k) => dot.classList.toggle("is-on", k === i));
-      root.style.setProperty("--home-aura", ranked[i].b.c);
+      root.style.setProperty("--home-aura", panels[i].dataset.aura || ranked[i].b.c);
     });
   }, { passive: true });
   ["pointerdown", "touchstart", "wheel"].forEach(ev => trendRail.addEventListener(ev, stopTrendAuto, { passive: true }));

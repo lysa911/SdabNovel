@@ -1332,3 +1332,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Added `.trend-feathers`: six soft white feather plumes (inline SVG) drifting down across each panel with lateral sway and rotation (`trend-feather-fall`, 16–25s loops, negative delays so they are mid-flight at load, 13–27px, opacity .34–.52, two blurred for depth). Pointer-events none, layered above the scrim and below the copy.
 - Hidden under reduced motion (`html.reduce-motion` and `prefers-reduced-motion`).
 - **Cache.** `sdabnovel-v197` → `sdabnovel-v198`.
+
+## Trending aura sampled from the square crop (2026-12-19, v198 → v199)
+
+- The square panel crops the 3:4 poster (`object-fit: cover`, `object-position` 30%), so the stored book colour `b.c` no longer matched what is on screen. `coverAuraFromImage(img)` draws the visible square (source y 10%..85%) into a 20×20 canvas, averages pixels weighted by saturation and luminance, lifts chroma ×1.45, clamps the top channel into 96..190 and returns a hex.
+- On image load each `.trend-panel` gets `--aura` = its sampled colour and `dataset.aura`; the scroll handler feeds `--home-aura` from it (falls back to `b.c` until the image resolves). Page wash, Top today's 12% tint and the panel's aura radial all follow the crop now.
+- Measured samples: the-martial-unity `#8b7c63`, the-knights-mysterious-maid `#705940`, acres-of-diamonds `#a8bda6`, hidden-marriage `#b5abbe`.
+- **Cache.** `sdabnovel-v198` → `sdabnovel-v199`.
