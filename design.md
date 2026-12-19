@@ -1339,3 +1339,9 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - On image load each `.trend-panel` gets `--aura` = its sampled colour and `dataset.aura`; the scroll handler feeds `--home-aura` from it (falls back to `b.c` until the image resolves). Page wash, Top today's 12% tint and the panel's aura radial all follow the crop now.
 - Measured samples: the-martial-unity `#8b7c63`, the-knights-mysterious-maid `#705940`, acres-of-diamonds `#a8bda6`, hidden-marriage `#b5abbe`.
 - **Cache.** `sdabnovel-v198` → `sdabnovel-v199`.
+
+## Wash crossfade on swipe (2026-12-19, v199 → v200)
+
+- `@property --home-aura { syntax: "<color>"; inherits: true; initial-value: #c94817; }` registers the wash colour as a typed custom property; `body.view-home { transition: --home-aura 720ms var(--ease); }` interpolates it whenever the active panel changes, so the page wash, Top today's tint and the panel radial crossfade instead of snapping. Reduced motion collapses it via the global transition override.
+- Probed: `transition-property: --home-aura`, `duration: 0.72s`, computed aura `rgb(139, 124, 99)` for slide 1.
+- **Cache.** `sdabnovel-v199` → `sdabnovel-v200`.

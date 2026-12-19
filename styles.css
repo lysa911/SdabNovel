@@ -4758,6 +4758,13 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
 .player-btn{ background: var(--accent); color: #fff; }
 
 /* ---- home: quiet canvas + large title ---- */
+/* register the wash colour so a panel swipe crossfades the page aura instead of snapping */
+@property --home-aura{
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c94817;
+}
+body.view-home{ transition: --home-aura 720ms var(--ease); }
 html{
   scroll-padding-block-start: 56px;
   scroll-padding-block-end: calc(70px + var(--safe-bottom) + 8px);
