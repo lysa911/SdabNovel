@@ -2340,6 +2340,7 @@ function paintPlayer(){
     npPassageRead.style.setProperty("--read", readPct.toFixed(2) + "%");
     npRange.max = String(Math.round(meta.total));
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
+    npRange.setAttribute("aria-valuetext", fmt(player.pos) + " of " + fmt(meta.total));
     npRange.style.setProperty("--fill", pct.toFixed(2) + "%");
     npPos.textContent = fmt(player.pos);
     npDur.textContent = fmt(meta.total);
@@ -2453,6 +2454,8 @@ function enterBar(){
   npFly.style.clipPath = "";
   root.classList.remove("has-modal");
   root.classList.add("np-bar");
+  npInner.inert = true;
+  if (npInner.contains(document.activeElement)) document.querySelector(".dock-item.is-active")?.focus({ preventScroll: true });
   npScrim.style.transition = "";
   popNpEntry();
   if (scrollLockY){ window.scrollTo(0, scrollLockY); scrollLockY = 0; }
@@ -2465,12 +2468,14 @@ function enterBar(){
 function expandFromBar(){
   if (!np.open || !np.classList.contains("is-bar")) return;
   np.classList.remove("is-bar");
+  npInner.inert = false;
   scrollLockY = window.scrollY;
   root.classList.remove("np-bar");
   root.classList.add("has-modal");
   if (!refuseNpEntry()){ npHistory = true; history.pushState({ sdabModal: 1 }, ""); }
   if (!canMorph()){ openNp(); return; }
   morphTo(0);
+  npInner.focus({ preventScroll: true });
 }
 function dismissNp(){
   if (!np.open) return;
@@ -2516,6 +2521,11 @@ function popNpEntry(){
 function openNp(keepClone){
   if (!player) return;
   if (np.open && np.classList.contains("is-bar")){ expandFromBar(); return; }
+  if (!np.open){
+    const op = document.activeElement;
+    np.__opener = op && op !== document.body && !np.contains(op) ? op : null;
+  }
+  npInner.inert = false;
   cancelSpring();
   np.style.removeProperty("--npdrag");
   np.style.removeProperty("--npprog");
@@ -2537,6 +2547,7 @@ function openNp(keepClone){
   // the player always opens at the top: a remembered scroll would put the
   // poster off-screen and break the cover's flight out of the mini bar
   npInner.scrollTop = 0;
+  npInner.focus({ preventScroll: true });
 }
 
 /* ---------- mini ⇄ full: the player expands out of the mini bar ---------- */
@@ -2961,7 +2972,8 @@ np.addEventListener("close", () => {
     root.style.paddingInlineEnd = "";
   }
   const op = np.__opener;
-  if (op && op.isConnected) op.focus({ preventScroll: true });
+  np.__opener = null;
+  if (op && op.isConnected && op.getClientRects().length) op.focus({ preventScroll: true });
 });
 np.addEventListener("click", e => {
   if (np.classList.contains("is-bar")) return;
@@ -3105,8 +3117,17 @@ function endBarDrag(e){
 npBarClone.addEventListener("pointerup", endBarDrag);
 npBarClone.addEventListener("pointercancel", endBarDrag);
 np.addEventListener("keydown", e => {
-  if (e.key !== "Escape") return;
-  if (np.classList.contains("is-bar")) expandFromBar(); else closeNpToMini();
+  if (e.key === "Escape"){
+    if (np.classList.contains("is-bar")) expandFromBar(); else closeNpToMini();
+    return;
+  }
+  if (e.key !== "Tab" || np.classList.contains("is-bar")) return;
+  const items = [...np.querySelectorAll('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+    .filter(el => el.getClientRects().length && !el.closest("[hidden]"));
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === npInner)){ e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
 });
 np.addEventListener("cancel", e => { e.preventDefault(); closeNpToMini(); });
 
@@ -3620,6 +3641,8 @@ function jumpChapter(dir){
   const idx = Math.min(meta.chapters.length - 1, Math.max(0, ch.no - 1 + dir));
   seek(meta.chapters[idx].start);
   if (!player.playing) setPlaying(true);
+  const next = meta.chapters[idx];
+  announce(`Chapter ${next.no} of ${meta.chapters.length}: ${next.t}`);
 }
 document.getElementById("npPrevCh").addEventListener("click", () => jumpChapter(-1));
 document.getElementById("npNextCh").addEventListener("click", () => jumpChapter(1));
@@ -3657,6 +3680,7 @@ npSpeed.addEventListener("click", () => {
   savePlayer();
   paintPlayer();
   bumpValue(npSpeedVal);
+  announce("Speed " + player.speed + "×");
 });
 
 function restorePlayer(){

@@ -1477,3 +1477,12 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Added `scripts/smoke.js` to the verify skill: copies the harness, runs 14 settled audit captures (Home 390 dark/light, 320, 458, 1280; Community, Library, Profile, Shorts, drawer, player, search, settings, genres), removes `_qa.html`, exits non-zero on console errors, overflow, sub-12px text, sub-44px tap or contrast hits. Run: `node .qoder/skills/sdabnovel-verify/scripts/smoke.js`.
 - The audit now prints inputs by `#id`; the smoke allow-list encodes the documented hit-area exceptions (`.prof-link` → `#profShelfAll`, `.np-dot`, `.save-btn`, `.chip`, `#searchInput`, `#setName`).
 - Smoke result: 14/14 pass. **Cache.** `sdabnovel-v217` → `sdabnovel-v218`.
+
+## Keyboard and AT pass for the player (2026-12-20, v218 → v219)
+
+- Now Playing focus: `openNp()` records the opener (`np.__opener`) and moves focus to `.np-inner`; the existing close handler now actually restores focus to the opener (guarded by `getClientRects()` so a dismissed mini bar cannot steal focus to a hidden control).
+- Parked bar: `enterBar()` marks `.np-inner` inert and moves focus to the active dock item if it sat inside the player; `expandFromBar()` clears inert and refocuses `.np-inner`.
+- Tab is trapped inside the expanded player (`keydown` wrap on first/last focusable, Shift+Tab from the inner goes to last); Escape already minimizes/expands.
+- Announcements and value text: `jumpChapter` announces "Chapter N of M: title"; the speed pill announces "Speed 1.25×"; `#npRange` gets `aria-valuetext` ("53:00 of 8:08:23") on every paint.
+- Verified with a headless probe against the preview: opener focused, focus enters player, chapter/speed announcements land in `#status`, Tab and Shift+Tab wrap, parked state is inert with dock focus, expand restores inner focus, dismiss returns focus to the trend CTA. Smoke gate 14/14.
+- **Cache.** `sdabnovel-v218` → `sdabnovel-v219`.
