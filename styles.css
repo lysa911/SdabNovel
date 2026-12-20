@@ -4844,7 +4844,7 @@ body.view-home{
   scroll-snap-align: start;
   overflow: hidden;
   isolation: isolate;
-  --melt-bottom: 42px;
+  --melt-bottom: 24px;
   /* the poster rises out of the page ground over its top edge only; the art stays clear */
   --melt-mask: linear-gradient(180deg, transparent 0, rgba(0,0,0,.16) 16px, rgba(0,0,0,.52) 34px, rgba(0,0,0,.86) 54px, #000 68px);
   background: transparent;
@@ -4935,7 +4935,7 @@ html.reduce-motion .trend-feathers{ display: none; }
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 0 20px calc(var(--melt-bottom, 42px) + 10px);
+  padding: 0 20px calc(var(--melt-bottom, 24px) + 10px);
   pointer-events: none;
 }
 .trend-kicker{
@@ -6461,8 +6461,12 @@ html.is-standalone #installList{ display: none; }
 #trendSec{ position: relative; }
 .trend-dots{
   position: absolute;
-  inset: auto 0 16px;
+  inset: auto 0 12px;
   z-index: 4;
   padding: 0;
   pointer-events: none;
+}
+/* the poster closes right under its copy: the section after it starts sooner */
+@media (max-width: 959px){
+  #viewHome #topSec{ margin-block-start: 18px; }
 }

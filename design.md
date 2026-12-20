@@ -1434,3 +1434,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Manifest `screenshots/home.png` refreshed.
 - Checked 390 dark/light, 320 light, 768 light, 1280 dark; audits clean.
 - **Cache.** `sdabnovel-v211` → `sdabnovel-v212`.
+
+## Close the poster's bottom gap (2026-12-20, v212 → v213)
+
+- `--melt-bottom` 42 → 24px (`.trend-body` bottom padding 52 → 34px), dots move to 12px from the poster edge, and `#viewHome #topSec` margin-top drops 26 → 18px below 960px: the space from the Listen now button to Top today shrinks from ~78px to ~46px (478px: CTA bottom 701, dots 717–723, poster edge 735, heading 753).
+- Manifest `screenshots/home.png` refreshed.
+- Checked 458, 390 and 320 in both themes; audits clean.
+- **Cache.** `sdabnovel-v212` → `sdabnovel-v213`.
