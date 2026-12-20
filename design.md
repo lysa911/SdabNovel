@@ -1375,3 +1375,9 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Bottom scrim pulled back to the copy zone: dark `linear-gradient(0deg, .96 @0% → .88 @24% → .66 @42% → .30 @54% → 0 @64%)` with a lighter left gradient (`.36 → .08 @42% → 0 @60%`); light theme paper fade mirrors it (`bg 94% @24% → 78% @42% → 46% @54% → transparent @64%`). Ink/white copy stays legible on all four slides.
 - `#viewHome #trendSec{ margin-block-start: 0 }` (also in the ≥960 grid): the section starts directly under the header instead of 26px/24px down, so the poster opens higher on screen.
 - **Cache.** `sdabnovel-v204` → `sdabnovel-v205`.
+
+## Trending panel as a 3:4 portrait poster (2026-12-19, v205 → v206)
+
+- Phone `.trend-panel` changed from `aspect-ratio: 1 / 1` to `3 / 4`, the exact cover art ratio: the full poster shows without cropping and extends down the screen. Tablet (16:9) and desktop (2.4:1) unchanged.
+- `--melt-mask` moved from percentage stops to fixed pixels (`transparent 0 → .16 @16px → .52 @34px → .86 @54px → #000 @68px`) so the melt stays a slim edge on the taller panel and the cover's own title stays visible.
+- **Cache.** `sdabnovel-v205` → `sdabnovel-v206`.

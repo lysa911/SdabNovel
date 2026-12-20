@@ -4840,13 +4840,13 @@ body.view-home{
   position: relative;
   flex: 0 0 100%;
   min-inline-size: 0;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 3 / 4;
   scroll-snap-align: start;
   overflow: hidden;
   isolation: isolate;
   --melt-bottom: 42px;
   /* the poster rises out of the page ground over its top edge only; the art stays clear */
-  --melt-mask: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.16) 4%, rgba(0,0,0,.52) 9%, rgba(0,0,0,.86) 14%, #000 18%);
+  --melt-mask: linear-gradient(180deg, transparent 0, rgba(0,0,0,.16) 16px, rgba(0,0,0,.52) 34px, rgba(0,0,0,.86) 54px, #000 68px);
   background: transparent;
   color: #fff;
 }
