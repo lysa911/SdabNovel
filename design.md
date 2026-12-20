@@ -1494,3 +1494,13 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Uses `openSheet(reader)`, so Escape / Android back close it and focus returns natively; the scroll container takes focus on open.
 - Checked: night, paper, sepia and large captures at 390, details-sheet entry, audits clean in every reader state; smoke gate extended to 16 checks (reader, reader-panel) and passes 16/16.
 - **Cache.** `sdabnovel-v219` → `sdabnovel-v220`.
+
+## Streaming-grade controls (2026-12-20, v220 → v221)
+
+- Accent-filled rounded rects on every CTA plus hairline-outline secondaries still read as template buttons. Rebuilt the control language around Netflix/iOS patterns.
+- Primaries are white-on-dark / ink-on-light: `--cta-bg` / `--cta-ink` tokens (`#ffffff` / `#0b0b0d` in dark, `#0e0e10` / `#fff` in light), weight 700, tracking -.015em. Applied to `.btn-demo`, `.btn`, `.me-pill--fill`, `.trend-cta` (48px / 16px / 700), `.player-btn`, `.comm-shorts-badge`, `.reader-listen`; `.np-main` follows the player palette (`--np-ink` disc, `--np-plate-1` glyph — white disc on dark player, ink disc on the light one).
+- Secondaries are borderless translucent fills (`--fill-1`; press/hover `--fill-2`) with ink glyphs: `.me-pill--ink`, `.me-pill--circle`, `.sheet-read`, `.more-btn`, `.prof-empty`, `.sheet-close`, `.sheet-copy`, `.seal` (accent only when saved), `.chip`, `#viewHome .genre-tab`, `.np-pill`, `.comm-shorts`, `.reader-btn`, `.reader-opts button`.
+- Accent is reserved for state and marks: saved seal, saved Shorts action, active genre tab, rank numbers, links, progress, aura.
+- Fixes from the audit: `.me-pill--fill` lost to the base `.me-pill` (same specificity, later) and is re-declared after it; `.comm-shorts-copy span` uses `--ink-2` on the gray block (muted fell to ~3.6:1); the QA harness contrast audit now blends translucent fills over white in light theme instead of black (which produced 1.04 false positives), with a checklist note.
+- Verified visually at 390 dark/light (Home, details, Profile, Community, Library, Player, Reader, Shorts, Search) and through the 16-check smoke gate with audits clean. Manifest `screenshots/home.png` refreshed.
+- **Cache.** `sdabnovel-v220` → `sdabnovel-v221`.
