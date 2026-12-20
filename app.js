@@ -703,7 +703,7 @@ function renderTrend(){
       <span class="trend-shade" aria-hidden="true"></span>
       ${FEATHERS}
       <div class="trend-body">
-        <p class="trend-kicker">#${i + 1} · ${b.tags[0]}</p>
+        <p class="trend-kicker">#${i + 1} in ${b.tags[0]}</p>
         <h3 class="trend-ptitle">${b.t}</h3>
         <p class="trend-by">${b.a}</p>
         <p class="trend-pmeta"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} chapters · ${s.listens} listens</p>
@@ -1286,7 +1286,7 @@ function renderCommunity(){
         <span class="comm-quote">“${quoteFor(slug)}”</span>
         <span class="comm-foot">
           <span class="comm-book"><span class="comm-cover"><img src="${C}${slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span><span class="comm-book-name"><strong>${b.t}</strong><small>${b.a}</small></span></span>
-          <span class="comm-acts" aria-hidden="true"><span>♥ ${likes}</span><span>${replies} notes</span></span>
+          <span class="comm-acts" aria-hidden="true"><span>${likes} likes</span><span>${replies} replies</span></span>
         </span>
       </button>
     </li>`;
@@ -3719,7 +3719,7 @@ function sampleStats(b){
   return {
     rating: (9 + (h % 9) / 10).toFixed(1),
     listensN,
-    listens: listensN.toFixed(1) + "K",
+    listens: Math.round(listensN) + "K",
     fresh: hashStr(b.slug + "fresh") % 7,
     newCh: 1 + hashStr(b.slug + "upd") % 6,
     done: hashStr(b.slug + "done") % 100 < 45
@@ -4183,7 +4183,7 @@ function buildShort(slug, i){
     <div class="short-shade" aria-hidden="true"></div>
     <img class="short-art" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
     <div class="short-copy">
-      <p class="short-kicker"><span class="short-idx">${String(i + 1).padStart(2, "0")}</span>Sample narration</p>
+      <p class="short-kicker">Sample narration</p>
       <p class="short-quote">${quoteFor(b.slug)}</p>
       <button class="short-book" data-act="info" aria-label="${b.t} by ${b.a} — open details">
         <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
@@ -4256,8 +4256,6 @@ document.getElementById("shortsShuffle").addEventListener("click", () => {
   const order = [...shortsFeed.querySelectorAll(".short")];
   order.sort(() => Math.random() - 0.5).forEach(s => shortsFeed.appendChild(s));
   order.forEach((s, idx) => {
-    const idxEl = s.querySelector(".short-idx");
-    if (idxEl) idxEl.textContent = String(idx + 1).padStart(2, "0");
     const b = bySlug[s.dataset.slug];
     if (b) s.setAttribute("aria-label", `${b.t} — story ${idx + 1}`);
   });

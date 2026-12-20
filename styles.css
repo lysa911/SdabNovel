@@ -6366,6 +6366,53 @@ body.view-home .home-search .search-full{ display: inline; }
   .comm-shorts:hover{ background: var(--surface-2); }
 }
 
+/* ========================================================================
+   Quiet labels (2026-12-20, v208): no decorative dashes, no tracked caps.
+   Eyebrows and metadata speak in the same sentence case as the rest of the
+   app, so labels read as text instead of ornament.
+   ======================================================================== */
+.trend-kicker{
+  display: block;
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: rgba(255,255,255,.86);
+}
+.trend-kicker::before{ display: none; }
+.theme-light .trend-kicker{ color: var(--ink); }
+.recent-head > span{
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.sug-label{
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.np-label{
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.np-note{
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.shorts-hint{ letter-spacing: 0; }
+
+/* community counts read as plain words, not an engagement badge */
+.comm-acts{ font-size: 12px; gap: 12px; }
+.comm-acts span:first-child{ color: var(--muted); font-weight: 500; }
+
 @media (min-width: 760px){
   .comm-shorts,
   .comm-feed,

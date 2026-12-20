@@ -1389,3 +1389,12 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Controls: one flat hairline button system (`--r-btn: 12px`). Label buttons are 12px rounded rects — primary = solid `--accent` with white text, no gradient, gloss or glow (`.btn-demo`, `.btn`, `.me-pill--fill`); secondary = `--surface` + 1px hairline (`.me-pill--ink`, `.more-btn`, `.prof-empty`); the on-art `.trend-cta` is paper in dark / ink in light. Sheet actions `.seal`, `.sheet-copy`, `.sheet-close` share one neutral hairline disc with the seal filling accent only when saved; `.sheet-copy` joins the 50px row. Icon-only controls stay circular. `.chip` and `.genre-tab` become 10px rounded tags. Player: flat accent play discs (`.np-main`, `.player-btn`), `.np-pill` keys are 12px rounded glass. Community Shorts banner becomes a flat surface feature row with a 12px accent play tile; `.me-badge` is a tinted stamped tag, not an outlined capsule. Press = 1px settle + dim; hovers only under `(hover: hover) and (pointer: fine)`.
 - Checked 390 dark/light, 320, 1280; audits clean (only the documented 10.5px dock labels; `.prof-link` keeps its 44px `::after` hit area).
 - **Cache.** `sdabnovel-v206` → `sdabnovel-v207`.
+
+## Quiet labels: no dashes, no tracked caps (2026-12-20, v207 → v208)
+
+- Trending kicker drops the accent dash and the uppercase tracking: `#1 · MARTIAL ARTS` → `#1 in Martial Arts` (13px/600 sentence case, white 86% in dark, ink in light).
+- Tracked uppercase micro-labels become sentence case: search "Browse genres" / "Categories" / "Authors", player text page "Chapter 1 · Wang Lin Leaves the Village" and "Sample narration", Shorts counter tracking removed. Shorts card kicker drops its leading "01" (the top bar already carries `01 / 39`).
+- Community counts read as plain words: `711 likes  56 replies` (no ♥ glyph, no accented number).
+- Listens are rounded to whole-K (`388K` instead of `387.9K`) in the app and `demo.html` — no fake decimal precision.
+- Profile: "Daily goal" (drops "· change"), the "Tap to change the target." subtitle is removed, footer reads "Profile saved on this device"; the settings sheet drops its empty "SdabNovel" subtitle.
+- **Cache.** `sdabnovel-v207` → `sdabnovel-v208`.

@@ -399,7 +399,7 @@ function stats(b){
   for (const ch of b.slug) h = (h * 31 + ch.charCodeAt(0)) | 0;
   h = Math.abs(h);
   const listensN = 12 + ((h >> 4) % 380) + ((h >> 9) % 10) / 10;
-  return { listensN, listens: listensN.toFixed(1) + "K", fresh: hashStr(b.slug + "fresh") % 7 };
+  return { listensN, listens: Math.round(listensN) + "K", fresh: hashStr(b.slug + "fresh") % 7 };
 }
 const $ = s => document.querySelector(s);
 
