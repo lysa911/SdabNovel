@@ -1427,3 +1427,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Manifest `screenshots/home.png` refreshed (780×1688) with the taller panel.
 - Checked 390 dark/light on the darkest and brightest covers and 320 (no overflow, audits clean).
 - **Cache.** `sdabnovel-v210` → `sdabnovel-v211`.
+
+## Dots belong to the poster (2026-12-20, v211 → v212)
+
+- `.trend-dots` is absolutely positioned on the bottom edge of `#trendSec` (`inset: auto 0 16px; padding: 0; z-index: 4; pointer-events: none`) instead of sitting in flow beneath the deck: the pagination rides the poster's bottom on phone, tablet and desktop, and the gap to "Top today" returns to the regular 26px section rhythm.
+- Manifest `screenshots/home.png` refreshed.
+- Checked 390 dark/light, 320 light, 768 light, 1280 dark; audits clean.
+- **Cache.** `sdabnovel-v211` → `sdabnovel-v212`.

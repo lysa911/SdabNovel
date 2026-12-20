@@ -6456,3 +6456,13 @@ html.is-standalone #installList{ display: none; }
   #installHead,
   #installList{ display: none; }
 }
+
+/* ---- v212: pagination dots ride the poster's bottom edge, part of the card ---- */
+#trendSec{ position: relative; }
+.trend-dots{
+  position: absolute;
+  inset: auto 0 16px;
+  z-index: 4;
+  padding: 0;
+  pointer-events: none;
+}
