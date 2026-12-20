@@ -4840,7 +4840,7 @@ body.view-home{
   position: relative;
   flex: 0 0 100%;
   min-inline-size: 0;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 2 / 3;
   scroll-snap-align: start;
   overflow: hidden;
   isolation: isolate;
@@ -4885,9 +4885,9 @@ body.view-home{
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(0deg, rgba(5,5,7,.96) 0%, rgba(5,5,7,.88) 24%, rgba(5,5,7,.66) 42%, rgba(5,5,7,.30) 54%, rgba(5,5,7,0) 64%),
-    linear-gradient(90deg, rgba(5,5,7,.36) 0%, rgba(5,5,7,.08) 42%, rgba(5,5,7,0) 60%),
-    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 34%, transparent) 0%, transparent 68%);
+    linear-gradient(0deg, rgba(5,5,7,.72) 0%, rgba(5,5,7,.34) 9%, rgba(5,5,7,0) 22%),
+    radial-gradient(165% 92% at 0% 100%, rgba(5,5,7,.95) 0%, rgba(5,5,7,.91) 34%, rgba(5,5,7,.76) 58%, rgba(5,5,7,.38) 76%, rgba(5,5,7,.12) 88%, rgba(5,5,7,0) 98%),
+    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 30%, transparent) 0%, transparent 68%);
 }
 /* drifting feathers: a few soft white plumes sway down across the panel */
 .trend-feathers{
@@ -4999,8 +4999,9 @@ html.reduce-motion .trend-feathers{ display: none; }
 /* light theme: the poster melts to paper rather than to black; ink copy on the white fade */
 .theme-light .trend-shade{
   background:
-    linear-gradient(0deg, color-mix(in oklab, var(--home-aura, var(--accent)) 10%, var(--bg)) 0%, color-mix(in oklab, var(--bg) 94%, transparent) 24%, color-mix(in oklab, var(--bg) 78%, transparent) 42%, color-mix(in oklab, var(--bg) 46%, transparent) 54%, transparent 64%),
-    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 20%, transparent) 0%, transparent 68%);
+    linear-gradient(0deg, color-mix(in oklab, var(--home-aura, var(--accent)) 10%, var(--bg)) 0%, color-mix(in oklab, var(--bg) 46%, transparent) 9%, transparent 22%),
+    radial-gradient(165% 92% at 0% 100%, var(--bg) 0%, color-mix(in oklab, var(--bg) 96%, transparent) 34%, color-mix(in oklab, var(--bg) 84%, transparent) 58%, color-mix(in oklab, var(--bg) 46%, transparent) 76%, color-mix(in oklab, var(--bg) 16%, transparent) 88%, transparent 98%),
+    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 18%, transparent) 0%, transparent 68%);
 }
 .theme-light .trend-kicker{ color: var(--ink); }
 .theme-light .trend-kicker::before{ background: var(--accent); }

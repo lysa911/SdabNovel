@@ -1418,3 +1418,12 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Inputs and touch: `.set-input` 16px so iOS never zooms the Settings sheet on focus; `enterkeyhint="done"` on Display name; `format-detection: telephone=no`; `navigator.storage.persist()` requested at SW registration so an installed app keeps its shelf under storage pressure.
 - Checked: `?view=library` and `?view=community` boot, standalone Settings hides App, Shorts back returns to Home, dock navigation and boot audits clean (`errs=[]`, 390), manifest parses and both screenshots serve 200.
 - **Cache.** `sdabnovel-v209` → `sdabnovel-v210`.
+
+## Taller mobile poster, clearer art (2026-12-20, v210 → v211)
+
+- Phone `.trend-panel` aspect 3/4 → 2/3: at 390 the poster runs 520 → 585px, ending near the fold with the dots and Top today still in view; tablet (16:9) and desktop (2.4:1) unchanged. `object-fit: cover` crops ~6% from each side of the 3:4 cover.
+- Scrims lightened and reshaped into a bottom-left pool instead of a full-width fade: dark `.trend-shade` = short bottom blend (`linear-gradient(0deg, .72 @0%, .34 @9%, 0 @22%)`) + `radial-gradient(165% 92% at 0% 100%, .95 @0%, .91 @34%, .76 @58%, .38 @76%, .12 @88%, 0 @98%)` + aura 30%. The top half of the poster is unscrimmed; the left-bottom copy zone stays ≥ .8 darkening for 4.5:1 even on cream covers.
+- Light theme mirrors the pool with paper: `radial-gradient(165% 92% at 0% 100%, bg @0%, 96% @34%, 84% @58%, 46% @76%, 16% @88%, 0 @98%)` plus a 22% bottom blend, so the top and right of the cover stay clear.
+- Manifest `screenshots/home.png` refreshed (780×1688) with the taller panel.
+- Checked 390 dark/light on the darkest and brightest covers and 320 (no overflow, audits clean).
+- **Cache.** `sdabnovel-v210` → `sdabnovel-v211`.
