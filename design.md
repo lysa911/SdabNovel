@@ -1470,3 +1470,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - `#searchInput` has an explicit `aria-label` instead of relying on the placeholder fallback.
 - Checked 390 (audit clean), slide 2 lazy-loads on swipe, 1280 desktop unchanged.
 - **Cache.** `sdabnovel-v216` → `sdabnovel-v217`.
+
+## Drop dead fonts, add a smoke gate (2026-12-20, v217 → v218)
+
+- `assets/fonts/` (5 woff2 files, ~395 KB) was shipped but nothing loaded it after `demo.html` retired; the profile tokens named "Schibsted Grotesk" / "JetBrains Mono" without an `@font-face`, so they only ever fell back to the system stack. Removed the folder and aliased `--f-display` / `--f-ui` to `var(--font)` and `--f-mono` to the platform mono stack. Untracked font files parked in `live/retired-fonts/`; the two tracked ones are deleted from git.
+- Added `scripts/smoke.js` to the verify skill: copies the harness, runs 14 settled audit captures (Home 390 dark/light, 320, 458, 1280; Community, Library, Profile, Shorts, drawer, player, search, settings, genres), removes `_qa.html`, exits non-zero on console errors, overflow, sub-12px text, sub-44px tap or contrast hits. Run: `node .qoder/skills/sdabnovel-verify/scripts/smoke.js`.
+- The audit now prints inputs by `#id`; the smoke allow-list encodes the documented hit-area exceptions (`.prof-link` → `#profShelfAll`, `.np-dot`, `.save-btn`, `.chip`, `#searchInput`, `#setName`).
+- Smoke result: 14/14 pass. **Cache.** `sdabnovel-v217` → `sdabnovel-v218`.

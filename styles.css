@@ -836,9 +836,9 @@ body.view-home .bar-title{ display: none; }
 
 /* ---------- profile: clean sheet - warm cover card, left-aligned identity, hairline cards ---------- */
 .view-me{
-  --f-display: "Schibsted Grotesk", var(--font);
-  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --f-ui: "Schibsted Grotesk", var(--font);
+  --f-display: var(--font);
+  --f-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --f-ui: var(--font);
   --prof-pad: 20px;
   --prof-cover-1: #FF5A2C;
   --prof-cover-2: #FFB020;
