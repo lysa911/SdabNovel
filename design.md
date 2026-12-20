@@ -1398,3 +1398,12 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Listens are rounded to whole-K (`388K` instead of `387.9K`) in the app and `demo.html` — no fake decimal precision.
 - Profile: "Daily goal" (drops "· change"), the "Tap to change the target." subtitle is removed, footer reads "Profile saved on this device"; the settings sheet drops its empty "SdabNovel" subtitle.
 - **Cache.** `sdabnovel-v207` → `sdabnovel-v208`.
+
+## Symbol and metadata sweep (2026-12-20, v208 → v209)
+
+- Removed the remaining decorative glyphs: the `★` rating star in Trending (now "9.2 rating, 8 chapters, 388K listens"), the flame beside the streak label, the text `×` bookmark-delete glyph (now an SVG cross like the sheet close), and the sparkle Fantasy genre icon (now a crown).
+- Metadata chains move from middle dots and shorthand to plain words and commas: Latest updates cards read "5 new chapters" in muted text (no `+n ch · when`), feature foot "4 books, 24h 15m", collection kicker muted "4 books, 6h 00m", collection rows "Author, Genre, 45m", genres sheet "33 genres, 39 books", chapters sheet "Renegade Immortal, 8 chapters", mini player "Chapter 1, 5h 02m left", resume line "Resume at Chapter 1, 0:00", sheet tags "Sci-fi, Dark", search rows "Author, Genre, Genre", Shorts book row "Author, Genre", Community byline "Aiko, 12m ago" (negative margin pulls the comma tight in flex rows), profile handle "No. 5443, 30 min to Level 6", player "Er Gen, Chapter 1 of 8".
+- Shorts counter reads "1 of 39" (no zero-pad, no slash).
+- Em dashes removed from the last descriptions and the offline toast ("You're offline. The app still works.").
+- `demo.html` aligned: "Sample chapters", "18:04", commas instead of middle dots, SVG close cross.
+- **Cache.** `sdabnovel-v208` → `sdabnovel-v209`.

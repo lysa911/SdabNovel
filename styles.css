@@ -1676,7 +1676,7 @@ body.view-home .bar-title{ display: none; }
 }
 .acct-streak svg{ inline-size: 13px; block-size: 13px; color: var(--link); }
 .acct-best{ font-weight: 500; color: var(--muted); }
-.acct-best:not(:empty)::before{ content: "·"; margin-inline-end: 4px; }
+.acct-best:not(:empty)::before{ content: ","; margin-inline-end: 4px; }
 .acct-week.is-empty .acct-days{ display: none; }
 .acct-week-empty{
   display: none;
@@ -6109,7 +6109,7 @@ body.view-home .home-search .search-full{ display: inline; }
 .comm-who{ display: flex; align-items: baseline; gap: 5px; min-inline-size: 0; }
 .comm-who strong{ font-size: 13.5px; line-height: 1.2; font-weight: 600; color: var(--ink); }
 .comm-who small{ font-size: 12px; line-height: 1.2; color: var(--muted); }
-.comm-who small::before{ content: "·"; margin-inline-end: 5px; }
+.comm-who small::before{ content: ","; margin-inline-end: 5px; }
 .comm-quote{
   font-size: 18px;
   line-height: 1.36;
@@ -6429,3 +6429,18 @@ body.view-home .home-search .search-full{ display: inline; }
   #viewLibrary .lib-sub{ max-inline-size: 640px; margin-inline: auto; }
 }
 
+
+/* ---- symbol sweep (2026-12-20, v209): quiet metadata, no decorative glyphs ---- */
+.cover-update{ color: var(--muted); font-weight: 500; }
+.collection-kicker{ color: var(--muted); font-weight: 500; }
+.bm-del svg{
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+/* comma separators sit tight in flex rows: the gap already spaces what follows */
+.np-sep{ margin-inline-start: -6px; }
+.comm-who small::before{ margin-inline-start: -5px; }

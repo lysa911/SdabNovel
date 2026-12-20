@@ -218,7 +218,9 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
 .detail-author{ margin-block-start: 9px; font-size: .8125rem; color: var(--ink-2); }
 .detail-tags{ display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px 24px; }
 .detail-tags span{ font-size: .6875rem; color: var(--ink-2); }
-.detail-tags span+span::before{ content: "·"; margin-inline-end: 8px; }
+.detail-tags span+span::before{ content: ","; margin-inline-end: 8px; }
+.sheet-close{ display: grid; place-items: center; }
+.sheet-close svg{ inline-size: 16px; block-size: 16px; }
 .detail-actions{ display: flex; gap: 10px; }
 .detail-actions .btn-tint{ flex: 1; }
 .save-btn{ min-block-size: 44px; padding: 10px 18px; border-radius: 999px; font-size: .8125rem; font-weight: 500; color: var(--ink); background: var(--fill); }
@@ -256,8 +258,8 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
       <div class="hero-copy">
         <span class="kicker">Featured story</span>
         <h2 id="heroTitle">Renegade Immortal</h2>
-        <p class="hero-sub">Er Gen · Xianxia</p>
-        <p class="hero-stats">16 demo chapters</p>
+        <p class="hero-sub">Er Gen, Xianxia</p>
+        <p class="hero-stats">Sample chapters</p>
         <div class="hero-cta">
           <button class="btn-tint" type="button" id="heroPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>Listen</button>
           <button class="btn-glass" id="heroDetails" type="button" data-book="renegade-immortal" aria-label="Renegade Immortal details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
@@ -270,9 +272,9 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
       <div class="cont-main">
         <p class="cont-kicker">Continue listening</p>
         <p class="cont-title">Hidden Marriage</p>
-        <p class="cont-sub">Ch. 3 · Jiong Jiong You Yao</p>
+        <p class="cont-sub">Ch. 3, Jiong Jiong You Yao</p>
         <div class="cont-bar" aria-hidden="true"><i></i></div>
-        <p class="cont-time">6:12 / 18:04 · 4h 17m left</p>
+        <p class="cont-time">6:12 / 18:04, 4h 17m left</p>
       </div>
       <button class="play-round" id="contPlay" type="button" aria-label="Play">
         <svg class="i-play" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" style="fill:currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
@@ -299,14 +301,14 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
     </section>
 
     <footer class="foot">
-      <span>Audio simulated · sample figures · Cover art © respective authors</span>
+      <span>Audio simulated. Sample figures. Cover art © respective authors</span>
       <a href="https://wuxia.click/" target="_blank" rel="noopener">WuxiaClick</a>
     </footer>
     </div>
 
     <section id="listenView" aria-labelledby="listenTitle" hidden>
       <h1 class="large view-title" id="listenTitle">Listen</h1>
-      <p class="view-sub">Simulated playback · no audio recording</p>
+      <p class="view-sub">Simulated playback, no audio recording</p>
       <div class="player">
         <div class="player-stage"><img class="player-art" id="playerArt" src="assets/covers/hidden-marriage.webp" alt="Hidden Marriage cover" width="480" height="640" /></div>
         <div class="player-heading"><div><h2 id="playerTitle">Hidden Marriage</h2><p class="player-by" id="playerAuthor">Jiong Jiong You Yao</p></div><button class="icon-btn" id="playerDetails" type="button" aria-label="Book details"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6M12 7.5v.5"/></svg></button></div>
@@ -325,7 +327,7 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
     <section id="libraryView" aria-labelledby="libraryTitle" hidden>
       <h1 class="large view-title" id="libraryTitle">Library</h1>
       <p class="view-sub">Saved books, kept on this device.</p>
-      <div class="library-head"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><div><b id="savedCount">Your collection</b><p>Saved in this browser · demo library only</p></div></div>
+      <div class="library-head"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><div><b id="savedCount">Your collection</b><p>Saved in this browser, demo library only</p></div></div>
       <div class="grid" id="libraryGrid"></div>
       <div class="empty" id="libraryEmpty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><h2>Nothing saved yet</h2><p>Open any book and tap Save. It will be here when you come back.</p><button class="btn-tint" id="exploreBooks" type="button">Browse books</button></div>
     </section>
@@ -336,7 +338,7 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
     <img class="n-art" src="assets/covers/hidden-marriage.webp" alt="" width="480" height="640" />
     <button class="n-main" id="openListen" type="button" aria-label="Open listening view">
       <span class="n-title" style="display:block">Hidden Marriage</span>
-      <span class="n-sub" style="display:block">Ch. 3 · 6:12 / 18:04</span>
+      <span class="n-sub" style="display:block">Ch. 3, 6:12 / 18:04</span>
     </button>
     <button class="n-btn" id="nowPlay" type="button" aria-label="Play">
       <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
@@ -353,14 +355,14 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
 </div>
 
 <dialog class="sheet" id="bookSheet" aria-labelledby="detailTitle" closedby="any">
-  <header class="sheet-top"><p>Book details</p><form method="dialog"><button class="sheet-close" type="submit" aria-label="Close book details" autofocus>×</button></form></header>
+  <header class="sheet-top"><p>Book details</p><form method="dialog"><button class="sheet-close" type="submit" aria-label="Close book details" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></form></header>
   <div class="sheet-body">
     <img class="detail-art" id="detailArt" alt="" width="480" height="640" />
     <h1 id="detailTitle"></h1>
     <p class="detail-author" id="detailAuthor"></p>
     <div class="detail-tags" id="detailTags"></div>
     <div class="detail-actions"><button class="btn-tint" id="detailPlay" type="button">Listen now</button><button class="save-btn" id="detailSave" type="button" aria-pressed="false">Save</button></div>
-    <div class="chapter-head"><h2>Chapters</h2><span>16 sample chapters</span></div>
+    <div class="chapter-head"><h2>Chapters</h2><span>Sample chapters</span></div>
     <div class="chapters" id="detailChapters"></div>
     <p class="sheet-note">Chapter listings and playback are for this demo. No recordings are available.</p>
   </div>
@@ -413,7 +415,7 @@ $("#rankList").innerHTML = ranked.slice(0, 6).map((b, i) => `
   <button class="rank${i < 3 ? " is-top" : ""}" type="button" data-book="${b.slug}">
     <span class="rank-no">${i + 1}</span>
     <img class="rank-art" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
-    <span class="rank-main"><span class="rank-name" style="display:block">${b.t}</span><span class="rank-by" style="display:block">${b.a} · ${b.tags[0]}</span></span>
+    <span class="rank-main"><span class="rank-name" style="display:block">${b.t}</span><span class="rank-by" style="display:block">${b.a}, ${b.tags[0]}</span></span>
     <span class="rank-n">${stats(b).listens}</span>
   </button>`).join("");
 
@@ -487,7 +489,7 @@ function renderLibrary(){
   $("#libraryGrid").innerHTML = list.map(b => bookCard(b, true)).join("");
   $("#libraryEmpty").hidden = list.length > 0;
   $("#savedCount").textContent = list.length ? list.length + (list.length === 1 ? " saved book" : " saved books") : "Your collection";
-  $(".library-head p").textContent = storageAvailable ? "Saved on this device" : "Saved for this session · storage unavailable";
+  $(".library-head p").textContent = storageAvailable ? "Saved on this device" : "Saved for this session, storage unavailable";
 }
 
 const sheet = $("#bookSheet");
@@ -505,7 +507,7 @@ function openDetails(slug){
   $("#detailArt").src = C + detailBook.slug + ".webp";
   $("#detailArt").alt = detailBook.t + " cover";
   $("#detailTags").innerHTML = detailBook.tags.map(t => `<span>${t}</span>`).join("");
-  $("#detailChapters").innerHTML = Array.from({length: 16}, (_, i) => `<button class="chapter" type="button" data-chapter="${i + 1}"><span>Chapter ${i + 1}</span><span>18:04 · Demo</span></button>`).join("");
+  $("#detailChapters").innerHTML = Array.from({length: 16}, (_, i) => `<button class="chapter" type="button" data-chapter="${i + 1}"><span>Chapter ${i + 1}</span><span>18:04</span></button>`).join("");
   paintSave();
   sheet.showModal();
 }
@@ -536,7 +538,7 @@ function paintPlayback(){
   $("#playerChapter").textContent = "Chapter " + chapter;
   $(".n-art").src = C + currentBook.slug + ".webp";
   $(".n-title").textContent = currentBook.t;
-  $(".n-sub").textContent = "Ch. " + chapter + " · " + time(position) + " / " + time(duration) + " · Demo";
+  $(".n-sub").textContent = "Ch. " + chapter + ", " + time(position) + " / " + time(duration) + ", Demo";
   $("#seek").value = position;
   $("#seek").style.setProperty("--seek-fill", position / duration * 100 + "%");
   $("#seek").setAttribute("aria-valuetext", time(position) + " of " + time(duration));
@@ -549,9 +551,9 @@ function paintPlayback(){
     btn.setAttribute("aria-pressed", String(on));
   });
   if (currentBook.slug === "hidden-marriage"){
-    $(".cont-sub").textContent = "Ch. " + chapter + " · " + currentBook.a;
+    $(".cont-sub").textContent = "Ch. " + chapter + ", " + currentBook.a;
     $(".cont-bar i").style.inlineSize = position / duration * 100 + "%";
-    $(".cont-time").textContent = time(position) + " / " + time(duration) + " · Demo";
+    $(".cont-time").textContent = time(position) + " / " + time(duration) + ", Demo";
   }
 }
 function startBook(book, ch = 1, pos = 0){

@@ -54,7 +54,7 @@ const synopses = {
   "my-vampire-system": "Everyone gets a vampire-like system at sixteen. Quinn gets the weakest one on record.",
   "the-art-of-money-getting": "P. T. Barnum distills a lifetime of showmanship and enterprise into plain rules for choosing work, avoiding debt and building a reputation worth keeping.",
   "the-great-gatsby": "Jay Gatsby fills his Long Island mansion with music and strangers, all for a green light across the bay.",
-  "the-prophet": "Kahlil Gibran's poetic sequence on love, work, freedom and loss — wisdom offered as a farewell before a ship returns to sea.",
+  "the-prophet": "Kahlil Gibran's sequence of poems on love, work, freedom and loss, given as a farewell before a ship returns to sea.",
   "frankenstein": "Victor Frankenstein gives life to a creature made from death, then abandons it. What follows is less a monster story than a reckoning with creation and responsibility.",
   "remarried-empress": "Navier was the perfect empress: poised, dutiful and unloved. When the emperor brings a mistress into the palace, she accepts an offer of divorce and a new crown.",
   "the-art-of-war": "Sun Tzu's thirteen compact chapters on preparation, position and psychology remain a sharp manual for strategy far beyond the battlefield.",
@@ -77,13 +77,13 @@ const synopses = {
   "reborn-as-an-extra": "Reborn into the story he was reading, an overlooked extra starts changing the scenes he knows by heart.",
   "death-and-me": "Reincarnated as twins with a system built for two, death is the only thing they cannot outrun.",
   "the-first-legendary-beast-master": "Eusebio awakens the power to command beasts in a world that hunts them.",
-  "reincarnated-as-a-fox-with-system": "A man dies and wakes as a fox in a world where only humans get stronger — until his system says otherwise.",
+  "reincarnated-as-a-fox-with-system": "A man dies and wakes as a fox in a world where only humans get stronger. Then his system says otherwise.",
   "warlock-of-the-magus-world": "A scientist's mind in a cruel magus world treats power as an experiment and every rival as a variable.",
   "the-knights-mysterious-maid": "A knight returns from war to find a maid who knows more about his estate than he does.",
   "sleeping-with-the-ceo": "One reckless contract, one ruthless CEO, and a deal that was never supposed to become a life.",
   "alchemy-emperor-of-the-divine-dao": "An alchemy emperor reborn in the body of a discarded heir turns pills into a kingdom.",
   "path-to-immortality-begins-with-marriage": "In a world where cultivation demands a partner, the weakest candidate proposes to the strongest enemy.",
-  "reincarnation-of-the-strongest-sword-god": "The game that ruled a generation shuts down — and its greatest player wakes up ten years in the past."
+  "reincarnation-of-the-strongest-sword-god": "The game that ruled a generation shuts down, and its greatest player wakes up ten years in the past."
 };
 
 /* Every title has its own table of contents. No sample-chapter list is shared
@@ -486,7 +486,7 @@ function genreBooks(tag){ return books.filter(b => b.tags.includes(tag)); }
 /* one glyph per top genre; the long tail falls back to a bookmark */
 const GENRE_ICONS = {
   Action: '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
-  Fantasy: '<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.4L12 17l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M18.4 15.6l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  Fantasy: '<path d="M4 18h16M5 18l-1-9 5 4 3-7 3 7 5-4-1 9"/>',
   Adventure: '<circle cx="12" cy="12" r="8.5"/><path d="M15.2 8.8l-2 4.4-4.4 2 2-4.4z"/>',
   Drama: '<path d="M4 6h16v6a8 8 0 0 1-16 0z"/><path d="M9 10.4h.01M15 10.4h.01"/><path d="M9.5 13.6q2.5 2.4 5 0"/>',
   Romance: '<path d="M12 20s-6.5-4.2-8.4-8A4.9 4.9 0 0 1 12 7.6 4.9 4.9 0 0 1 20.4 12c-1.9 3.8-8.4 8-8.4 8z"/>',
@@ -706,7 +706,7 @@ function renderTrend(){
         <p class="trend-kicker">#${i + 1} in ${b.tags[0]}</p>
         <h3 class="trend-ptitle">${b.t}</h3>
         <p class="trend-by">${b.a}</p>
-        <p class="trend-pmeta"><span class="star" aria-hidden="true">★</span> ${s.rating} · ${chapters} chapters · ${s.listens} listens</p>
+        <p class="trend-pmeta">${s.rating} rating, ${chapters} chapters, ${s.listens} listens</p>
         <button class="trend-cta" type="button" aria-label="Listen now: ${b.t}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
           <span>Listen now</span>
@@ -959,7 +959,7 @@ function selectGenre(tag){
 
 function openGenres(){
   const counts = tagCounts();
-  genresMeta.textContent = counts.length + " genres · " + books.length + " books";
+  genresMeta.textContent = counts.length + " genres, " + books.length + " books";
   genreList.innerHTML = "";
   counts.forEach(([tag]) => genreList.appendChild(genreRow(tag, () => selectGenre(tag))));
   openSheet(genresSheet);
@@ -1149,14 +1149,14 @@ function paintLibUser(){
   put(libUserEls.next, (LV_MIN - into) + " min to Level " + (lv + 1));
   libUserEls.ring.style.setProperty("--p", (into / LV_MIN).toFixed(4));
   const tMin = Math.round(today / 60);
-  put(libUserEls.goalValue, goal ? tMin + " of " + goal + " min" : tMin + " min · goal off");
+  put(libUserEls.goalValue, goal ? tMin + " of " + goal + " min" : tMin + " min, goal off");
   libUserEls.goal.setAttribute("aria-label",
     (goal ? "Daily goal: " + tMin + " of " + goal + " minutes" : "Daily goal off") + ". Tap to change goal");
   const fill = goal ? Math.min(1, today / (goal * 60)) : 0;
   libUserEls.bar.style.transform = "scaleX(" + fill.toFixed(3) + ")";
   put(libUserEls.streak, run ? run + "-day streak" : "Start a streak");
   put(libUserEls.best, best > run ? "Best " + best + " days" : "");
-  put(libUserEls.uid, "No. " + (1000 + hashStr(name.toLowerCase() + "uid") % 9000));
+  put(libUserEls.uid, "No. " + (1000 + hashStr(name.toLowerCase() + "uid") % 9000) + ",");
   put(libUserEls.streakDays, (run || 0) + "d");
   if (libUserEls.week) libUserEls.week.classList.toggle("is-empty", week.every(d => !d.sec));
   libUserEls.days.innerHTML = week.map(d =>
@@ -1196,7 +1196,7 @@ function renderLibrary(){
     const parts = [];
     if (savedN) parts.push(`${savedN} saved`);
     if (progN) parts.push(`${progN} in progress`);
-    libSub.textContent = parts.join(" · ");
+    libSub.textContent = parts.join(", ");
     libSub.hidden = parts.length === 0;
   }
   let entries = [];
@@ -1373,11 +1373,10 @@ function coverCard(b, s){
   el.className = "cover-card";
   el.dataset.slug = b.slug;
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
-  const when = s.fresh === 0 ? "Today" : s.fresh + "d ago";
   el.innerHTML = `
     <span class="cover-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
     <span class="cover-title">${b.t}</span>
-    <span class="cover-update">+${s.newCh} ch · ${when}</span>`;
+    <span class="cover-update">${s.newCh} new chapters</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1391,7 +1390,7 @@ function exploreBook(b, s){
   el.innerHTML = `
     <span class="explore-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
     <span class="explore-title">${b.t}</span>
-    <span class="explore-meta"><span class="star">★</span> ${s.rating} · ${s.listens}</span>`;
+    <span class="explore-meta">${s.rating} rating, ${s.listens} listens</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1493,9 +1492,9 @@ function buildDiscovery(){
         <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
         <span class="pick-main">
           <strong class="pick-title">${pick.t}</strong>
-          <span class="pick-author">${pick.a} · ${pick.tags[0]}</span>
+          <span class="pick-author">${pick.a}, ${pick.tags[0]}</span>
           <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} book by ${pick.a}.`}</span>
-          <span class="pick-meta"><span class="star">★</span> ${ps.rating} · ${ps.listens} listens</span>
+          <span class="pick-meta">${ps.rating} rating, ${ps.listens} listens</span>
         </span>
       </button>`;
     pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
@@ -1584,7 +1583,7 @@ function featureCard(c){
     <span class="feature-art" aria-hidden="true">${art}</span>
     <span class="feature-title">${c.title}</span>
     <span class="feature-blurb">${c.blurb}</span>
-    <span class="feature-foot"><span>${c.slugs.length} books · ${fmtTotal(collectionTotal(c))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
+    <span class="feature-foot"><span>${c.slugs.length} books, ${fmtTotal(collectionTotal(c))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
   el.addEventListener("click", () => openCollection(c));
   return el;
 }
@@ -1596,7 +1595,7 @@ function buildFeatured(){
 }
 
 function openCollection(c){
-  collectionKicker.textContent = c.slugs.length + " books · " + fmtTotal(collectionTotal(c));
+  collectionKicker.textContent = c.slugs.length + " books, " + fmtTotal(collectionTotal(c));
   collectionTitle.textContent = c.title;
   collectionBlurb.textContent = c.blurb;
   collectionList.innerHTML = "";
@@ -1609,7 +1608,7 @@ function openCollection(c){
     row.setAttribute("aria-label", b.t + " by " + b.a + " — open details");
     row.innerHTML = `
       <span class="collection-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="collection-main"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]} · ${fmtTotal(metaFor(slug).total)}</small></span>
+      <span class="collection-main"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}, ${fmtTotal(metaFor(slug).total)}</small></span>
       <svg class="collection-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
     row.addEventListener("click", () => {
       closeSheet(collectionSheet);
@@ -1706,7 +1705,7 @@ function renderSearch(){
   const rowsHTML = searchHits.map((b, i) => `
     <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 8)}">
       <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
-      <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(", ")}</small></span>
+      <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a}, ${b.tags.join(", ")}</small></span>
     </button>`).join("");
   searchResults.classList.toggle("is-entering", searchEnter);
   searchEnter = false;
@@ -2209,7 +2208,7 @@ function renderBookmarks(){
           <span class="bm-ch">Chapter ${bm.ch}</span>
           <span class="bm-time">${fmt(bm.pos)}</span>
         </button>
-        <button class="bm-del" data-bmdel="${i}" aria-label="Remove bookmark">×</button>
+        <button class="bm-del" data-bmdel="${i}" aria-label="Remove bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
       </div>`).join("")
     : `<p class="bm-empty">Bookmark a position from the player.</p>`;
   bmList.querySelectorAll("[data-bm]").forEach(row => row.addEventListener("click", () => {
@@ -2332,7 +2331,7 @@ function paintPlayer(){
      without waiting for a load, which is a blink on the first frame otherwise */
   if (npFly.getAttribute("src") !== pArt.src) npFly.src = pArt.src;
   pTitle.textContent = b.t;
-  pSub.textContent = `Chapter ${ch.no} · ${fmtLeft(meta.total - player.pos)}`;
+  pSub.textContent = `Chapter ${ch.no}, ${fmtLeft(meta.total - player.pos)}`;
   playerOpen.setAttribute("aria-label", `Open now playing: ${b.t}`);
   // the player surfaces take their palette from the cover's chroma
   playerEl.style.setProperty("--aura", b.c);
@@ -2362,7 +2361,7 @@ function paintPlayer(){
       np.classList.add("is-turning");
       setTimeout(() => np.classList.remove("is-turning"), 320);
     }
-    setText(npLabel, `Chapter ${ch.no} · ${ch.t}`);
+    setText(npLabel, `Chapter ${ch.no}, ${ch.t}`);
     const quote = quoteFor(b.slug);
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
@@ -2404,7 +2403,7 @@ function paintPlayer(){
       }));
     }
     if (toc.open){
-      tocMeta.textContent = `${b.t} · ${meta.chapters.length} chapters`;
+      tocMeta.textContent = `${b.t}, ${meta.chapters.length} chapters`;
       renderBookmarks();
     }
     npList.querySelectorAll(".np-ch").forEach((row, i) => {
@@ -2436,7 +2435,7 @@ function paintClock(){
   if (!player) return;
   const meta = metaFor(player.slug);
   const ch = chapterAt(meta, player.pos);
-  pSub.textContent = `Chapter ${ch.no} · ${fmtLeft(meta.total - player.pos)}`;
+  pSub.textContent = `Chapter ${ch.no}, ${fmtLeft(meta.total - player.pos)}`;
   if (np.open){
     npPos.textContent = fmt(player.pos);
     if (pageIdx === 1){
@@ -3702,7 +3701,7 @@ function resumeLine(slug){
   if (!saved || !Number.isFinite(saved.pos)) return "Starts at Chapter 1";
   const meta = metaFor(slug);
   const ch = chapterAt(meta, saved.pos);
-  return "Resume at Chapter " + ch.no + " · " + fmt(saved.pos);
+  return "Resume at Chapter " + ch.no + ", " + fmt(saved.pos);
 }
 
 function relatedBooks(b){
@@ -3739,7 +3738,7 @@ function renderSheet(b){
     <div class="sheet-hero" style="--aura:${b.c}">
       <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" /></div>
       <div class="sheet-meta">
-        <p class="sheet-tags">${b.tags.join(" · ")}</p>
+        <p class="sheet-tags">${b.tags.join(", ")}</p>
         <h2 id="bookDetailTitle">${b.t}</h2>
         <p class="sheet-author">${b.a}</p>
       </div>
@@ -4168,7 +4167,7 @@ const shortQuotes = {
 function quoteFor(slug){ return shortQuotes[slug] || synopses[slug] || ""; }
 const shortsFeed = document.getElementById("shortsFeed");
 const shortTotal = document.getElementById("shortTotal");
-if (shortTotal) shortTotal.textContent = "/ " + books.length;
+if (shortTotal) shortTotal.textContent = "of " + books.length;
 const shortSlugs = books.map(b => b.slug).sort(() => Math.random() - 0.5);
 
 function buildShort(slug, i){
@@ -4186,7 +4185,7 @@ function buildShort(slug, i){
       <p class="short-kicker">Sample narration</p>
       <p class="short-quote">${quoteFor(b.slug)}</p>
       <button class="short-book" data-act="info" aria-label="${b.t} by ${b.a} — open details">
-        <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a} · ${b.tags[0]}</small></span>
+        <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}</small></span>
         <span class="short-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
       </button>
     </div>
@@ -4222,7 +4221,7 @@ function activateCurrentShort(){
     currentShort = best;
     shortsFeed.querySelectorAll(".short").forEach(s => s.classList.toggle("is-active", s === best));
     const pos = document.getElementById("shortPos");
-    if (pos) pos.textContent = String([...shortsFeed.children].indexOf(best) + 1).padStart(2, "0");
+    if (pos) pos.textContent = String([...shortsFeed.children].indexOf(best) + 1);
   }
 }
 
@@ -4248,7 +4247,7 @@ function buildShorts(){
   }, { passive: true });
   shortsFeed.addEventListener("pointercancel", () => { homeSwipe = null; }, { passive: true });
   const total = document.querySelector(".short-total");
-  if (total) total.textContent = "/ " + shortSlugs.length;
+  if (total) total.textContent = "of " + shortSlugs.length;
 }
 
 document.getElementById("shortsShuffle").addEventListener("click", () => {
@@ -4330,7 +4329,7 @@ document.getElementById("installClose").addEventListener("click", () => animateC
 installSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(installSheet); });
 installSheet.addEventListener("click", e => { if (e.target === installSheet) animateClose(installSheet); });
 
-window.addEventListener("offline", () => showToast("You're offline — the app shell still works"));
+window.addEventListener("offline", () => showToast("You're offline. The app still works."));
 window.addEventListener("online", () => showToast("Back online"));
 
 /* ---------- reduce motion (system + in-app toggle) ---------- */
