@@ -1411,12 +1411,8 @@ function renderHomeRows(){
   }
 }
 
-/* ---------- home shelves: fresh chapters, completions ---------- */
+/* ---------- home shelves: fresh chapters ---------- */
 const freshRail = document.getElementById("freshRail");
-const exploreSeg = document.getElementById("exploreSeg");
-const explorePanel = document.getElementById("explorePanel");
-let exploreTab = "gems";
-let exploreData = { gems: [], done: [] };
 
 function coverCard(b, s){
   const el = document.createElement("button");
@@ -1428,33 +1424,6 @@ function coverCard(b, s){
     <span class="cover-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
     <span class="cover-title">${b.t}</span>
     <span class="cover-update">${s.newCh} new chapters</span>`;
-  el.addEventListener("click", () => openDrawer(b));
-  return el;
-}
-
-function exploreBook(b, s){
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = "explore-book";
-  el.dataset.slug = b.slug;
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
-  el.innerHTML = `
-    <span class="explore-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="explore-title">${b.t}</span>
-    <span class="explore-meta">${s.rating} rating, ${s.listens} listens</span>`;
-  el.addEventListener("click", () => openDrawer(b));
-  return el;
-}
-
-function doneCard(b){
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = "done-card";
-  el.dataset.slug = b.slug;
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
-  el.innerHTML = `
-    <span class="done-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="done-main"><strong>${b.t}</strong><small>${b.a}</small></span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1475,37 +1444,6 @@ function buildShelves(){
   }
   freshRail.innerHTML = "";
   freshPicked.slice(0, 10).forEach(({ b, s }) => freshRail.appendChild(coverCard(b, s)));
-  /* explore: hidden gems and completed stories share one compact module */
-  const gems = shelf.slice().sort((a, b) => a.s.listensN - b.s.listensN).slice(0, 6);
-  const done = shelf.filter(x => x.s.done).sort((a, b) => b.s.listensN - a.s.listensN);
-  exploreData = { gems, done };
-  renderExplore();
-}
-
-function renderExplore(){
-  if (!explorePanel) return;
-  explorePanel.innerHTML = "";
-  const list = exploreData[exploreTab] || [];
-  const wrap = document.createElement("div");
-  wrap.className = exploreTab === "gems" ? "explore-grid" : "done-grid";
-  list.forEach(item => wrap.appendChild(exploreTab === "gems" ? exploreBook(item.b, item.s) : doneCard(item.b)));
-  explorePanel.appendChild(wrap);
-}
-
-if (exploreSeg){
-  initSegThumb(exploreSeg);
-  exploreSeg.addEventListener("click", e => {
-    const btn = e.target.closest("[data-explore]");
-    if (!btn || btn.dataset.explore === exploreTab) return;
-    exploreTab = btn.dataset.explore;
-    exploreSeg.querySelectorAll("[data-explore]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
-    syncSegThumb(exploreSeg);
-    renderExplore();
-  });
-  window.addEventListener("resize", () => {
-    syncDockThumb();
-    syncSegThumb(exploreSeg);
-  });
 }
 
 /* Recently opened uses the Settings row rhythm: thumb, title, value */
@@ -1527,30 +1465,11 @@ function recentRowCard(b){
   return el;
 }
 
-/* ---------- discovery: today's pick + the weekly chart ----------
-   Both derive from catalogue data: the pick rotates by calendar day, and the
-   chart ranks by the same sample listens the details sheets show. */
-const pickWrap = document.getElementById("pickCardWrap");
+/* ---------- discovery: the weekly chart ----------
+   Ranks by the same sample listens the details sheets show. */
 const topList = document.getElementById("topList");
 
 function buildDiscovery(){
-  const day = Math.floor(Date.now() / 86400000);
-  const pick = books[day % books.length];
-  const ps = sampleStats(pick);
-  if (pickWrap){
-    pickWrap.innerHTML = `
-      <button class="pick-card" style="--aura:${pick.c}" aria-label="Today's pick: ${pick.t} by ${pick.a} — open details">
-        <span class="pick-art"><img src="${C}${pick.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" /></span>
-        <span class="pick-main">
-          <strong class="pick-title">${pick.t}</strong>
-          <span class="pick-author">${pick.a}, ${pick.tags[0]}</span>
-          <span class="pick-blurb">${synopses[pick.slug] || `A ${pick.tags.join(" / ")} book by ${pick.a}.`}</span>
-          <span class="pick-meta">${ps.rating} rating, ${ps.listens} listens</span>
-        </span>
-      </button>`;
-    pickWrap.querySelector(".pick-card").addEventListener("click", () => openDrawer(pick));
-  }
-
   const ranked = books
     .map(b => ({ b, s: sampleStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
@@ -3771,8 +3690,7 @@ function sampleStats(b){
     listensN,
     listens: Math.round(listensN) + "K",
     fresh: hashStr(b.slug + "fresh") % 7,
-    newCh: 1 + hashStr(b.slug + "upd") % 6,
-    done: hashStr(b.slug + "done") % 100 < 45
+    newCh: 1 + hashStr(b.slug + "upd") % 6
   };
 }
 
@@ -4112,7 +4030,7 @@ function bindSheetDismissDrag(dialog){
 const ctxMenu = document.getElementById("ctxMenu");
 let ctxSlug = null;
 let lpTimer = 0, lpStart = null, lpSuppressClick = false;
-const LP_TARGETS = ".grid-card, .cover-card, .chart-row, .mini-card, .explore-book, .done-card, .feat-art";
+const LP_TARGETS = ".grid-card, .cover-card, .chart-row, .mini-card";
 
 function openCtx(slug){
   const b = bySlug[slug];

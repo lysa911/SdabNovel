@@ -1447,3 +1447,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - After v213 the centered dots hugged the CTA and the poster edge and read as stranded in the gap, especially in light mode where the poster edge dissolves into paper. `.trend-dots` now sits on the Listen now baseline at the right edge of the poster (`inset: auto 20px 54px auto` phone, `44px` bottom at ≥760, right edge aligned with the copy inset; tablet uses a 704 centred track with 80px end padding to hit the panel's right edge past the 24px peek). The poster closes with one clean control row: CTA left, pagination right, 34px of scrim beneath.
 - Verified visually at 458 (preview), 390, 320, 768 and 1280 in both themes; audits clean. Manifest `screenshots/home.png` refreshed.
 - **Cache.** `sdabnovel-v213` → `sdabnovel-v214`.
+
+## Subtract dead weight from Home (2026-12-20, v214 → v215)
+
+- Removed the superseded Home modules end to end. JS: the explore seg/panel/`exploreBook`/`doneCard`/`renderExplore`/`exploreData` code, the today's-pick block and `pickWrap`, the unused `done` stat. Markup hooks: none shipped; only `pickSec`/`exploreSec`/`bannerSec`/`catSec`/`gemsSec`/`doneSec`/`continueSec` ids and their classes remained in CSS/JS.
+- CSS: a one-off selector pruner (`live/prune-css-v215.js`) dropped 217 rules and trimmed grouped lists for classes/ids no source references (banner, catalogue rail, pick, chart-poster, shelf, gems, done, explore, continue, hero/home-title, plus stale `star`, `grid-meta`, `short-idx`, `rhythm-sub`, `d-line`/`d-fill`/`i-stroke`). `styles.css` 6,487 → 5,480 lines (191 → 163 KB); `app.js` −92 lines.
+- Verification: audits clean at 390 (Home, Community, Library, drawer, player), 320 and 458 captures unchanged, braces balanced. `sdabnovel-verify` skill refreshed: `qa-harness.html` gains `view=` and `still=1` (settles transitions, adds `boot-in`), checklist matches the current Home layout/params/quirks.
+- **Cache.** `sdabnovel-v214` → `sdabnovel-v215`.
