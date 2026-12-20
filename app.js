@@ -170,6 +170,7 @@ function persistSaved(){
 const root = document.body;
 const themeRoot = document.documentElement;
 const metaTheme = document.getElementById("metaTheme");
+const statusBarMeta = document.getElementById("statusBarMeta");
 const THEME_BAR = { light: "#f2f2f7", dark: "#000000" };
 const paramTheme = new URLSearchParams(location.search).get("theme");
 const hasParamTheme = paramTheme === "dark" || paramTheme === "light";
@@ -184,6 +185,7 @@ function setTheme(dark, persist = true, origin){
     themeRoot.classList.toggle("theme-light", !dark);
     themeRoot.style.colorScheme = dark ? "dark" : "light";
     metaTheme.content = THEME_BAR[dark ? "dark" : "light"];
+    if (statusBarMeta) statusBarMeta.content = dark ? "black-translucent" : "default";
     if (persist) localStorage.setItem("sdabnovel-theme", dark ? "dark" : "light");
   };
   if (document.startViewTransition && !reduceMotion){
@@ -206,7 +208,9 @@ function setTheme(dark, persist = true, origin){
 }
 /* ---------- shared state ---------- */
 let currentView = "home";
-const viewScroll = { home: 0, library: 0 };
+let booted = false;
+let shortsOrigin = null;
+const viewScroll = { home: 0, library: 0, community: 0, profile: 0 };
 let currentBook = bySlug["renegade-immortal"];
 let currentChapterNo = 1;
 
@@ -299,29 +303,34 @@ function hardCloseDialog(dialog){
     root.style.paddingInlineEnd = "";
   }
 }
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", ev => {
   if (suppressPop){
     suppressPop = false;
     modalSession = false;
     return;
   }
   const top = modalStack.pop();
-  if (!top){
-    if (np.open && npHistory && !np.classList.contains("is-bar")){
-      npHistory = false;
-      enterBar();
-      return;
+  if (top){
+    hardCloseDialog(top);
+    if (modalStack.length){
+      // more sheets are stacked under this one: leave a fresh checkpoint entry
+      history.pushState({ sdabModal: 1 }, "");
+      modalSession = true;
+    } else {
+      modalSession = false;
     }
-    modalSession = false;
     return;
   }
-  hardCloseDialog(top);
-  if (modalStack.length){
-    // more sheets are stacked under this one: leave a fresh checkpoint entry
-    history.pushState({ sdabModal: 1 }, "");
-    modalSession = true;
-  } else {
-    modalSession = false;
+  if (np.open && npHistory && !np.classList.contains("is-bar")){
+    npHistory = false;
+    enterBar();
+    return;
+  }
+  modalSession = false;
+  // back walks the tabs: each view entry carries the tab it was left on
+  const st = ev.state;
+  if (st && st.sdabView && VIEW_TITLES.hasOwnProperty(st.sdabView) && st.sdabView !== currentView){
+    setView(st.sdabView, { fromHistory: true });
   }
 });
 function animateClose(dialog, ms = 260){
@@ -334,11 +343,29 @@ function animateClose(dialog, ms = 260){
 
 /* ---------- views + dock ---------- */
 const views = document.querySelectorAll(".view");
-function setView(name){
+/* views are history entries too: back walks the tabs, and the URL carries the
+   tab so a refresh, share or home-screen shortcut opens where it points */
+function syncViewUrl(name, replace){
+  if (framedApp) return;
+  try {
+    const u = new URL(location.href);
+    if (name === "home") u.searchParams.delete("view");
+    else u.searchParams.set("view", name);
+    const url = u.pathname + (u.search ? u.search : "") + u.hash;
+    if (replace) history.replaceState({ sdabView: name, pushed: false }, "", url);
+    else history.pushState({ sdabView: name, pushed: true }, "", url);
+  } catch {}
+}
+function setView(name, opts){
   if (!VIEW_TITLES.hasOwnProperty(name)) name = "home";
   const prev = currentView;
   const prevY = window.scrollY; // read before hiding the old view clamps it
   currentView = name;
+  const pushing = prev !== name && booted && !(opts && opts.fromHistory);
+  if (pushing){
+    if (name === "shorts" && !framedApp) shortsOrigin = prev;
+    syncViewUrl(name, !!(opts && opts.replace));
+  }
   // the bar title changes with the view: it must land, not animate as if the
   // page had scrolled under it
   themeRoot.classList.add("is-switching");
@@ -364,14 +391,38 @@ function setView(name){
   requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList.remove("is-switching")));
 }
 document.querySelectorAll("[data-view-btn]").forEach(b => b.addEventListener("click", () => {
+  const next = b.dataset.viewBtn;
   // tapping the active tab again returns to the top, as on iOS
-  if (b.dataset.viewBtn === currentView){
+  if (next === currentView){
     navigator.vibrate?.(6);
     window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
     return;
   }
-  setView(b.dataset.viewBtn);
+  // Shorts is a branch off its origin tab, never a stop stacked on top of it
+  if (currentView === "shorts"){
+    const st = history.state;
+    if (!framedApp && st && st.sdabView === "shorts" && st.pushed && next === shortsOrigin){
+      history.back();
+      return;
+    }
+    setView(next, { replace: true });
+    return;
+  }
+  setView(next);
 }));
+/* Shorts is a branch off whichever tab opened it: back returns there, and a
+   direct or cold launch falls back to Home */
+function leaveShorts(){
+  const st = history.state;
+  if (!framedApp && st && st.sdabView === "shorts" && st.pushed && shortsOrigin){
+    history.back();
+    return;
+  }
+  shortsOrigin = null;
+  setView("home", { fromHistory: true });
+  syncViewUrl("home", true);
+}
+document.getElementById("shortsBack").addEventListener("click", leaveShorts);
 
 /* iOS 26 tab selection: a tinted capsule slides between dock items */
 const dockItemsEl = document.querySelector(".dock-items");
@@ -3917,7 +3968,7 @@ drawer.addEventListener("close", () => {
   if (new URLSearchParams(location.search).has("book")){
     const u = new URL(location.href);
     u.searchParams.delete("book");
-    history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+    history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
   }
 });
 drawer.addEventListener("click", e => {
@@ -4243,7 +4294,7 @@ function buildShorts(){
     const dx = e.clientX - homeSwipe.x;
     const dy = e.clientY - homeSwipe.y;
     homeSwipe = null;
-    if (dx > 72 && Math.abs(dx) > Math.abs(dy) * 1.3) setView("home");
+    if (dx > 72 && Math.abs(dx) > Math.abs(dy) * 1.3) leaveShorts();
   }, { passive: true });
   shortsFeed.addEventListener("pointercancel", () => { homeSwipe = null; }, { passive: true });
   const total = document.querySelector(".short-total");
@@ -4315,7 +4366,13 @@ window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault();
   installEvt = e;
 });
-window.addEventListener("appinstalled", () => { installEvt = null; });
+window.addEventListener("appinstalled", () => { installEvt = null; themeRoot.classList.add("is-standalone"); });
+const standaloneMq = matchMedia("(display-mode: standalone)");
+function paintStandalone(){
+  themeRoot.classList.toggle("is-standalone", standaloneMq.matches || navigator.standalone === true);
+}
+paintStandalone();
+standaloneMq.addEventListener?.("change", paintStandalone);
 document.getElementById("installApp").addEventListener("click", async () => {
   if (installEvt){
     installEvt.prompt();
@@ -4361,14 +4418,17 @@ buildFeatured();
 renderTrend();
 renderHomeRows();
 restorePlayer();
-setView(new URLSearchParams(location.search).get("view") === "shorts" ? "shorts" : "home");
+const bootView = new URLSearchParams(location.search).get("view");
+setView(VIEW_TITLES.hasOwnProperty(bootView) ? bootView : "home");
+booted = true;
+syncViewUrl(currentView, true);
 // deep link: ?book=slug opens that details sheet once; the URL is cleaned
 // before the sheet pushes its own history entry, so back → clean home
 const deepBook = new URLSearchParams(location.search).get("book");
 if (deepBook && bySlug[deepBook]){
   const u = new URL(location.href);
   u.searchParams.delete("book");
-  history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+  history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
   openDrawer(bySlug[deepBook]);
 }
 // one orchestrated entrance: shelf, then the genre picker (rAF is paused in hidden tabs)
@@ -4381,6 +4441,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
      a reload fired from a worker taking over lands in the middle of whatever the
      user is doing and reads as the app blinking out */
   addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  /* an installed reading app should not lose its shelf to storage pressure */
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 
 /* ---------- mouse/pen flick-scrolling for horizontal shelves ----------

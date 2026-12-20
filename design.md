@@ -1407,3 +1407,14 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Em dashes removed from the last descriptions and the offline toast ("You're offline. The app still works.").
 - `demo.html` aligned: "Sample chapters", "18:04", commas instead of middle dots, SVG close cross.
 - **Cache.** `sdabnovel-v208` → `sdabnovel-v209`.
+
+## App-mode polish (2026-12-20, v209 → v210)
+
+- Tabs are history entries: `syncViewUrl` pushes `{sdabView}` and `?view=<tab>` on every view change (Home clears the param), `popstate` restores the view it lands on (`setView(name, { fromHistory: true })`), and boot accepts any view from `?view=` before replacing the entry state; the `?book=` cleanup keeps `history.state`.
+- Shorts is an origin-aware branch: `shortsOrigin` remembers the tab it was opened from; its back button (now "Back") and right-swipe call `leaveShorts()` → `history.back()` when pushed from a tab, otherwise Home via replace. A dock tap while in Shorts returns to the origin tab or replaces the Shorts entry, never stacking Shorts under a tab.
+- Scroll position is remembered for all four tabs (`viewScroll` covers community and profile too), so back between tabs lands where each was left.
+- Standalone launch: `html.is-standalone` from `display-mode: standalone` / `navigator.standalone` (and `appinstalled`) hides the Settings App / Install app rows via class and `@media (display-mode: standalone)`. `apple-mobile-web-app-status-bar-style` switches between `black-translucent` and `default` with the theme (head script + `setTheme`).
+- Manifest: `shortcuts` (Shorts, Library, Community → `./?view=…`) and two `screenshots` (780×1688, Home and Community notes, in `assets/screenshots/`).
+- Inputs and touch: `.set-input` 16px so iOS never zooms the Settings sheet on focus; `enterkeyhint="done"` on Display name; `format-detection: telephone=no`; `navigator.storage.persist()` requested at SW registration so an installed app keeps its shelf under storage pressure.
+- Checked: `?view=library` and `?view=community` boot, standalone Settings hides App, Shorts back returns to Home, dock navigation and boot audits clean (`errs=[]`, 390), manifest parses and both screenshots serve 200.
+- **Cache.** `sdabnovel-v209` → `sdabnovel-v210`.
