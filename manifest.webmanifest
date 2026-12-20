@@ -1,7 +1,7 @@
 {
   "name": "SdabNovel",
   "short_name": "SdabNovel",
-  "description": "Discover novels, timeless classics, business and motivation books; build your library and preview listening.",
+  "description": "39 novels and classics, a saved shelf, listening history and sample narration.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

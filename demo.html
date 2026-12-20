@@ -248,8 +248,8 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
 
   <main>
     <div id="homeView">
-    <h1 class="large" id="homeTitle">Discover</h1>
-    <label class="search" for="q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m15.6 15.6 4.2 4.2"/></svg><input id="q" type="search" placeholder="Find your next story" autocomplete="off" spellcheck="false" /></label>
+    <h1 class="large" id="homeTitle">Home</h1>
+    <label class="search" for="q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m15.6 15.6 4.2 4.2"/></svg><input id="q" type="search" placeholder="Search titles, authors, genres" autocomplete="off" spellcheck="false" /></label>
     <div id="homeShowcase">
     <section class="hero" aria-labelledby="heroTitle">
       <div class="feature-book"><img class="hero-art" src="assets/covers/renegade-immortal.webp" alt="Renegade Immortal cover" width="480" height="640" /></div>
@@ -281,12 +281,12 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
     </section>
 
     <section aria-labelledby="freshH">
-      <header class="sec-head"><h2 id="freshH">New & noteworthy</h2><button class="see-all" id="allFresh" type="button" aria-label="See all new titles">See All</button></header>
+      <header class="sec-head"><h2 id="freshH">Latest updates</h2><button class="see-all" id="allFresh" type="button" aria-label="See all latest updates">View all</button></header>
       <div class="rail" id="freshRail"></div>
     </section>
 
     <section aria-labelledby="topH">
-      <header class="sec-head"><h2 id="topH">Top this week</h2><button class="see-all" id="allRanked" type="button" aria-label="See all ranked titles">See All</button></header>
+      <header class="sec-head"><h2 id="topH">Top this week</h2><button class="see-all" id="allRanked" type="button" aria-label="See all ranked books">View all</button></header>
       <div class="group" id="rankList"></div>
     </section>
     </div>
@@ -295,7 +295,7 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
       <header class="sec-head"><h2 id="allH">Browse</h2><span class="see-all" id="browseCount"></span></header>
       <div class="chips" id="chips" role="group" aria-label="Genres"></div>
       <div class="grid" id="grid"></div>
-      <div class="empty" id="searchEmpty" hidden><h2>No matching titles</h2><p>Try another title, author, or genre.</p><button class="save-btn" id="clearSearch" type="button">Clear filters</button></div>
+      <div class="empty" id="searchEmpty" hidden><h2>No books match</h2><p>Try another title, author or genre.</p><button class="save-btn" id="clearSearch" type="button">Clear filters</button></div>
     </section>
 
     <footer class="foot">
@@ -318,16 +318,16 @@ button:focus-visible, input:focus-visible{ outline: 2px solid var(--tint); outli
           <button class="play-round" id="playerPlay" type="button" aria-label="Play simulated audio"><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h2.6v14H8zM13.4 5H16v14h-2.6z"/></svg></button>
           <button class="skip" id="skipForward" type="button" aria-label="Forward 15 seconds"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22 6a12 12 0 1 0 6 10M22 2v7h7"/></svg><span>15</span></button>
         </div>
-        <p class="player-note">Interactive playback preview. The timer and controls are simulated; no audio recording plays.</p>
+        <p class="player-note">Interactive preview. The timer and controls are simulated; no audio plays.</p>
       </div>
     </section>
 
     <section id="libraryView" aria-labelledby="libraryTitle" hidden>
       <h1 class="large view-title" id="libraryTitle">Library</h1>
-      <p class="view-sub">Your saved stories, all in one place.</p>
+      <p class="view-sub">Saved books, kept on this device.</p>
       <div class="library-head"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><div><b id="savedCount">Your collection</b><p>Saved in this browser · demo library only</p></div></div>
       <div class="grid" id="libraryGrid"></div>
-      <div class="empty" id="libraryEmpty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><h2>Your next favorite lives here</h2><p>Open any book and tap Save to keep it in your collection.</p><button class="btn-tint" id="exploreBooks" type="button">Explore books</button></div>
+      <div class="empty" id="libraryEmpty"><span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></svg></span><h2>Nothing saved yet</h2><p>Open any book and tap Save. It will be here when you come back.</p><button class="btn-tint" id="exploreBooks" type="button">Browse books</button></div>
     </section>
   </main>
 
@@ -442,7 +442,7 @@ function renderGrid(){
   $("#grid").innerHTML = list.map(b => bookCard(b)).join("");
   $("#searchEmpty").hidden = list.length > 0;
   $("#homeShowcase").hidden = Boolean(q) || order !== "browse";
-  $("#homeTitle").textContent = q ? "Search" : order === "fresh" ? "New this week" : order === "ranked" ? "Top this week" : "Discover";
+  $("#homeTitle").textContent = q ? "Search" : order === "fresh" ? "New this week" : order === "ranked" ? "Top this week" : "Home";
   $("#allH").textContent = q ? "Results" : order === "browse" ? "Browse" : "All titles";
 }
 const tabs = [...document.querySelectorAll(".tabbar .tab")];
@@ -487,7 +487,7 @@ function renderLibrary(){
   $("#libraryGrid").innerHTML = list.map(b => bookCard(b, true)).join("");
   $("#libraryEmpty").hidden = list.length > 0;
   $("#savedCount").textContent = list.length ? list.length + (list.length === 1 ? " saved book" : " saved books") : "Your collection";
-  $(".library-head p").textContent = storageAvailable ? "Saved in this browser · demo library only" : "Saved for this session · browser storage unavailable";
+  $(".library-head p").textContent = storageAvailable ? "Saved on this device" : "Saved for this session · storage unavailable";
 }
 
 const sheet = $("#bookSheet");

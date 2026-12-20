@@ -45,38 +45,38 @@ const books = [
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
 
 const synopses = {
-  "pride-and-prejudice": "Elizabeth Bennet has a sharp wit and no patience for pride. Fitzwilliam Darcy has a fortune, a title and a great deal to learn about first impressions.",
+  "pride-and-prejudice": "Elizabeth Bennet has a sharp wit and no patience for pride. Fitzwilliam Darcy has a fortune, a family name and a great deal to learn about first impressions.",
   "the-richest-man-in-babylon": "In ancient Babylon, a poor scribe asks a wealthy merchant a simple question: how does money work? The answer becomes a set of enduring lessons in saving, investing and living below your means.",
-  "as-a-man-thinketh": "James Allen's compact meditation on how thought shapes character, circumstance and purpose — a quiet classic built for rereading.",
+  "as-a-man-thinketh": "James Allen's 1903 essay on how thought shapes character, circumstance and purpose.",
   "renegade-immortal": "A boy with mediocre talent claws his way onto the path of immortality.",
-  "the-science-of-getting-rich": "Wallace D. Wattles treats prosperity as a science of clear thought, gratitude and purposeful action in this foundational New Thought text.",
+  "the-science-of-getting-rich": "Wallace D. Wattles makes a New Thought case that clear thought, gratitude and purposeful action are the mechanics of getting rich.",
   "meditations": "Private notes from a Roman emperor to himself: practical reflections on discipline, mortality, duty and keeping the mind steady in a turbulent world.",
-  "my-vampire-system": "Everyone gains a vampire-like system at sixteen. Quinn gets the weakest one — and makes it terrifying.",
+  "my-vampire-system": "Everyone gets a vampire-like system at sixteen. Quinn gets the weakest one on record.",
   "the-art-of-money-getting": "P. T. Barnum distills a lifetime of showmanship and enterprise into plain rules for choosing work, avoiding debt and building a reputation worth keeping.",
-  "the-great-gatsby": "A mysterious millionaire fills his Long Island mansion with music and strangers, all for a green light across the bay that keeps moving farther away.",
+  "the-great-gatsby": "Jay Gatsby fills his Long Island mansion with music and strangers, all for a green light across the bay.",
   "the-prophet": "Kahlil Gibran's poetic sequence on love, work, freedom and loss — wisdom offered as a farewell before a ship returns to sea.",
   "frankenstein": "Victor Frankenstein gives life to a creature made from death, then abandons it. What follows is less a monster story than a reckoning with creation and responsibility.",
-  "remarried-empress": "Navier was the perfect empress. The Emperor wanted a wife, not a colleague — and so began the slow, deliberate unraveling.",
+  "remarried-empress": "Navier was the perfect empress: poised, dutiful and unloved. When the emperor brings a mistress into the palace, she accepts an offer of divorce and a new crown.",
   "the-art-of-war": "Sun Tzu's thirteen compact chapters on preparation, position and psychology remain a sharp manual for strategy far beyond the battlefield.",
   "the-game-of-life-and-how-to-play-it": "Florence Scovel Shinn's 1925 classic applies intuition, speech and faith to everyday life, arguing that what we habitually expect becomes the pattern we live.",
   "the-picture-of-dorian-gray": "A beautiful young man wishes that his portrait would age instead of him. As the painting records every choice, Dorian tests how far a charmed life can go.",
   "hidden-marriage": "A stay-at-home mother returns to the spotlight, hiding the father of her children from the entire entertainment industry.",
   "acres-of-diamonds": "Russell H. Conwell's famous lecture argues that opportunity is usually found by looking closely at the ground already under our feet.",
-  "essays": "Ralph Waldo Emerson's essential essays, including ‘Self-Reliance’ and ‘Compensation’, invite the reader to trust conscience, act with conviction and live from principle.",
-  "damn-reincarnation": "A demon king, killed at the height of his power, wakes in a body barely able to hold a blade — and trains it into a legend.",
+  "essays": "Ralph Waldo Emerson's essential essays, including ‘Self-Reliance’ and ‘Compensation’, on trusting conscience and living by principle.",
+  "damn-reincarnation": "A demon king killed at the height of his power wakes in a body barely strong enough to lift a sword, and starts over.",
   "short-works": "George Long's translation of Epictetus gathers the Enchiridion and related writings into a practical manual for separating what is in our power from what is not.",
-  "jane-eyre": "Orphaned and overlooked, Jane Eyre becomes a governess at Thornfield Hall — and finds a love that asks her to surrender everything she knows about herself.",
+  "jane-eyre": "Orphaned and overlooked, Jane Eyre takes a post as a governess at Thornfield Hall, where she falls for a man with a secret locked in the attic.",
   "the-martial-unity": "A young fighter is reborn into a world where martial arts rule everything and experience is the only currency of survival.",
-  "the-way-to-wealth": "Benjamin Franklin's Poor Richard turns thrift, industry and patience into a brisk set of maxims for building prosperity without losing integrity.",
+  "the-way-to-wealth": "Benjamin Franklin's Poor Richard turns thrift, industry and patience into a brisk set of maxims for getting ahead.",
   "moby-dick": "Ishmael signs aboard the Pequod under Captain Ahab, whose hunt for the white whale turns the open sea into an obsession with no horizon.",
-  "armipotent": "A soldier thrown into a doomed second life picks the one path the world forgot — and gets the last laugh.",
+  "armipotent": "A soldier killed in a doomed last stand wakes in a magical world with a system, a weapon and a second chance.",
   "the-adventures-of-sherlock-holmes": "Twelve cases from Baker Street: Holmes reads clues that others miss, while Dr. Watson turns each puzzle into one of literature's great adventures.",
   "master-of-none": "Rein solves other people's impossible quests for a price, and every price is paid in full.",
-  "little-women": "Meg, Jo, Beth and Amy grow up through work, art, friendship and loss in a New England household that feels small on the outside and boundless within.",
+  "little-women": "Meg, Jo, Beth and Amy grow up poor, proud and close in a New England household, through work, art, friendship and loss.",
   "the-god-eater": "In a world devoured by gods, one boy is born to bite back.",
-  "reborn-as-an-extra": "Reborn into the story he was reading, an overlooked extra decides the plot has room for one more author.",
+  "reborn-as-an-extra": "Reborn into the story he was reading, an overlooked extra starts changing the scenes he knows by heart.",
   "death-and-me": "Reincarnated as twins with a system built for two, death is the only thing they cannot outrun.",
-  "the-first-legendary-beast-master": "Eusebio awakens the power to command beasts in a world that hunts them — and the first legend answers his call.",
+  "the-first-legendary-beast-master": "Eusebio awakens the power to command beasts in a world that hunts them.",
   "reincarnated-as-a-fox-with-system": "A man dies and wakes as a fox in a world where only humans get stronger — until his system says otherwise.",
   "warlock-of-the-magus-world": "A scientist's mind in a cruel magus world treats power as an experiment and every rival as a variable.",
   "the-knights-mysterious-maid": "A knight returns from war to find a maid who knows more about his estate than he does.",
@@ -1225,7 +1225,7 @@ function renderLibrary(){
           ? `<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>`
           : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`}</span>
         <p class="empty-title">${savedTab ? "Nothing saved yet" : "No listening history yet"}</p>
-        <p class="empty-copy">${savedTab ? "Open a story and press the seal. Everything you save waits here." : "Start any player and it appears here with the chapter you left off."}</p>
+        <p class="empty-copy">${savedTab ? "Tap the bookmark on any book and it will be here when you come back." : "Play a chapter and this page remembers where you stopped."}</p>
         <button class="btn" data-empty-home>Browse books</button>
       </div>`;
     grid.querySelector("[data-empty-home]").addEventListener("click", () => setView("home"));
@@ -1539,26 +1539,26 @@ const collectionKicker = document.getElementById("collectionKicker");
 const COLLECTIONS = [
   {
     id: "classics-weekend",
-    title: "The classics, without the homework",
-    blurb: "Four books that have outlasted every reading list they ever appeared on.",
+    title: "Classics for a weekend",
+    blurb: "Four short classics that still start arguments.",
     slugs: ["the-great-gatsby", "frankenstein", "the-picture-of-dorian-gray", "the-prophet"]
   },
   {
     id: "business-course",
-    title: "A short course in business",
-    blurb: "Plain-spoken primers on money, strategy and starting out.",
+    title: "Business in six hours",
+    blurb: "Franklin, Conwell, Sun Tzu and Wattles on thrift, timing and strategy.",
     slugs: ["the-way-to-wealth", "acres-of-diamonds", "the-art-of-war", "the-science-of-getting-rich"]
   },
   {
     id: "motivation-reset",
-    title: "Motivation, without the fluff",
-    blurb: "Short listens on thought, nerve and starting from where you are.",
+    title: "Four short books on starting",
+    blurb: "Allen, Shinn, Gibran and Wattles on thought, nerve and getting going.",
     slugs: ["as-a-man-thinketh", "the-game-of-life-and-how-to-play-it", "the-prophet", "the-science-of-getting-rich"]
   },
   {
     id: "serials",
     title: "Serials to disappear into",
-    blurb: "Four web novels with cliffhangers built into every chapter.",
+    blurb: "Four web novels with a cliffhanger at the end of every chapter.",
     slugs: ["renegade-immortal", "the-martial-unity", "reincarnated-as-a-fox-with-system", "the-knights-mysterious-maid"]
   }
 ];
@@ -1789,7 +1789,7 @@ function renderSearchEmpty(){
   searchResults.innerHTML = "";
   const hint = document.createElement("div");
   hint.className = "search-hint";
-  hint.innerHTML = `<span class="search-hint-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span><span>Search by title, author, or genre.</span>`;
+  hint.innerHTML = `<span class="search-hint-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span><span>Search by title, author or genre.</span>`;
   searchResults.appendChild(hint);
   const pick = q => {
     searchInput.value = q;
@@ -4125,45 +4125,45 @@ document.addEventListener("click", e => {
 
 /* ---------- shorts feed ---------- */
 const shortQuotes = {
-  "renegade-immortal": "He had nothing but a name, and even that the mountain tried to take.",
-  "remarried-empress": "She married an emperor and learned the throne was a cage with golden bars.",
-  "my-vampire-system": "The vampire within him kept a ledger of every drop.",
-  "hidden-marriage": "The hidden wife wore no crown, and outshone the court.",
-  "damn-reincarnation": "Every immortal was once someone who refused to stay on their knees.",
-  "the-martial-unity": "Power is patient. It waits inside the quiet ones.",
-  "armipotent": "The sword does not remember who forged it. The hand does.",
-  "master-of-none": "The system offered him a second life. It did not say whose.",
-  "the-god-eater": "In a world devoured by gods, one boy learned to bite back.",
-  "reborn-as-an-extra": "He was born an extra in someone else's story. Then he rewrote the ending.",
-  "death-and-me": "Death came for them twice. The second time, they asked for tea.",
-  "the-first-legendary-beast-master": "The beast master spoke once, and the whole forest answered.",
-  "reincarnated-as-a-fox-with-system": "The fox counted its tails like years, and each one had a story.",
-  "warlock-of-the-magus-world": "A warlock trades everything he loves for one more page of the forbidden.",
-  "the-knights-mysterious-maid": "A knight came home from war to find a maid who knew his estate better than he did.",
-  "sleeping-with-the-ceo": "One reckless contract, one ruthless CEO, and a deal never meant to become a life.",
-  "alchemy-emperor-of-the-divine-dao": "They called it alchemy. He called it listening to the fire.",
-  "path-to-immortality-begins-with-marriage": "Some paths to immortality begin with a marriage, not a sword.",
-  "reincarnation-of-the-strongest-sword-god": "The sword god remembered every life he had lost. That was the blade.",
-  "pride-and-prejudice": "She had a sharp mind, and Mr. Darcy had a great deal to learn about first impressions.",
-  "the-richest-man-in-babylon": "A small purse grows when its keeper first learns where every coin goes.",
-  "as-a-man-thinketh": "The mind is the loom, and the life is the cloth it patiently weaves.",
-  "the-science-of-getting-rich": "Riches begin in the certain way a person thinks before a hand ever moves.",
-  "meditations": "A storm outside cannot move the citadel unless the mind inside opens the gate.",
-  "the-art-of-money-getting": "Choose the work you can master, then do it with everything you have.",
-  "the-great-gatsby": "He stretched his arms toward the green light, though the distance between them would never close.",
-  "the-prophet": "Work is love made visible; and the sea remembers every hand that rowed.",
-  "frankenstein": "He had given life to something made from death. Then he walked away.",
-  "the-art-of-war": "The battle is won before it is fought by the one who chose the ground.",
-  "the-game-of-life-and-how-to-play-it": "Every word you speak plants a seed; play the game as though the harvest is already yours.",
-  "the-picture-of-dorian-gray": "The face in the portrait grew older with every bargain Dorian chose to make.",
-  "acres-of-diamonds": "The diamonds were not across the world. They were beneath the fields he already owned.",
-  "essays": "Trust yourself, and the hours will show whether the voice was yours.",
-  "short-works": "Some things are ours to choose; the rest are weather. Freedom starts between the two.",
-  "jane-eyre": "She was small in the world's eyes, but she would not sell her soul for shelter.",
-  "the-way-to-wealth": "Guard the minutes, and the hours will learn to work for you.",
-  "moby-dick": "Call me Ishmael. The sea has a way of asking what a man is willing to chase.",
-  "the-adventures-of-sherlock-holmes": "The most common thing is often the most overlooked clue.",
-  "little-women": "Four sisters, one shabby parlor, and enough imagination to make the winter warm."
+  "renegade-immortal": "A village boy with no talent for cultivation walks up the mountain anyway.",
+  "remarried-empress": "Navier spent ten years as the perfect empress. The emperor chose another woman.",
+  "my-vampire-system": "At sixteen everyone gets a system. Quinn gets the weakest one, and it wants blood.",
+  "hidden-marriage": "She returns to acting with two children and one secret the whole industry is hunting.",
+  "damn-reincarnation": "The demon king dies at the height of his power and wakes in a body too weak to lift a sword.",
+  "the-martial-unity": "Reborn into a world ruled by martial arts, he starts again from the first lesson.",
+  "armipotent": "A dead soldier wakes in another world with a system, a weapon and a second chance.",
+  "master-of-none": "Rein takes other people's impossible jobs for a fee. He always collects.",
+  "the-god-eater": "In a world devoured by gods, a boy is born with the hunger to bite back.",
+  "reborn-as-an-extra": "He wakes inside the story he was reading, as an extra with one scene to his name.",
+  "death-and-me": "Twins reincarnated with one shared system learn that death is the only thing they cannot outrun.",
+  "the-first-legendary-beast-master": "In a world that hunts beasts, a boy is born with the power to command them.",
+  "reincarnated-as-a-fox-with-system": "He dies a man and wakes a fox in a world where only humans get stronger. His system says otherwise.",
+  "warlock-of-the-magus-world": "A scientist wakes in a magus's world and treats magic like an experiment.",
+  "the-knights-mysterious-maid": "A knight comes home from the war to find a maid who knows his estate better than he does.",
+  "sleeping-with-the-ceo": "One reckless contract, one ruthless CEO. It was only supposed to be a deal.",
+  "alchemy-emperor-of-the-divine-dao": "An alchemy emperor is reborn as a discarded heir with nothing but a furnace.",
+  "path-to-immortality-begins-with-marriage": "In a world where cultivation requires a partner, the weakest candidate proposes to the strongest enemy.",
+  "reincarnation-of-the-strongest-sword-god": "The game that ruled a generation shuts down, and its best player wakes ten years in the past.",
+  "pride-and-prejudice": "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",
+  "the-richest-man-in-babylon": "A part of all you earn is yours to keep.",
+  "as-a-man-thinketh": "Mind is the master-weaver, both of the inner garment of character and the outer garment of circumstance.",
+  "the-science-of-getting-rich": "There is a thinking stuff from which all things are made.",
+  "meditations": "Waste no more time arguing about what a good man should be. Be one.",
+  "the-art-of-money-getting": "Politeness and civility are the best capital ever invested in business.",
+  "the-great-gatsby": "So we beat on, boats against the current, borne back ceaselessly into the past.",
+  "the-prophet": "Work is love made visible.",
+  "frankenstein": "Beware; for I am fearless, and therefore powerful.",
+  "the-art-of-war": "Every battle is won before it is fought.",
+  "the-game-of-life-and-how-to-play-it": "Man's word is his wand filled with magic and power.",
+  "the-picture-of-dorian-gray": "Behind every exquisite thing that existed, there was something tragic.",
+  "acres-of-diamonds": "Your diamonds are not in far-away mountains or in distant seas; they are in your own back yard, if you will but dig for them.",
+  "essays": "To be yourself in a world that is constantly trying to make you something else is the greatest accomplishment.",
+  "short-works": "Some things are in our control, and others are not.",
+  "jane-eyre": "I am no bird; and no net ensnares me: I am a free human being with an independent will.",
+  "the-way-to-wealth": "Beware of little expenses; a small leak will sink a great ship.",
+  "moby-dick": "Call me Ishmael.",
+  "the-adventures-of-sherlock-holmes": "You see, but you do not observe.",
+  "little-women": "I am not afraid of storms, for I am learning how to sail my ship."
 };
 function quoteFor(slug){ return shortQuotes[slug] || synopses[slug] || ""; }
 const shortsFeed = document.getElementById("shortsFeed");

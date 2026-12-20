@@ -6166,6 +6166,206 @@ body.view-home .home-search .search-full{ display: inline; }
 }
 .comm-acts span:first-child{ color: var(--link); font-weight: 600; }
 
+/* ========================================================================
+   Controls pass (2026-12-20): one flat, hairline button system.
+   Label buttons are 12px rounded rectangles with solid fills; icon-only
+   controls stay round; secondary actions wear a 1px hairline on the surface
+   ground. No gradients, no gloss, no glow: press settles 1px and dims.
+   ======================================================================== */
+:root{ --r-btn: 12px; }
+
+/* --- primary filled: one accent action per surface --- */
+.btn-demo,
+.btn,
+.me-pill--fill{
+  border-radius: var(--r-btn);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12);
+  transition: transform var(--d-1) var(--ease-out), filter var(--d-1) var(--ease), background var(--d-1) var(--ease);
+}
+.btn-demo:active,
+.btn:active,
+.me-pill--fill:active{
+  background: var(--accent);
+  transform: translateY(1px) scale(.99);
+  filter: brightness(.9);
+}
+.np-main,
+.player-btn{
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+  transition: transform var(--d-1) var(--ease-out), filter var(--d-1) var(--ease);
+}
+.np-main:active,
+.player-btn:active{
+  transform: scale(.95);
+  filter: brightness(.9);
+}
+/* on-art CTA stays paper in dark theme and ink in light theme */
+.trend-cta{
+  border-radius: var(--r-btn);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0,0,0,.32);
+  transition: transform var(--d-1) var(--ease-out), filter var(--d-1) var(--ease);
+}
+.theme-light .trend-cta{ box-shadow: 0 1px 2px rgba(0,0,0,.22); }
+.trend-cta:active{ transform: translateY(1px) scale(.99); filter: brightness(.94); }
+
+/* --- secondary label buttons: hairline on surface --- */
+.me-pill{
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-weight: 600;
+  transition: transform var(--d-1) var(--ease-out), background var(--d-1) var(--ease);
+}
+.me-pill:active{ transform: translateY(1px); }
+.me-pill--ink{
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.me-pill--ink:active{ background: var(--surface-2); filter: none; transform: translateY(1px); }
+.me-pill--circle{
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+}
+.me-pill--circle:active{ background: var(--surface-2); transform: scale(.94); }
+.me-pill--fill{
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12);
+  transition: transform var(--d-1) var(--ease-out), filter var(--d-1) var(--ease), background var(--d-1) var(--ease);
+}
+.me-pill--fill:active{ background: var(--accent); transform: translateY(1px) scale(.99); filter: brightness(.9); }
+.more-btn{
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: transform var(--d-1) var(--ease-out), background var(--d-1) var(--ease);
+}
+.more-btn:active{ background: var(--surface-2); transform: translateY(1px); }
+.prof-empty{
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-weight: 600;
+  transition: transform var(--d-1) var(--ease-out), background var(--d-1) var(--ease);
+}
+.prof-empty svg{ color: var(--link); }
+.prof-empty:active{ background: var(--surface-2); transform: translateY(1px); }
+
+/* --- neutral discs for sheet actions; the seal alone fills accent when saved --- */
+.sheet-close,
+.sheet-copy,
+.seal{
+  background: color-mix(in oklab, var(--ink) 9%, var(--surface));
+  box-shadow: inset 0 0 0 .5px var(--line);
+  color: var(--ink-2);
+}
+.sheet-copy{ inline-size: 50px; block-size: 50px; }
+.sheet-copy svg{ inline-size: 20px; block-size: 20px; }
+.sheet-close:active,
+.sheet-copy:active{ background: color-mix(in oklab, var(--ink) 15%, var(--surface)); transform: scale(.94); }
+.seal:active{ transform: scale(.94); }
+.seal.is-saved{
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12);
+}
+
+/* --- filter chips: rounded tags, not capsules; selected takes ink --- */
+.chip{
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--line);
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.chip:active{ background: var(--surface-2); transform: translateY(1px); }
+.genre-tab,
+#viewHome .genre-tab{ border-radius: 10px; }
+
+/* --- now playing controls: rounded glass keys instead of pills --- */
+.np-pill{
+  border-radius: var(--r-btn);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--np-ink) 16%, transparent);
+  transition: transform var(--d-1) var(--ease-out), background var(--d-1) var(--ease);
+}
+.np-pill:active{ transform: scale(.97); }
+.shorts-hint{ border-radius: 10px; }
+
+/* --- profile level tag: a stamped label, not an outlined capsule --- */
+.me-badge{
+  border-radius: 6px;
+  padding: 4px 8px 5px;
+  background: color-mix(in oklab, var(--link) 13%, transparent);
+  box-shadow: none;
+  font-size: 12px;
+  letter-spacing: .02em;
+}
+
+/* --- Community Shorts entry: a flat feature row, not a gradient banner --- */
+.comm-shorts{
+  gap: 14px;
+  padding: 13px 14px 13px 13px;
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: transform var(--d-1) var(--ease-out), background var(--d-1) var(--ease);
+}
+.comm-shorts:active{ transform: scale(.99); background: var(--surface-2); }
+.comm-shorts-badge{
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: var(--r-btn);
+  background: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+.comm-shorts-badge svg{ inline-size: 20px; block-size: 20px; }
+.comm-shorts-copy strong{
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+.comm-shorts-copy span{
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.comm-arrow{ color: var(--muted); inline-size: 18px; block-size: 18px; }
+
+@media (hover: hover) and (pointer: fine){
+  .me-pill:not(.me-pill--fill):hover,
+  .chip:hover,
+  .more-btn:hover,
+  .prof-empty:hover{ background: var(--surface-2); }
+  .btn-demo:hover,
+  .btn:hover,
+  .me-pill--fill:hover,
+  .np-main:hover,
+  .player-btn:hover{ filter: brightness(1.06); }
+  .sheet-close:hover,
+  .sheet-copy:hover,
+  .seal:not(.is-saved):hover{ background: color-mix(in oklab, var(--ink) 15%, var(--surface)); }
+  .comm-shorts:hover{ background: var(--surface-2); }
+}
+
 @media (min-width: 760px){
   .comm-shorts,
   .comm-feed,
