@@ -5700,3 +5700,189 @@ html.is-standalone #installList{ display: none; }
 }
 .reader-listen svg{ inline-size: 15px; block-size: 15px; }
 .reader-listen:active{ transform: translateY(1px); opacity: .88; }
+
+/* ---- v221: streaming-grade controls ----
+   White-on-dark / ink-on-light primaries with 700 labels, borderless gray
+   secondaries, accent kept for state (saved, active, rank, progress).
+   One shape: label buttons 12px rounded rect; icon-only controls round. */
+:root{
+  --cta-bg: #0e0e10;
+  --cta-ink: #ffffff;
+  --fill-1: rgba(60,60,67,.11);
+  --fill-2: rgba(60,60,67,.18);
+}
+.theme-dark{
+  --cta-bg: #ffffff;
+  --cta-ink: #0b0b0d;
+  --fill-1: rgba(255,255,255,.13);
+  --fill-2: rgba(255,255,255,.21);
+}
+
+/* primary */
+.btn-demo,
+.btn,
+.me-pill--fill{
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-weight: 700;
+  letter-spacing: -.015em;
+  box-shadow: none;
+  transition: transform var(--d-1) var(--ease-out), opacity var(--d-1) var(--ease), background var(--d-1) var(--ease);
+}
+.btn-demo{ min-block-size: 50px; font-size: 16px; }
+.btn-demo svg{ inline-size: 17px; block-size: 17px; }
+.btn{ min-block-size: 46px; padding: 0 22px; font-size: 15.5px; }
+.btn-demo:active,
+.btn:active,
+.me-pill--fill:active{
+  background: var(--cta-bg);
+  transform: translateY(1px) scale(.985);
+  opacity: .82;
+  filter: none;
+}
+.trend-cta{
+  min-block-size: 48px;
+  padding: 0 22px 0 17px;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.trend-cta:active{ transform: translateY(1px) scale(.985); opacity: .82; filter: none; }
+
+.np-main,
+.player-btn{
+  box-shadow: none;
+  transition: transform var(--d-1) var(--ease-out), opacity var(--d-1) var(--ease);
+}
+.np-main{ background: var(--np-ink); color: var(--np-plate-1); }
+.player-btn{ background: var(--cta-bg); color: var(--cta-ink); }
+.np-main:active,
+.player-btn:active{ transform: scale(.94); opacity: .82; filter: none; }
+
+/* secondary: borderless translucent gray, same weight voice as primary */
+.me-pill{
+  background: var(--fill-1);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 700;
+}
+.me-pill--ink{ background: var(--fill-1); box-shadow: none; color: var(--ink); }
+.me-pill--ink:active{ background: var(--fill-2); }
+.me-pill--circle{ background: var(--fill-1); box-shadow: none; color: var(--ink); }
+.me-pill--circle:active{ background: var(--fill-2); }
+.sheet-read,
+.more-btn,
+.prof-empty{
+  background: var(--fill-1);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.more-btn{ font-size: 14px; min-block-size: 46px; }
+.sheet-read{ font-size: 14px; }
+.prof-empty{ font-size: 14.5px; }
+.sheet-read:active,
+.more-btn:active,
+.prof-empty:active{ background: var(--fill-2); }
+
+/* circular icon controls: borderless gray discs, ink glyphs */
+.sheet-close,
+.sheet-copy,
+.seal{
+  background: var(--fill-1);
+  box-shadow: none;
+  color: var(--ink);
+}
+.sheet-close:active,
+.sheet-copy:active{ background: var(--fill-2); color: var(--ink); }
+.seal.is-saved{ background: var(--accent); color: #fff; }
+
+/* filters: gray fill, ink when on */
+.chip{
+  background: var(--fill-1);
+  box-shadow: none;
+  color: var(--ink-2);
+}
+#viewHome .genre-tab{
+  background: var(--fill-1);
+  box-shadow: none;
+  color: var(--ink-2);
+}
+.chip:active{ background: var(--fill-2); }
+
+/* community entry: gray block + white/ink play tile */
+.comm-shorts{
+  background: var(--fill-1);
+  box-shadow: none;
+}
+.comm-shorts:active{ background: var(--fill-2); }
+.comm-shorts-badge{
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+}
+
+/* now playing: borderless translucent keys */
+.np-pill{
+  background: color-mix(in srgb, var(--np-ink) 12%, transparent);
+  box-shadow: none;
+}
+
+/* reader: borderless gray controls in the reader palette */
+.reader-btn{
+  background: color-mix(in oklab, var(--r-ink) 10%, transparent);
+  box-shadow: none;
+  color: var(--r-ink);
+}
+.reader-opts button{
+  background: color-mix(in oklab, var(--r-ink) 8%, transparent);
+  box-shadow: none;
+}
+.reader-listen{
+  min-block-size: 48px;
+  padding: 0 20px 0 16px;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.reader-listen:active{ transform: translateY(1px); opacity: .82; }
+
+@media (hover: hover) and (pointer: fine){
+  .btn-demo:hover,
+  .btn:hover,
+  .me-pill--fill:hover,
+  .trend-cta:hover,
+  .reader-listen:hover{ filter: none; opacity: .9; }
+  .me-pill.me-pill--ink:hover,
+  .me-pill.me-pill--circle:hover,
+  .sheet-read:hover,
+  .more-btn:hover,
+  .prof-empty:hover,
+  .chip:hover,
+  .comm-shorts:hover{ background: var(--fill-2); }
+  .sheet-close:hover,
+  .sheet-copy:hover,
+  .seal:not(.is-saved):hover{ background: var(--fill-2); color: var(--ink); }
+  .np-main:hover,
+  .player-btn:hover{ filter: none; opacity: .9; }
+  .np-pill:hover{ background: color-mix(in srgb, var(--np-ink) 18%, transparent); }
+  .reader-btn:hover{ background: color-mix(in oklab, var(--r-ink) 16%, transparent); color: var(--r-ink); }
+  .reader-opts button[aria-pressed="false"]:hover{ background: color-mix(in oklab, var(--r-ink) 14%, transparent); }
+}
+
+/* v221 fixes: the white/ink primary must win over the base .me-pill fill,
+   and the Shorts subtitle reads ink-2 on the new gray block */
+.me-pill--fill{
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  box-shadow: none;
+  font-weight: 700;
+}
+.me-pill--fill:active{
+  background: var(--cta-bg);
+  transform: translateY(1px) scale(.985);
+  opacity: .82;
+  filter: none;
+}
+.comm-shorts-copy span{ color: var(--ink-2); }
