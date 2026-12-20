@@ -1454,3 +1454,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - CSS: a one-off selector pruner (`live/prune-css-v215.js`) dropped 217 rules and trimmed grouped lists for classes/ids no source references (banner, catalogue rail, pick, chart-poster, shelf, gems, done, explore, continue, hero/home-title, plus stale `star`, `grid-meta`, `short-idx`, `rhythm-sub`, `d-line`/`d-fill`/`i-stroke`). `styles.css` 6,487 → 5,480 lines (191 → 163 KB); `app.js` −92 lines.
 - Verification: audits clean at 390 (Home, Community, Library, drawer, player), 320 and 458 captures unchanged, braces balanced. `sdabnovel-verify` skill refreshed: `qa-harness.html` gains `view=` and `still=1` (settles transitions, adds `boot-in`), checklist matches the current Home layout/params/quirks.
 - **Cache.** `sdabnovel-v214` → `sdabnovel-v215`.
+
+## Retire demo.html (2026-12-20, v215 → v216)
+
+- `demo.html` was a standalone 596-line legacy prototype with its own inline CSS, JS, book data and copy, unlinked from the app, so app copy sweeps never reached most of it and it kept showing old strings.
+- Replaced with a 16-line redirect stub (`meta refresh` + `location.replace("./" + search + hash)` + `noindex`): `/demo.html` and `/demo.html?theme=dark` land on the app Home.
+- Checked in headless Edge (`/demo.html?theme=dark` renders Home in dark) and via curl on the preview server (200, stub served).
+- **Cache.** `sdabnovel-v215` → `sdabnovel-v216`.
