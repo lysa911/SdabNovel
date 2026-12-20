@@ -6457,14 +6457,28 @@ html.is-standalone #installList{ display: none; }
   #installList{ display: none; }
 }
 
-/* ---- v212: pagination dots ride the poster's bottom edge, part of the card ---- */
+/* ---- v212/v214: pagination rides the poster's control row, opposite Listen now ---- */
 #trendSec{ position: relative; }
 .trend-dots{
   position: absolute;
-  inset: auto 0 12px;
+  inset: auto 20px 54px auto;
   z-index: 4;
   padding: 0;
   pointer-events: none;
+  justify-content: flex-end;
+}
+/* tablet deck is a centred 704 column with a 24px peek: match the panel's right inset */
+@media (min-width: 760px) and (max-width: 959px){
+  .trend-dots{
+    inset: auto 0 44px;
+    max-inline-size: 704px;
+    margin-inline: auto;
+    padding-inline: 0 80px;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 960px){
+  #viewHome .trend-dots{ inset: auto 24px 44px auto; }
 }
 /* the poster closes right under its copy: the section after it starts sooner */
 @media (max-width: 959px){

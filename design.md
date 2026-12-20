@@ -1441,3 +1441,9 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Manifest `screenshots/home.png` refreshed.
 - Checked 458, 390 and 320 in both themes; audits clean.
 - **Cache.** `sdabnovel-v212` → `sdabnovel-v213`.
+
+## Pagination on the control row (2026-12-20, v213 → v214)
+
+- After v213 the centered dots hugged the CTA and the poster edge and read as stranded in the gap, especially in light mode where the poster edge dissolves into paper. `.trend-dots` now sits on the Listen now baseline at the right edge of the poster (`inset: auto 20px 54px auto` phone, `44px` bottom at ≥760, right edge aligned with the copy inset; tablet uses a 704 centred track with 80px end padding to hit the panel's right edge past the 24px peek). The poster closes with one clean control row: CTA left, pagination right, 34px of scrim beneath.
+- Verified visually at 458 (preview), 390, 320, 768 and 1280 in both themes; audits clean. Manifest `screenshots/home.png` refreshed.
+- **Cache.** `sdabnovel-v213` → `sdabnovel-v214`.
