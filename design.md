@@ -1368,3 +1368,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 
 - Removed the `#trendSec` `.sec-head` (h2 "Trending now"); the section is labelled with `aria-label="Trending novels"` only, so the poster opens right under the header and its top melt blends into the wash.
 - **Cache.** `sdabnovel-v203` → `sdabnovel-v204`.
+
+## Poster clear again, section to the top (2026-12-19, v204 → v205)
+
+- The v203/v204 top melt (38% of the panel) plus the v201 bottom scrim (clear only at 86% from the bottom) buried the poster. `--melt-mask` now eases over the top 18% only (`transparent 0% → .16 @4% → .52 @9% → .86 @14% → #000 @18%`).
+- Bottom scrim pulled back to the copy zone: dark `linear-gradient(0deg, .96 @0% → .88 @24% → .66 @42% → .30 @54% → 0 @64%)` with a lighter left gradient (`.36 → .08 @42% → 0 @60%`); light theme paper fade mirrors it (`bg 94% @24% → 78% @42% → 46% @54% → transparent @64%`). Ink/white copy stays legible on all four slides.
+- `#viewHome #trendSec{ margin-block-start: 0 }` (also in the ≥960 grid): the section starts directly under the header instead of 26px/24px down, so the poster opens higher on screen.
+- **Cache.** `sdabnovel-v204` → `sdabnovel-v205`.

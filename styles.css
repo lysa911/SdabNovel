@@ -4799,6 +4799,7 @@ body.view-home{
     var(--bg);
 }
 #viewHome .sec{ margin-block-start: 26px; }
+#viewHome #trendSec{ margin-block-start: 0; }
 #viewHome .sec-head{
   max-inline-size: none;
   margin-inline: 0;
@@ -4844,8 +4845,8 @@ body.view-home{
   overflow: hidden;
   isolation: isolate;
   --melt-bottom: 42px;
-  /* the poster rises out of the page ground: a long eased fade down the top third */
-  --melt-mask: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.14) 10%, rgba(0,0,0,.45) 22%, rgba(0,0,0,.82) 31%, #000 38%);
+  /* the poster rises out of the page ground over its top edge only; the art stays clear */
+  --melt-mask: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.16) 4%, rgba(0,0,0,.52) 9%, rgba(0,0,0,.86) 14%, #000 18%);
   background: transparent;
   color: #fff;
 }
@@ -4884,8 +4885,8 @@ body.view-home{
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(0deg, rgba(5,5,7,.97) 0%, rgba(5,5,7,.86) 40%, rgba(5,5,7,.55) 62%, rgba(5,5,7,0) 86%),
-    linear-gradient(90deg, rgba(5,5,7,.44) 0%, rgba(5,5,7,.12) 44%, rgba(5,5,7,0) 68%),
+    linear-gradient(0deg, rgba(5,5,7,.96) 0%, rgba(5,5,7,.88) 24%, rgba(5,5,7,.66) 42%, rgba(5,5,7,.30) 54%, rgba(5,5,7,0) 64%),
+    linear-gradient(90deg, rgba(5,5,7,.36) 0%, rgba(5,5,7,.08) 42%, rgba(5,5,7,0) 60%),
     radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 34%, transparent) 0%, transparent 68%);
 }
 /* drifting feathers: a few soft white plumes sway down across the panel */
@@ -4998,7 +4999,7 @@ html.reduce-motion .trend-feathers{ display: none; }
 /* light theme: the poster melts to paper rather than to black; ink copy on the white fade */
 .theme-light .trend-shade{
   background:
-    linear-gradient(0deg, color-mix(in oklab, var(--home-aura, var(--accent)) 10%, var(--bg)) 0%, color-mix(in oklab, var(--bg) 88%, transparent) 34%, color-mix(in oklab, var(--bg) 50%, transparent) 58%, transparent 84%),
+    linear-gradient(0deg, color-mix(in oklab, var(--home-aura, var(--accent)) 10%, var(--bg)) 0%, color-mix(in oklab, var(--bg) 94%, transparent) 24%, color-mix(in oklab, var(--bg) 78%, transparent) 42%, color-mix(in oklab, var(--bg) 46%, transparent) 54%, transparent 64%),
     radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #ff5a2c) 20%, transparent) 0%, transparent 68%);
 }
 .theme-light .trend-kicker{ color: var(--ink); }
@@ -5872,7 +5873,7 @@ body.view-home .home-search .search-full{ display: inline; }
   }
   #viewHome .sec{ margin-block-start: 0; }
   /* row 1: the trending wall runs full width, four square panels across */
-  #viewHome #trendSec{ grid-column: 1 / -1; grid-row: 1; margin-block-start: 24px; }
+  #viewHome #trendSec{ grid-column: 1 / -1; grid-row: 1; margin-block-start: 0; }
   #viewHome .trend-deck{ max-inline-size: none; padding-inline: 0; gap: 0; }
   #viewHome .trend-panel{ flex-basis: 100%; aspect-ratio: 2.4 / 1; max-block-size: 460px; }
   /* row 2: Latest updates on the left, Top today as the right rail */
