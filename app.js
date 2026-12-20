@@ -755,7 +755,6 @@ function renderTrend(){
       <span class="trend-shade" aria-hidden="true"></span>
       ${FEATHERS}
       <div class="trend-body">
-        <p class="trend-kicker">#${i + 1} in ${b.tags[0]}</p>
         <h2 class="trend-ptitle">${b.t}</h2>
         <p class="trend-by">${b.a}</p>
         <p class="trend-pmeta">${s.rating} rating, ${chapters} chapters, ${s.listens} listens</p>
@@ -1115,7 +1114,7 @@ const libUserEls = {
 let libUserLast = "";
 /* the reader's own hue: hashed from the display name, so the seal reads as
    personal without anything leaving the device */
-const READER_AURAS = ["#c94817"];
+const READER_AURAS = ["#e0aa26"];
 function readerAura(name){
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)) | 0;
@@ -2962,6 +2961,7 @@ function closeNpToMini(){
 np.addEventListener("close", () => {
   root.classList.remove("np-bar");
   np.classList.remove("is-bar");
+  npInner.inert = false;
   /* the dim is a page sibling now, so it does not go away with the dialog:
      it has to be put back on the page's own clock or the room stays dark */
   root.style.setProperty("--npdim", "0");
@@ -3017,6 +3017,7 @@ function barMorphStart(pid, y){
   if (!np.open) openNp();
   if (np.classList.contains("is-bar")){
     np.classList.remove("is-bar");
+    npInner.inert = false;
     scrollLockY = window.scrollY;
     root.classList.remove("np-bar");
     root.classList.add("has-modal");

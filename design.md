@@ -1504,3 +1504,18 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Fixes from the audit: `.me-pill--fill` lost to the base `.me-pill` (same specificity, later) and is re-declared after it; `.comm-shorts-copy span` uses `--ink-2` on the gray block (muted fell to ~3.6:1); the QA harness contrast audit now blends translucent fills over white in light theme instead of black (which produced 1.04 false positives), with a checklist note.
 - Verified visually at 390 dark/light (Home, details, Profile, Community, Library, Player, Reader, Shorts, Search) and through the 16-check smoke gate with audits clean. Manifest `screenshots/home.png` refreshed.
 - **Cache.** `sdabnovel-v220` → `sdabnovel-v221`.
+
+## Player inert fix + liquid glass controls (2026-12-20, v221 → v222)
+
+- Player fix: pulling the parked mini bar up (`barMorphStart`) removed `.is-bar` without clearing `npInner.inert`, so the reopened player was unclickable; `barMorphStart` and the `np.close` handler now clear inert (probe: parked inert true, morph started, inert false after drag-up).
+- Controls became translucent glass first: frosted primaries and clear secondaries with blur + saturation.
+
+## Gold palette, centered hero poster, tight rails (2026-12-20, v222 → v224)
+
+- Palette moved from vermilion to the reference's black + gold: dark `--accent #f5c84b`, light `--accent #e0aa26`, ink text on gold `--accent-ink #17130a`; links dark `#f5c84b` / light `#8a5a05`; profile hero, seal gradient, goal/week bars, rank numbers, active dot and reader aura remapped to the gold family.
+- Primaries are flat solid gold capsules (no gloss, no glow): `.btn-demo`, `.btn`, `.me-pill--fill` (re-declared after the base `.me-pill` glass rule so it wins), `.trend-cta` (52px / 700), `.reader-listen`; play discs (`np-main`, `player-btn`) and `.comm-shorts-badge` are flat gold too. Saved seal / saved Shorts action use gold fill with ink glyphs; the profile monogram is ink on the gold seal ring.
+- Secondaries are restrained frosted glass: `--gl-fill` with `blur(20px) saturate(2.1)` and stacked directional rims (lit top-left, shaded bottom-right, 1px ring, low shadow) instead of a broad top sheen; label secondaries are capsules, icon controls stay discs; chips stay 10px tags; `np-pill` / reader controls follow their palettes.
+- Home hero: copy centered on the art (title, byline, one 12.5px meta line) with the gold pill and the dots centered under it (bottom 12px); the kicker is removed; the scrim pool is centered at the bottom of the poster in both themes.
+- Poster rhythm: Latest updates is a 3-up rail (`calc((100vw - 40px - 20px)/3)`, 10px gaps) and the Browse grid uses 10px column gaps (18px rows), matching the reference's even poster spacing.
+- Smoke allow-list documents the `.acct-mono` gradient false positive; smoke passes 16/16; manifest screenshots refreshed.
+- **Cache.** `sdabnovel-v221` → `sdabnovel-v224`.
