@@ -3755,7 +3755,10 @@ function renderSheet(b){
       </button>
     </div>
     
-    <p class="resume-note">${resumeLine(b.slug)}</p>
+    <div class="sheet-subrow">
+      <p class="resume-note">${resumeLine(b.slug)}</p>
+      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog">Read sample</button>
+    </div>
     <p class="blurb">${synopsis}</p>
     ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
     <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}
@@ -3776,6 +3779,7 @@ function renderSheet(b){
     </div>`;
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
+  inner.querySelector("#drawerRead").addEventListener("click", () => openReader(b.slug, currentChapterNo));
   inner.querySelector("#drawerPlay").addEventListener("click", () => {
     if (player && player.slug === b.slug) setPlaying(true);
     else startDemo(b.slug, currentChapterNo, true);
@@ -4300,6 +4304,97 @@ document.addEventListener("keydown", e => {
   const short = currentShort || shortsFeed.querySelector(".short");
   const target = down ? short?.nextElementSibling : short?.previousElementSibling;
   if (target) target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+});
+
+/* ---------- sample reader: chapter opening in book typography with
+   text-size and paper/sepia/night themes, saved on this device ---------- */
+const reader = document.getElementById("reader");
+const readerScroll = document.getElementById("readerScroll");
+const readerRun = document.getElementById("readerRun");
+const readerChapter = document.getElementById("readerChapter");
+const readerChTitle = document.getElementById("readerChTitle");
+const readerPassage = document.getElementById("readerPassage");
+const readerPos = document.getElementById("readerPos");
+const readerAa = document.getElementById("readerAa");
+const readerPanel = document.getElementById("readerPanel");
+const readerSize = document.getElementById("readerSize");
+const readerTheme = document.getElementById("readerTheme");
+const READER_KEY = "sdabnovel-reader";
+const READER_THEMES = ["paper", "sepia", "night"];
+let readerBook = null, readerChNo = 1;
+function readReaderPrefs(){
+  const fallback = themeRoot.classList.contains("theme-dark") ? "night" : "paper";
+  try {
+    const p = JSON.parse(localStorage.getItem(READER_KEY) || "null") || {};
+    return {
+      theme: READER_THEMES.includes(p.theme) ? p.theme : fallback,
+      size: [0, 1, 2].includes(p.size) ? p.size : 1
+    };
+  } catch { return { theme: fallback, size: 1 }; }
+}
+let readerPrefs = readReaderPrefs();
+function paintReaderPrefs(){
+  reader.dataset.theme = readerPrefs.theme;
+  reader.dataset.size = String(readerPrefs.size);
+  readerSize.querySelectorAll("[data-rsize]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.rsize === readerPrefs.size)));
+  readerTheme.querySelectorAll("[data-rtheme]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rtheme === readerPrefs.theme)));
+}
+function saveReaderPrefs(){
+  try { localStorage.setItem(READER_KEY, JSON.stringify(readerPrefs)); } catch {}
+  paintReaderPrefs();
+}
+function renderReader(){
+  if (!readerBook) return;
+  const b = bySlug[readerBook];
+  const list = chaptersFor(b.slug);
+  readerChNo = Math.min(list.length, Math.max(1, readerChNo || 1));
+  readerRun.textContent = b.t;
+  readerChapter.textContent = "Chapter " + readerChNo;
+  readerChTitle.textContent = list[readerChNo - 1];
+  readerPassage.textContent = quoteFor(b.slug);
+  readerPos.textContent = "Chapter " + readerChNo + " of " + list.length;
+  readerScroll.scrollTop = 0;
+}
+function openReader(slug, chNo){
+  const b = bySlug[slug];
+  if (!b) return;
+  readerBook = slug;
+  readerChNo = chNo || 1;
+  readerPrefs = readReaderPrefs();
+  paintReaderPrefs();
+  readerPanel.hidden = true;
+  readerAa.setAttribute("aria-expanded", "false");
+  renderReader();
+  openSheet(reader);
+  readerScroll.focus({ preventScroll: true });
+}
+readerSize.addEventListener("click", e => {
+  const btn = e.target.closest("[data-rsize]");
+  if (!btn) return;
+  readerPrefs = { ...readerPrefs, size: +btn.dataset.rsize };
+  saveReaderPrefs();
+});
+readerTheme.addEventListener("click", e => {
+  const btn = e.target.closest("[data-rtheme]");
+  if (!btn) return;
+  readerPrefs = { ...readerPrefs, theme: btn.dataset.rtheme };
+  saveReaderPrefs();
+});
+readerAa.addEventListener("click", () => {
+  const show = readerPanel.hidden;
+  readerPanel.hidden = !show;
+  readerAa.setAttribute("aria-expanded", String(show));
+});
+document.getElementById("readerClose").addEventListener("click", () => animateClose(reader));
+reader.addEventListener("cancel", e => { e.preventDefault(); animateClose(reader); });
+reader.addEventListener("click", e => { if (e.target === reader) animateClose(reader); });
+document.getElementById("readerListen").addEventListener("click", () => {
+  if (!readerBook) return;
+  const b = bySlug[readerBook];
+  if (player && player.slug === b.slug) setPlaying(true);
+  else startDemo(b.slug, readerChNo, true);
+  animateClose(reader);
+  openNpFromMini();
 });
 
 /* ---------- install app ---------- */

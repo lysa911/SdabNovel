@@ -1486,3 +1486,11 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Announcements and value text: `jumpChapter` announces "Chapter N of M: title"; the speed pill announces "Speed 1.25×"; `#npRange` gets `aria-valuetext` ("53:00 of 8:08:23") on every paint.
 - Verified with a headless probe against the preview: opener focused, focus enters player, chapter/speed announcements land in `#status`, Tab and Shift+Tab wrap, parked state is inert with dock focus, expand restores inner focus, dismiss returns focus to the trend CTA. Smoke gate 14/14.
 - **Cache.** `sdabnovel-v218` → `sdabnovel-v219`.
+
+## Sample reader: a real reading surface (2026-12-20, v219 → v220)
+
+- New full-screen reader (`dialog.reader`, opened from the details sheet's "Read sample" secondary button beside the resume line): serif book typography (ui-serif / New York / Iowan / Georgia), a slim bar with close + book title + `Aa`, chapter kicker and chapter title, the title's sample line as a drop-capped opening paragraph, hairline "End of sample" mark, and a footer with "Chapter N of M" plus a Listen button that starts playback and opens the player.
+- `Aa` toggles a flat settings panel: text size (Small / Medium / Large → `--r-size` 17/20/23px) and theme (Paper `#f7f2e8`, Sepia `#eee1c9`, Night `#0b0b0d`), persisted in `sdabnovel-reader`; the default theme follows the app theme until a choice is saved. Controls follow the reader palette.
+- Uses `openSheet(reader)`, so Escape / Android back close it and focus returns natively; the scroll container takes focus on open.
+- Checked: night, paper, sepia and large captures at 390, details-sheet entry, audits clean in every reader state; smoke gate extended to 16 checks (reader, reader-panel) and passes 16/16.
+- **Cache.** `sdabnovel-v219` → `sdabnovel-v220`.

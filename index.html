@@ -469,6 +469,51 @@
   </div>
 </dialog>
 
+<dialog class="sheet reader" id="reader" aria-label="Sample reader">
+  <div class="reader-inner">
+    <header class="reader-bar">
+      <button class="reader-btn" id="readerClose" type="button" aria-label="Close reader">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="reader-run" id="readerRun"></span>
+      <button class="reader-btn reader-aa" id="readerAa" type="button" aria-label="Text settings" aria-expanded="false" aria-controls="readerPanel">Aa</button>
+    </header>
+    <div class="reader-panel" id="readerPanel" hidden>
+      <div class="reader-row">
+        <span class="reader-lab">Text size</span>
+        <div class="reader-opts" id="readerSize" role="group" aria-label="Text size">
+          <button type="button" data-rsize="0" aria-pressed="false">Small</button>
+          <button type="button" data-rsize="1" aria-pressed="true">Medium</button>
+          <button type="button" data-rsize="2" aria-pressed="false">Large</button>
+        </div>
+      </div>
+      <div class="reader-row">
+        <span class="reader-lab">Theme</span>
+        <div class="reader-opts" id="readerTheme" role="group" aria-label="Reader theme">
+          <button type="button" data-rtheme="paper" aria-pressed="false">Paper</button>
+          <button type="button" data-rtheme="sepia" aria-pressed="false">Sepia</button>
+          <button type="button" data-rtheme="night" aria-pressed="false">Night</button>
+        </div>
+      </div>
+    </div>
+    <div class="reader-scroll" id="readerScroll" tabindex="-1">
+      <article class="reader-page">
+        <p class="reader-chapter" id="readerChapter"></p>
+        <h2 class="reader-chtitle" id="readerChTitle"></h2>
+        <p class="reader-passage" id="readerPassage"></p>
+        <p class="reader-end">End of sample</p>
+      </article>
+    </div>
+    <footer class="reader-foot">
+      <span class="reader-pos" id="readerPos"></span>
+      <button class="reader-listen" id="readerListen" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+        <span>Listen</span>
+      </button>
+    </footer>
+  </div>
+</dialog>
+
 <p class="sr-only" id="status" role="status"></p>
 
 <script src="app.js"></script>
