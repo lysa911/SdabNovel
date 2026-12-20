@@ -18,6 +18,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
 <link rel="icon" href="assets/icons/icon-192-v2.png" type="image/png" />
 <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon-v2.png" />
+<!-- first Home hero cover: discover it before app.js runs -->
+<link rel="preload" as="image" href="assets/covers/the-martial-unity.webp" type="image/webp" fetchpriority="high" />
 <link rel="stylesheet" href="styles.css" />
 <script>
 (function () {
@@ -262,7 +264,7 @@
     <div class="search-field">
       <label class="search-field-hit" for="searchInput">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>
-        <input id="searchInput" type="search" placeholder="Search titles, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" enterkeyhint="search" />
+        <input id="searchInput" type="search" placeholder="Search titles, authors, genres" aria-label="Search titles, authors, genres" role="combobox" aria-autocomplete="list" aria-controls="searchResults" aria-expanded="false" autocomplete="off" enterkeyhint="search" />
       </label>
       <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M9 9l6 6M15 9 9 15" fill="none" stroke="var(--surface)" stroke-width="1.9" stroke-linecap="round"/></svg>

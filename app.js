@@ -748,14 +748,15 @@ function renderTrend(){
   root.style.setProperty("--home-aura", ranked[0].b.c);
   trendRail.innerHTML = ranked.map(({ b, s }, i) => {
     const chapters = chaptersFor(b.slug).length;
+    const first = i === 0;
     return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c}">
       <button class="trend-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>
-      <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="eager" fetchpriority="high" decoding="async" width="480" height="640" />
+      <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="${first ? "eager" : "lazy"}"${first ? ' fetchpriority="high"' : ""} decoding="async" width="480" height="640" />
       <span class="trend-shade" aria-hidden="true"></span>
       ${FEATHERS}
       <div class="trend-body">
         <p class="trend-kicker">#${i + 1} in ${b.tags[0]}</p>
-        <h3 class="trend-ptitle">${b.t}</h3>
+        <h2 class="trend-ptitle">${b.t}</h2>
         <p class="trend-by">${b.a}</p>
         <p class="trend-pmeta">${s.rating} rating, ${chapters} chapters, ${s.listens} listens</p>
         <button class="trend-cta" type="button" aria-label="Listen now: ${b.t}">

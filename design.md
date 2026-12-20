@@ -1461,3 +1461,12 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - Replaced with a 16-line redirect stub (`meta refresh` + `location.replace("./" + search + hash)` + `noindex`): `/demo.html` and `/demo.html?theme=dark` land on the app Home.
 - Checked in headless Edge (`/demo.html?theme=dark` renders Home in dark) and via curl on the preview server (200, stub served).
 - **Cache.** `sdabnovel-v215` → `sdabnovel-v216`.
+
+## Loading and heading pass (2026-12-20, v216 → v217)
+
+- Preload the first Home hero cover in `<head>` (`assets/covers/the-martial-unity.webp`, `fetchpriority="high"`) so the download starts with CSS/app.js instead of after `renderTrend()` runs. Update the href if the #1 trend book changes.
+- Trend deck art: only slide 1 loads `eager` + `fetchpriority="high"`; slides 2–4 are `loading="lazy"`, so three covers no longer compete with the hero at first paint.
+- Trend panel titles are `<h2 class="trend-ptitle">` instead of `h3`: the first heading on Home is now an h2 like every section head, with no visual change.
+- `#searchInput` has an explicit `aria-label` instead of relying on the placeholder fallback.
+- Checked 390 (audit clean), slide 2 lazy-loads on swipe, 1280 desktop unchanged.
+- **Cache.** `sdabnovel-v216` → `sdabnovel-v217`.
