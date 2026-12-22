@@ -3734,18 +3734,27 @@ function sampleStats(b){
 
 function renderSheet(b){
   const isSaved = savedSlugs.has(b.slug);
+  inner.style.setProperty("--aura", b.c);
   const stats = sampleStats(b);
   const chapterList = chaptersFor(b.slug);
   const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
-    <button class="sheet-close" id="drawerClose" aria-label="Close details">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
-    </button>
+    <div class="sheet-tools">
+      <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
+      </button>
+      <button class="sheet-copy" id="drawerShare" aria-label="Share">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m8 7 4-3.5L16 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 11H5.3A1.8 1.8 0 0 0 3.5 12.8v6.4a1.8 1.8 0 0 0 1.8 1.8h13.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button class="sheet-close" id="drawerClose" aria-label="Close details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+      </button>
+    </div>
     <div class="sheet-hero" style="--aura:${b.c}">
       <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" /></div>
       <div class="sheet-meta">
-        <p class="sheet-tags">${b.tags.join(", ")}</p>
+        <p class="sheet-tags">${b.tags.map(t => `<span>${t}</span>`).join("")}</p>
         <h2 id="bookDetailTitle">${b.t}</h2>
         <p class="sheet-author">${b.a}</p>
       </div>
@@ -3760,18 +3769,12 @@ function renderSheet(b){
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
         Listen
       </button>
-      <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
-      </button>
-      <button class="sheet-copy" id="drawerShare" aria-label="Share">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m8 7 4-3.5L16 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 11H5.3A1.8 1.8 0 0 0 3.5 12.8v6.4a1.8 1.8 0 0 0 1.8 1.8h13.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog" aria-label="Read sample">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.4 5.4 8.3 5 6 5c-.9 0-1.7.1-2.5.3v13c.8-.2 1.6-.3 2.5-.3 2.3 0 4.4.4 6 1.5 1.6-1.1 3.7-1.5 6-1.5.9 0 1.7.1 2.5.3v-13c-.8-.2-1.6-.3-2.5-.3-2.3 0-4.4.4-6 1.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span>Read</span>
       </button>
     </div>
-    
-    <div class="sheet-subrow">
-      <p class="resume-note">${resumeLine(b.slug)}</p>
-      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog">Read sample</button>
-    </div>
+    <p class="resume-note">${resumeLine(b.slug)}</p>
     <p class="blurb">${synopsis}</p>
     ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
     <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}

@@ -7544,3 +7544,156 @@ body.view-home .home-search:hover{ background: transparent; }
 .np-controls{ gap: 30px; }
 .np-skip{ inline-size: 48px; block-size: 48px; }
 .np-skip svg{ inline-size: 25px; block-size: 25px; }
+
+/* ---- v244: modern details sheet (2026-12-22) ----
+   Cover-aura wash, glass chips for tags and stats, Save/Share as toolbar
+   icons beside Close, Listen + Read side by side, resume line beneath. */
+#drawer .sheet-inner{
+  border-radius: 26px 26px 0 0;
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--aura, #f5c84b) 40%, #07080a) 0%, color-mix(in oklab, var(--aura, #f5c84b) 27%, #07080a) 34%, color-mix(in oklab, var(--aura, #f5c84b) 13%, #07080a) 68%, #07080a 100%);
+}
+.theme-light #drawer .sheet-inner{
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--aura, #e0aa26) 32%, #fffdf8) 0%, color-mix(in oklab, var(--aura, #e0aa26) 14%, #fbfaf8) 42%, #f7f5f2 100%);
+}
+#drawer .sheet-grab{ position: relative; background: none; }
+#drawer .sheet-grab span{ background: color-mix(in oklab, var(--ink) 34%, transparent); }
+#drawer .sheet-tools{
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+}
+#drawer .sheet-tools > button{
+  position: static;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 18%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  color: var(--ink);
+  transition: background var(--d-1) var(--ease), transform var(--d-2) var(--spring);
+}
+.theme-light #drawer .sheet-tools > button{
+  background: rgba(255,255,255,.72);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08);
+}
+#drawer .sheet-tools > button:active{ transform: scale(.94); }
+#drawer .sheet-tools svg{
+  inline-size: 19px;
+  block-size: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#drawer .sheet-tools .seal.is-saved{ background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+#drawer .sheet-tools .seal.is-saved svg{ fill: currentColor; stroke: none; }
+
+#drawer .sheet-hero{
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 18px;
+  align-items: end;
+  padding-block-start: 6px;
+}
+#drawer .sheet-art{
+  border-radius: 18px;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 .5px color-mix(in oklab, var(--ink) 16%, transparent), 0 22px 40px -22px rgba(0,0,0,.8);
+}
+.theme-light #drawer .sheet-art{
+  box-shadow: 0 0 0 .5px rgba(0,0,0,.10), 0 18px 32px -20px rgba(0,0,0,.45);
+}
+#drawer .sheet-meta{ padding-block-start: 24px; }
+#drawer .sheet-tags{ display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+#drawer .sheet-tags span{
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 16%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.theme-light #drawer .sheet-tags span{
+  background: rgba(255,255,255,.72);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08);
+}
+#drawer .sheet-meta h2{ margin: 0 0 6px; font-size: 27px; line-height: 1.1; font-weight: 800; letter-spacing: -.032em; }
+#drawer .sheet-author{ font-size: 14.5px; font-weight: 500; }
+
+#drawer .sheet-stats{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#drawer .sheet-stat{
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 16%, transparent);
+}
+.theme-light #drawer .sheet-stat{
+  background: rgba(255,255,255,.72);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08);
+}
+#drawer .sheet-stat + .sheet-stat{ border-inline-start: 0; }
+#drawer .sheet-stat b{ font-size: 15.5px; font-weight: 800; letter-spacing: -.02em; }
+#drawer .sheet-stat span{ font-size: 12px; }
+
+#drawer .sheet-actions{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 20px 10px;
+}
+#drawer .sheet-actions .btn-demo,
+#drawer .sheet-actions .sheet-read{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -.015em;
+}
+#drawer .sheet-actions .btn-demo svg{ inline-size: 17px; block-size: 17px; }
+#drawer .sheet-actions .sheet-read{
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 20%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 700;
+}
+.theme-light #drawer .sheet-actions .sheet-read{
+  background: rgba(255,255,255,.78);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08);
+}
+#drawer .sheet-actions .sheet-read svg{ inline-size: 20px; block-size: 20px; flex: 0 0 auto; }
+#drawer .resume-note{ margin: 0 2px 2px; font-size: 13px; font-weight: 500; }
+#drawer .blurb{ font-size: 15px; line-height: 1.55; margin-block: 14px 8px; color: color-mix(in srgb, var(--ink) 88%, transparent); }
