@@ -7330,6 +7330,28 @@ body.view-home .home-search:hover{ background: transparent; }
 .app-bar .glyph-btn:active{ background: transparent; }
 .app-bar .glyph-btn:active::before{ background: var(--surface-2); }
 
+/* ---- v240: sticky genre tabs (2026-12-22) ----
+   The genre row pins under the app bar while the cover wall scrolls beneath
+   it (webnovel mobile pattern), then leaves with the Browse section. */
+@media (max-width: 959px){
+  #viewHome .genre-tabs{
+    position: sticky;
+    inset-block-start: calc(var(--safe-top, 0px) + 48px);
+    z-index: 20;
+    padding: 6px var(--gutter) 8px;
+    background: color-mix(in oklab, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    box-shadow: 0 1px 0 var(--line-soft);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+/* with Latest updates and Featured gone, Top today takes the full desktop row */
+@media (min-width: 960px){
+  #viewHome #topSec{ grid-column: 1 / -1; }
+}
+
 /* ---- v238: centre the phone search field (2026-12-22) ----
    On <=959px the search field is pinned to the viewport centre instead of
    hugging the brand; the settings button returns to the right edge. */

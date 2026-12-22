@@ -1431,6 +1431,7 @@ function coverCard(b, s){
 }
 
 function buildShelves(){
+  if (!freshRail) return;
   const shelf = books.map(b => ({ b, s: sampleStats(b) }));
   /* latest updates: up to ten fresh cards, led by one from each lead shelf so
      a single category never fills the rail */
@@ -4560,7 +4561,7 @@ function enableDragScroll(el, snapStep){
   el.addEventListener("pointerup", end);
   el.addEventListener("pointercancel", end);
 }
-enableDragScroll(freshRail);
+if (freshRail) enableDragScroll(freshRail);
 enableDragScroll(genreRail);
 
 /* ?player opens the player straight away, used for layout screenshots */
