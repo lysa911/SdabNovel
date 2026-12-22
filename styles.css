@@ -7779,3 +7779,56 @@ body.view-home .home-search:hover{ background: transparent; }
 }
 #drawer .bc-send:active{ transform: scale(.92); }
 #drawer .bc-send svg{ inline-size: 18px; block-size: 18px; }
+
+/* ---- v246: bare sheet header, card comments, chapters picker (2026-12-22) ----
+   Details header loses the glass circles: bare chevron-down left, bare Bookmark
+   and Share icons right (saved icon turns gold), no grab bar. Comments become
+   soft cards. The chapters sheet (toc) gets the aura wash and a picker mode. */
+#drawer .sheet-grab{ block-size: 10px; margin-block-end: 0; }
+#drawer .sheet-grab span{ display: none; }
+#drawer .sheet-tools{ top: 10px; inset-inline: 10px; }
+#drawer .sheet-tools > button{
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--ink);
+}
+.theme-light #drawer .sheet-tools > button{
+  background: transparent;
+  box-shadow: none;
+}
+#drawer .sheet-tools > button:active{ background: color-mix(in oklab, var(--ink) 10%, transparent); }
+.theme-light #drawer .sheet-tools > button:active{ background: rgba(0,0,0,.06); }
+#drawer .sheet-tools svg{ inline-size: 22px; block-size: 22px; stroke-width: 1.9; }
+#drawer .sheet-tools .seal.is-saved{ background: transparent; color: var(--link); box-shadow: none; }
+#drawer .sheet-tools .seal.is-saved svg{ fill: currentColor; stroke: none; }
+#drawer .sheet-hero{ padding-block-start: 44px; }
+
+/* comments as soft cards */
+#drawer .bc-list{ gap: 8px; }
+#drawer .bc-item{
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 12%, transparent);
+}
+.theme-light #drawer .bc-item{ background: rgba(255,255,255,.62); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.07); }
+#drawer .bc-ava{ inline-size: 28px; block-size: 28px; font-size: 12px; }
+#drawer .bc-head small{ margin-inline-start: auto; }
+
+/* chapters sheet: aura wash + picker mode */
+#toc .toc-inner{
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--aura, #f5c84b) 34%, #07080a) 0%, color-mix(in oklab, var(--aura, #f5c84b) 20%, #07080a) 38%, color-mix(in oklab, var(--aura, #f5c84b) 8%, #07080a) 70%, #07080a 100%);
+}
+.theme-light #toc .toc-inner{
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--aura, #e0aa26) 30%, #fffdf8) 0%, color-mix(in oklab, var(--aura, #e0aa26) 12%, #fbfaf8) 44%, #f7f5f2 100%);
+}
+#toc .sheet-grab{ position: relative; background: none; }
+#toc.is-picker .toc-bookmark,
+#toc.is-picker .toc-sub,
+#toc.is-picker .bm-list{ display: none; }

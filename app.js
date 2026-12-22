@@ -2227,6 +2227,7 @@ if (tocBookmark){
   });
 }
 let listBuiltFor = "";
+let tocPickerSlug = null;
 let scrubbing = false;
 let timerMin = 0;
 let timerEnd = 0;
@@ -2366,7 +2367,7 @@ function paintPlayer(){
     }
   }
 
-  if (toc.open){
+  if (toc.open && !tocPickerSlug){
     if (listBuiltFor !== player.slug){
       listBuiltFor = player.slug;
       npList.innerHTML = meta.chapters.map(c => `
@@ -3143,6 +3144,10 @@ np.addEventListener("keydown", e => {
 np.addEventListener("cancel", e => { e.preventDefault(); closeNpToMini(); });
 
 toc.addEventListener("close", () => {
+  if (tocPickerSlug){
+    tocPickerSlug = null;
+    toc.classList.remove("is-picker");
+  }
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
@@ -3672,6 +3677,9 @@ npRange.addEventListener("change", () => {
 
 npToc.addEventListener("click", () => {
   if (!player) return;
+  tocPickerSlug = null;
+  toc.classList.remove("is-picker");
+  toc.style.setProperty("--aura", bySlug[player.slug].c);
   openSheet(toc);
   paintPlayer();
   const row = npList.querySelector(".np-ch.is-now");
@@ -3841,33 +3849,11 @@ function renderSheet(b){
       </form>
     </section>
     ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
-    <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}
-    <h3 class="sub-head">Sample chapters</h3>
-    <div class="chapter-list">
-      ${chapterList.map((c, i) => {
-        const no = i + 1;
-        const now = currentBook.slug === b.slug && currentChapterNo === no;
-        return `
-        <div class="chapter-wrap">
-          <span class="chapter-bm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>
-          <button class="chapter ${now ? "is-now" : ""}" data-chapter="${no}" data-chapter-name="${c}" aria-label="Select sample chapter ${no}: ${c}. Swipe left to bookmark" ${now ? 'aria-current="true"' : ""}>
-            <span class="chapter-no">${no}</span>
-            <span class="chapter-name">${c}</span>
-          </button>
-        </div>`;
-      }).join("")}
-    </div>`;
+    <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}`;
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
   inner.querySelector("#drawerRead").addEventListener("click", () => openReader(b.slug, currentChapterNo));
-  inner.querySelector("#drawerPlay").addEventListener("click", () => {
-    if (player && player.slug === b.slug) setPlaying(true);
-    else startDemo(b.slug, currentChapterNo, true);
-    animateClose(drawer);
-    /* the drawer steps aside while the surface itself grows out of the bar,
-       instead of a full-screen player sliding up behind it */
-    openNpFromMini();
-  });
+  inner.querySelector("#drawerPlay").addEventListener("click", () => openChapterPicker(b));
   inner.querySelector("#drawerSave").addEventListener("click", () => {
     const nowSaved = toggleSaved(b.slug);
     const seal = inner.querySelector("#drawerSave");
@@ -4001,6 +3987,42 @@ function renderSheet(b){
       navigator.vibrate?.(6);
     });
   }
+}
+
+function buildTocRows(slug, pickMode){
+  const meta = metaFor(slug);
+  npList.innerHTML = meta.chapters.map(c => `
+    <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 8)}">
+      <span class="np-ch-fill" aria-hidden="true"></span>
+      <span class="np-ch-no">${c.no}</span>
+      <span class="np-ch-name">${c.t}</span>
+      <span class="np-ch-dur">${fmt(c.dur)}</span>
+    </button>`).join("");
+  npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
+    const no = +row.dataset.ch;
+    if (pickMode){
+      tocPickerSlug = null;
+      startDemo(slug, no, true);
+      animateClose(toc);
+      if (drawer.open) animateClose(drawer);
+      openNpFromMini();
+    } else {
+      seek(metaFor(player.slug).chapters[no - 1].start);
+      if (!player.playing) setPlaying(true);
+      animateClose(toc);
+    }
+  }));
+}
+function openChapterPicker(b){
+  if (!b) return;
+  tocPickerSlug = b.slug;
+  listBuiltFor = "";
+  toc.classList.add("is-picker");
+  toc.style.setProperty("--aura", b.c);
+  const meta = metaFor(b.slug);
+  tocMeta.textContent = `${b.t}, ${meta.chapters.length} chapters`;
+  buildTocRows(b.slug, true);
+  openSheet(toc);
 }
 
 function openDrawer(b){
