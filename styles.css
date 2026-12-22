@@ -8375,3 +8375,17 @@ body.view-home .home-search:hover{ background: transparent; }
   .np-seek{ margin-block-start: 4px; }
   .np-controls{ margin-block-start: 6px; margin-block-end: 14px; }
 }
+
+/* ---- v254: details sheet spring + swipe-anywhere dismiss (2026-12-23) ----
+   The details sheet is driven by a JS spring on one transform (the dialog),
+   so open, close and a drag release share one motion and keep the finger's
+   speed; CSS transitions are off for this dialog or per-frame transforms
+   would be re-eased. The hero no longer pins touch-action so it scrolls like
+   the rest of the sheet while a downward pull at the top drags the sheet. */
+#drawer,
+#drawer[open]{ transition: none; }
+#drawer::backdrop,
+#drawer[open]::backdrop{ transition: none; }
+#drawer.is-moving{ will-change: transform; }
+#drawer.is-dragging .sheet-inner{ user-select: none; -webkit-user-select: none; }
+#drawer .sheet-hero{ touch-action: pan-y; }

@@ -302,7 +302,7 @@ function hardCloseDialog(dialog){
     np.style.removeProperty("--npdrag");
     np.style.removeProperty("--npprog");
   }
-  if (dialog === drawer) resetSheetOffset();
+  if (dialog === drawer) drawerReset();
   if (dialog === toc){
     tocPickerSlug = null;
     toc.classList.remove("is-picker");
@@ -345,6 +345,7 @@ window.addEventListener("popstate", ev => {
 });
 function animateClose(dialog, ms = 260){
   if (!dialog.open) return;
+  if (dialog === drawer){ requestCloseDrawer(); return; }
   if (reduceMotion){ closeSheet(dialog); return; }
   dialog.classList.add("is-closing");
   clearTimeout(dialog.__closeTimer);
@@ -4259,12 +4260,9 @@ function openDrawer(b){
   if (!b) return;
   if (currentBook.slug !== b.slug){ currentBook = b; currentChapterNo = 1; }
   drawer.dataset.slug = b.slug;
-  drawer.classList.remove("is-dragging", "is-springing", "is-closing");
-  drawer.style.removeProperty("--drag");
-  drawer.style.removeProperty("--bd");
+  const wasOpen = drawer.open;
   renderSheet(b);
   openSheet(drawer);
-  resetSheetOffset();
   rememberOpened(b.slug);
   renderHomeRows();
   /* land inside the sheet rather than on its close glyph: focusing a button makes
@@ -4272,10 +4270,30 @@ function openDrawer(b){
      reaches that same control in order */
   if (inner.tabIndex < 0) inner.tabIndex = -1;
   inner.focus({ preventScroll: true });
+  drawerSpringStop();
+  drawerMeasure();
+  if (!wasOpen){
+    drawerP = 0;
+    drawerPaint(0);
+    drawerSpringTo(1, 0);
+  } else if (drawerP < 1){
+    /* caught while closing: spring back up from where the sheet is */
+    drawerPaint(drawerP);
+    drawerSpringTo(1, 0);
+  } else {
+    drawerPaint(1);
+  }
 }
 
+function closeDrawerNow(){
+  closeSheet(drawer);
+  drawerReset();
+}
 function requestCloseDrawer(){
-  animateClose(drawer);
+  if (!drawer.open) return;
+  if (drawerSpring && drawerSpring.to === 0) return;
+  drawerMeasure();
+  drawerSpringTo(0, 0, closeDrawerNow);
 }
 
 drawer.addEventListener("cancel", e => {
@@ -4288,8 +4306,7 @@ drawer.addEventListener("close", () => {
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";
   }
-  drawer.classList.remove("is-dragging", "is-closing");
-  resetSheetOffset();
+  drawerReset();
   if (new URLSearchParams(location.search).has("book")){
     const u = new URL(location.href);
     u.searchParams.delete("book");
@@ -4300,82 +4317,244 @@ drawer.addEventListener("click", e => {
   if (e.target === drawer) requestCloseDrawer();
 });
 
-/* Drag the grabber: two detents (full ↔ half) with a spring snap; a long
-   downward pull (or a downward fling past the half point) dismisses. */
+/* Details sheet motion: one spring, swipe down anywhere.
+   The dialog is the only moving layer: a rAF spring writes one translate and the
+   backdrop's dim, so open, close and a drag release are the same motion and a
+   release keeps the finger's speed. A downward pull anywhere on the sheet
+   (outside controls and horizontal rails) drags it once the scroll is at the
+   top; past a third of the travel or a quick flick it dismisses, otherwise it
+   springs back to rest. */
+let drawerP = 1;
+let drawerTravel = 0;
+let drawerSpring = null;
+let drawerLastY = "";
+let drawerLastBd = "";
+function drawerMeasure(){
+  drawerTravel = Math.max(1, drawer.offsetHeight || inner.offsetHeight || Math.round(window.innerHeight * .6));
+}
+function drawerPaint(p){
+  const q = Math.max(0, Math.min(1, p));
+  const y = Math.round((1 - q) * drawerTravel * 100) / 100;
+  if (y !== drawerLastY){
+    drawerLastY = y;
+    drawer.style.transform = `translate3d(0, ${y}px, 0)`;
+  }
+  const bd = q.toFixed(3);
+  if (bd !== drawerLastBd){
+    drawerLastBd = bd;
+    drawer.style.setProperty("--bd", bd);
+  }
+}
+function drawerSpringStop(){
+  if (!drawerSpring) return;
+  drawerSpring.stop = true;
+  cancelAnimationFrame(drawerSpring.raf);
+  clearTimeout(drawerSpring.timer);
+  drawerSpring = null;
+  drawer.classList.remove("is-moving");
+}
+function drawerSpringTo(to, v, end){
+  drawerSpringStop();
+  if (reduceMotion){
+    drawerP = to;
+    drawerPaint(to);
+    if (end) end();
+    return;
+  }
+  drawer.classList.add("is-moving");
+  const dur = (to ? .40 : .36) * (MOTION_SLOW || 1);
+  const w = 2 * Math.PI / dur;
+  const k = w * w;
+  /* critically damped: a bottom sheet that overshoots its dock would flash the
+     page under its bottom edge */
+  const c = 2 * w;
+  let x = drawerP, vel = v, last = performance.now();
+  const sp = { raf: 0, timer: 0, stop: false, to };
+  drawerSpring = sp;
+  /* rAF is the clock, with a timer fallback: a hidden tab or a headless capture
+     (where animation frames never fire) still lands the sheet instead of
+     leaving it parked below the screen */
+  const arm = () => {
+    let fired = false;
+    sp.raf = requestAnimationFrame(() => {
+      if (fired || sp.stop) return;
+      fired = true;
+      clearTimeout(sp.timer);
+      tick(performance.now());
+    });
+    sp.timer = setTimeout(() => {
+      if (fired || sp.stop) return;
+      fired = true;
+      cancelAnimationFrame(sp.raf);
+      tick(performance.now());
+    }, 48);
+  };
+  const tick = now => {
+    if (sp.stop) return;
+    let dt = Math.min(.064, (now - last) / 1000);
+    last = now;
+    let landed = false;
+    while (dt > 0 && !landed){
+      const h = Math.min(1 / 240, dt);
+      dt -= h;
+      vel += (-k * (x - to) - c * vel) * h;
+      x += vel * h;
+      if (to === 1 ? x >= 1 : x <= 0) landed = true;
+    }
+    if (landed) x = to;
+    drawerP = x;
+    drawerPaint(x);
+    if (landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02)){
+      drawerSpring = null;
+      drawer.classList.remove("is-moving");
+      drawerP = to;
+      drawerPaint(to);
+      if (end) end();
+      return;
+    }
+    arm();
+  };
+  arm();
+}
+function drawerReset(){
+  drawerSpringStop();
+  drawerP = 1;
+  drawer.classList.remove("is-dragging");
+  drawer.style.removeProperty("transform");
+  drawer.style.removeProperty("--bd");
+  drawerLastY = "";
+  drawerLastBd = "";
+}
+
 let sheetDrag = null;
-let sheetOffset = 0;
-function sheetHalfPx(){ return Math.round(Math.min(window.innerHeight * .34, 320)); }
-function applySheetOffset(px, animate){
-  sheetOffset = Math.max(0, px);
-  drawer.classList.toggle("is-half", sheetOffset > sheetHalfPx() * .5);
-  drawer.classList.toggle("is-springing", !!animate);
-  drawer.style.setProperty("--drag", sheetOffset.toFixed(1) + "px");
-  drawer.style.setProperty("--bd", Math.max(.25, 1 - sheetOffset / (window.innerHeight * .8)).toFixed(3));
-  if (animate) setTimeout(() => drawer.classList.remove("is-springing"), 360);
+const SHEET_DRAG_SKIP = "button, a, input, textarea, select, label, .mini-rail, .chapter-wrap";
+function sheetDragStart(src, id, x, y, target){
+  if (sheetDrag) return;
+  if (!target || target.closest(SHEET_DRAG_SKIP)) return;
+  sheetDrag = { src, id, x, y, lastY: y, lastT: performance.now(), v: null, active: false, base: drawerP, dy: 0, p: drawerP };
 }
-function resetSheetOffset(){
-  sheetOffset = 0;
-  drawer.classList.remove("is-half", "is-springing");
-  drawer.style.removeProperty("--drag");
-  drawer.style.setProperty("--bd", "1");
+function sheetDragLock(d, y){
+  d.active = true;
+  drawerSpringStop();
+  drawerMeasure();
+  /* the pull starts from where it locks: a hand-off from a scroll that reached
+     the top mid-gesture must not hand the sheet the whole gesture's distance */
+  d.y = y;
+  d.lastY = y;
+  d.lastT = performance.now();
+  d.v = null;
+  d.base = drawerP;
+  drawer.classList.add("is-dragging");
+  try { window.getSelection()?.removeAllRanges(); } catch {}
 }
+function sheetDragMove(d, y){
+  const now = performance.now();
+  const inst = (y - d.lastY) / Math.max(16, now - d.lastT);
+  d.v = d.v == null ? inst : d.v * .6 + inst * .4;
+  d.lastY = y;
+  d.lastT = now;
+  const H = drawerTravel;
+  const raw = Math.max(0, y - d.y);
+  /* past the travel the sheet keeps moving but slows: a long pull reads as the
+     surface resisting instead of hitting a wall */
+  const eff = raw < H ? raw : H + (raw - H) * .25;
+  d.dy = eff;
+  d.p = Math.max(0, d.base - eff / H);
+  drawerP = d.p;
+  drawerPaint(d.p);
+}
+function sheetDragEnd(d){
+  if (!d.active) return;
+  drawer.classList.remove("is-dragging");
+  drawerP = d.p;
+  drawerPaint(d.p);
+  const H = drawerTravel || 1;
+  /* a finger that rested before letting go has no speed to hand over */
+  const idle = performance.now() - d.lastT;
+  const vraw = d.v == null ? 0 : (idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v);
+  const q = 1 - drawerP;
+  const dismiss = q > .32 || (q > .12 && vraw > .6);
+  const v = Math.max(-3.2, Math.min(3.2, -(vraw * 1000) / H));
+  if (dismiss){
+    navigator.vibrate?.(10);
+    const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); };
+    document.addEventListener("click", swallow, true);
+    setTimeout(() => document.removeEventListener("click", swallow, true), 400);
+    drawerSpringTo(0, v, closeDrawerNow);
+  } else {
+    drawerSpringTo(1, v, null);
+  }
+}
+
+/* touch: a non-passive touchmove decides whether this gesture belongs to the
+   sheet (downward pull at the top) or to the scroller (everything else) */
+function touchById(list, id){
+  for (const t of list) if (t.identifier === id) return t;
+  return null;
+}
+inner.addEventListener("touchstart", e => {
+  if (e.touches.length !== 1){ sheetDrag = null; return; }
+  const t = e.touches[0];
+  sheetDragStart("touch", t.identifier, t.clientX, t.clientY, e.target);
+}, { passive: true });
+inner.addEventListener("touchmove", e => {
+  const d = sheetDrag;
+  if (!d || d.src !== "touch") return;
+  if (e.touches.length > 1){ sheetDrag = null; return; }
+  const t = touchById(e.changedTouches, d.id) || touchById(e.touches, d.id);
+  if (!t) return;
+  if (!d.active){
+    const dx = t.clientX - d.x, dy = t.clientY - d.y;
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)){ sheetDrag = null; return; }
+    if (dy <= 6 || dy <= Math.abs(dx)) return;
+    /* scrolled content scrolls up first; once it reaches the top a continued
+       pull hands the gesture to the sheet */
+    if (inner.scrollTop > 0) return;
+    if (e.cancelable) e.preventDefault();
+    sheetDragLock(d, t.clientY);
+  } else if (e.cancelable){
+    e.preventDefault();
+  }
+  sheetDragMove(d, t.clientY);
+}, { passive: false });
+function endTouchDrag(e){
+  const d = sheetDrag;
+  if (!d || d.src !== "touch") return;
+  if (!touchById(e.changedTouches, d.id)) return;
+  sheetDrag = null;
+  sheetDragEnd(d);
+}
+inner.addEventListener("touchend", endTouchDrag, { passive: true });
+inner.addEventListener("touchcancel", endTouchDrag, { passive: true });
+
+/* mouse/pen: pointer events; touch is handled above so the scroller stays native */
 inner.addEventListener("pointerdown", e => {
-  const onGrab = e.target.closest(".sheet-grab");
-  // the cover hero works as a second grabber while the sheet sits at its top
-  const onHero = !onGrab && sheetOffset <= 0 && inner.scrollTop <= 0 &&
-    e.target.closest(".sheet-hero") && !e.target.closest("button, a");
-  if (!onGrab && !onHero) return;
+  if (e.pointerType === "touch") return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
-  sheetDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, lastT: performance.now(), start: sheetOffset, dy: 0, v: 0, active: false };
-  try { e.target.setPointerCapture(e.pointerId); } catch {}
+  sheetDragStart("pointer", e.pointerId, e.clientX, e.clientY, e.target);
 });
 inner.addEventListener("pointermove", e => {
   const d = sheetDrag;
-  if (!d || e.pointerId !== d.pid) return;
-  const total = e.clientY - d.y;
+  if (!d || d.src !== "pointer" || e.pointerId !== d.id) return;
   if (!d.active){
-    if (Math.abs(total) < 6 || Math.abs(total) <= Math.abs(e.clientX - d.x)) return;
-    d.active = true;
-    drawer.classList.remove("is-springing", "is-closing");
-    drawer.classList.add("is-dragging");
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)){ sheetDrag = null; return; }
+    if (dy <= 6 || dy <= Math.abs(dx)) return;
+    if (inner.scrollTop > 0) return;
+    sheetDragLock(d, e.clientY);
+    try { inner.setPointerCapture(e.pointerId); } catch {}
   }
   e.preventDefault();
-  const now = performance.now();
-  d.v = (e.clientY - d.lastY) / Math.max(16, now - d.lastT);
-  d.lastY = e.clientY;
-  d.lastT = now;
-  let px = d.start + total;
-  const half = sheetHalfPx();
-  if (px < 0) px *= .35;
-  if (px > half + 120) px = half + 120 + (px - half - 120) * .35;
-  d.dy = px;
-  drawer.style.setProperty("--drag", px.toFixed(1) + "px");
-  drawer.style.setProperty("--bd", Math.max(.15, 1 - px / (window.innerHeight * .8)).toFixed(3));
+  sheetDragMove(d, e.clientY);
 });
-function endSheetDrag(e){
+function endPointerDrag(e){
   const d = sheetDrag;
-  if (!d || e.pointerId !== d.pid) return;
+  if (!d || d.src !== "pointer" || e.pointerId !== d.id) return;
   sheetDrag = null;
-  if (!d.active) return;
-  drawer.classList.remove("is-dragging");
-  const half = sheetHalfPx();
-  const dismiss = d.dy > half + 120 || (d.dy > half + 60 && d.v > .9);
-  if (dismiss && !reduceMotion){
-    drawer.classList.add("is-closing");
-    clearTimeout(drawer.__closeTimer);
-    drawer.__closeTimer = setTimeout(() => closeSheet(drawer), 260);
-  } else if (dismiss){
-    closeSheet(drawer);
-  } else {
-    let target;
-    if (d.v < -.35) target = 0;
-    else if (d.v > .35) target = half;
-    else target = d.dy > half / 2 ? half : 0;
-    applySheetOffset(target, !reduceMotion);
-  }
+  sheetDragEnd(d);
 }
-inner.addEventListener("pointerup", endSheetDrag);
-inner.addEventListener("pointercancel", endSheetDrag);
+inner.addEventListener("pointerup", endPointerDrag);
+inner.addEventListener("pointercancel", endPointerDrag);
 
 /* every regular sheet pulls down by its grabber and springs back or dismisses */
 function bindSheetDismissDrag(dialog){
