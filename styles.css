@@ -7352,6 +7352,142 @@ body.view-home .home-search:hover{ background: transparent; }
   #viewHome #topSec{ grid-column: 1 / -1; }
 }
 
+/* ---- v242: minimal audiobook player, reference-style (2026-12-22) ----
+   Full-bleed cover melting into a deep cover-aura wash, Cover/Text tabs in
+   the top bar, bold title + chips + quote, plain icon action row, slim
+   scrubber flanked by 15s skips, big frosted play disc. */
+.np-plate{
+  background:
+    radial-gradient(130% 72% at 50% 0%, color-mix(in oklab, var(--aura, #f5c84b) 68%, #07070a) 0%, color-mix(in oklab, var(--aura, #f5c84b) 54%, #07070a) 24%, color-mix(in oklab, var(--aura, #f5c84b) 38%, #07070a) 46%, color-mix(in oklab, var(--aura, #f5c84b) 22%, #07070a) 66%, color-mix(in oklab, var(--aura, #f5c84b) 8%, #07070a) 84%, #060608 100%);
+}
+.theme-light .np-plate{
+  background:
+    radial-gradient(130% 72% at 50% 0%, color-mix(in oklab, var(--aura, #e0aa26) 42%, #ffffff) 0%, color-mix(in oklab, var(--aura, #e0aa26) 24%, #ffffff) 30%, color-mix(in oklab, var(--aura, #e0aa26) 10%, #fbfaf8) 56%, #f7f5f2 86%);
+}
+.np-pages{
+  inline-size: 100vw;
+  margin-inline: calc(50% - 50vw);
+  block-size: clamp(250px, 42vh, 420px);
+  margin-block-start: 8px;
+  padding-block-end: 0;
+  margin-block-end: 0;
+}
+.np-page{ inset: 0; }
+#pageText{ padding-inline: var(--gutter); }
+.np-art{
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+  margin-inline: 0;
+  aspect-ratio: auto;
+  object-fit: cover;
+  object-position: 50% 22%;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 58%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 58%, transparent 100%);
+}
+.theme-light .np-art{ box-shadow: none; }
+
+/* Cover / Text tabs in the top bar (the page dots become labelled tabs) */
+.np-dots{ display: flex; gap: 4px; margin: 0; justify-content: center; }
+.np-dot{
+  position: relative;
+  inline-size: auto;
+  block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+  border-radius: 0;
+  color: color-mix(in srgb, var(--np-ink) 52%, transparent);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.np-dot::before{ inset: 0; }
+.np-dot::after{ content: none; }
+.np-dot.is-on{ color: var(--np-ink); }
+.np-dot.is-on::after{
+  content: "";
+  position: static;
+  inset: auto;
+  translate: none;
+  scale: none;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.np h2{ margin: 14px 0 6px; font-size: 27px; letter-spacing: -.036em; }
+.np-quote{
+  margin: 10px 0 0;
+  inline-size: 100%;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--np-ink) 84%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.np:has(#pageText[aria-hidden="false"]) .np-quote{ visibility: hidden; }
+
+/* plain action row above the scrubber: Timer · Speed · Chapters */
+.np-actions{
+  justify-content: space-around;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-block-start: 12px;
+  padding: 0 2px;
+}
+.np-pill{
+  gap: 7px;
+  min-block-size: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: color-mix(in srgb, var(--np-ink) 88%, transparent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.np-pill svg{ inline-size: 18px; block-size: 18px; opacity: .9; }
+.np-pill:active{ background: color-mix(in srgb, var(--np-ink) 10%, transparent); }
+
+/* scrubber flanked by 15s skips */
+.np-seek{ display: flex; align-items: center; gap: 6px; inline-size: 100%; margin-block-start: 10px; }
+.np-seek .np-range{ flex: 1 1 auto; inline-size: auto; min-inline-size: 0; margin: 0; }
+.np-skip15{
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--np-ink) 88%, transparent);
+}
+.np-skip15 svg{ inline-size: 27px; block-size: 27px; }
+.np-skip15-n{
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-block-start: 1px;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+}
+.np-skip15:active{ background: color-mix(in srgb, var(--np-ink) 10%, transparent); }
+.np-times{ margin-block-start: -4px; padding-inline: 50px; }
+
 /* ---- v238: centre the phone search field (2026-12-22) ----
    On <=959px the search field is pinned to the viewport centre instead of
    hugging the brand; the settings button returns to the right edge. */

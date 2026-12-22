@@ -281,7 +281,10 @@
       <button class="np-icon" id="npClose" aria-label="Close player">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <span class="np-grab" aria-hidden="true"></span>
+      <div class="np-dots" id="npDots">
+        <button class="np-dot is-on" data-page="0" aria-label="Show cover" aria-pressed="true"><span>Cover</span></button>
+        <button class="np-dot" data-page="1" aria-label="Show text" aria-pressed="false"><span>Text</span></button>
+      </div>
       <span class="np-icon" aria-hidden="true"></span>
     </div>
     <div class="np-pages" id="npPages">
@@ -294,26 +297,9 @@
         <p class="np-note">Sample narration</p>
       </div>
     </div>
-    <div class="np-dots" id="npDots">
-      <button class="np-dot is-on" data-page="0" aria-label="Show poster" aria-pressed="true"></button>
-      <button class="np-dot" data-page="1" aria-label="Show text" aria-pressed="false"></button>
-    </div>
     <h2 id="npTitle"></h2>
     <p class="np-author"><span id="npAuthor"></span><span class="np-sep" aria-hidden="true">,</span><span id="npChapter"></span></p>
-    <input class="np-range" id="npRange" type="range" min="0" max="100" value="0" step="1" aria-label="Playback position" />
-    <div class="np-times"><span id="npPos">0:00</span><span id="npDur"></span></div>
-    <div class="np-controls">
-      <button class="np-skip" id="npPrevCh" aria-label="Previous chapter">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 5.5 9.5 12 19 18.5Z" fill="currentColor"/></svg>
-      </button>
-      <button class="np-main" id="npPlay" aria-label="Play">
-        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h2.5v14H8.5zM13 5h2.5v14H13z" fill="currentColor" stroke="none"/></svg>
-      </button>
-      <button class="np-skip" id="npNextCh" aria-label="Next chapter">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.5 14.5 12 5 18.5Z" fill="currentColor"/></svg>
-      </button>
-    </div>
+    <p class="np-quote" id="npQuote"></p>
     <div class="np-actions">
       <button class="np-pill" id="npTimer" aria-label="Sleep timer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -326,6 +312,30 @@
       <button class="np-pill" id="npToc" aria-haspopup="dialog" aria-label="Chapters">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <span>Chapters</span>
+      </button>
+    </div>
+    <div class="np-seek">
+      <button class="np-skip15" id="npBack15" type="button" aria-label="Back 15 seconds">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 1-6.3 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M5.6 4.6v4.6h4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="np-skip15-n" aria-hidden="true">15</span>
+      </button>
+      <input class="np-range" id="npRange" type="range" min="0" max="100" value="0" step="1" aria-label="Playback position" />
+      <button class="np-skip15" id="npFwd15" type="button" aria-label="Forward 15 seconds">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7 7 0 1 0 6.3 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18.4 4.6v4.6h-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="np-skip15-n" aria-hidden="true">15</span>
+      </button>
+    </div>
+    <div class="np-times"><span id="npPos">0:00</span><span id="npDur"></span></div>
+    <div class="np-controls">
+      <button class="np-skip" id="npPrevCh" aria-label="Previous chapter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 5.5 9.5 12 19 18.5Z" fill="currentColor"/></svg>
+      </button>
+      <button class="np-main" id="npPlay" aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h2.5v14H8.5zM13 5h2.5v14H13z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button class="np-skip" id="npNextCh" aria-label="Next chapter">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.5 14.5 12 5 18.5Z" fill="currentColor"/></svg>
       </button>
     </div>
   </div>

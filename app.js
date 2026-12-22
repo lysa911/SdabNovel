@@ -2149,6 +2149,7 @@ const npPages = document.getElementById("npPages");
 const npDots = document.getElementById("npDots");
 const pagePoster = document.getElementById("pagePoster");
 const pageText = document.getElementById("pageText");
+const npQuote = document.getElementById("npQuote");
 const npRange = document.getElementById("npRange");
 const npList = document.getElementById("npList");
 const npPos = document.getElementById("npPos");
@@ -2343,6 +2344,7 @@ function paintPlayer(){
     const quote = quoteFor(b.slug);
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
+    if (npQuote) setText(npQuote, `“${quote}”`);
     const readPct = Math.min(100, Math.max(0, (player.pos - ch.start) / ch.dur * 100));
     npPassageRead.style.setProperty("--read", readPct.toFixed(2) + "%");
     npRange.max = String(Math.round(meta.total));
@@ -3655,6 +3657,8 @@ function jumpChapter(dir){
 }
 document.getElementById("npPrevCh").addEventListener("click", () => jumpChapter(-1));
 document.getElementById("npNextCh").addEventListener("click", () => jumpChapter(1));
+document.getElementById("npBack15").addEventListener("click", () => skip(-15));
+document.getElementById("npFwd15").addEventListener("click", () => skip(15));
 
 npRange.addEventListener("input", () => {
   scrubbing = true;
