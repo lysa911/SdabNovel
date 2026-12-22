@@ -392,7 +392,7 @@ function setView(name, opts){
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
   if (name === "community") renderCommunity();
-  if (name === "profile"){ paintLibUser(); paintProfileShelf(); }
+  if (name === "profile") paintLibUser();
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
   // tabs remember where you were, as on iOS — instant, never smooth
   if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
@@ -1133,15 +1133,8 @@ const libUserEls = {
   ring: document.getElementById("libRing"),
   level: document.getElementById("libLevel"),
   next: document.getElementById("libNext"),
-  goal: document.getElementById("libGoal"),
-  goalValue: document.getElementById("libGoalValue"),
-  bar: document.getElementById("libBarFill"),
-  streak: document.getElementById("libStreakText"),
-  best: document.getElementById("libBest"),
-  days: document.getElementById("libDays"),
   uid: document.getElementById("libUid"),
   streakDays: document.getElementById("libStreakDays"),
-  week: document.querySelector(".acct-week"),
 };
 let libUserLast = "";
 /* the reader's own hue: hashed from the display name, so the seal reads as
@@ -1171,34 +1164,105 @@ function fmtListened(sec){
   const h = Math.floor(m / 60);
   return h + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
 }
-const profShelf = document.getElementById("profShelf");
-const profShelfRail = document.getElementById("profShelfRail");
-const profEmpty = document.getElementById("profEmpty");
-const meHeroArt = document.getElementById("meHeroArt");
-function paintProfileShelf(){
-  if (!profShelf || !profShelfRail) return;
-  const saved = books.filter(b => savedSlugs.has(b.slug));
-  if (meHeroArt){
-    const art = saved[0] || books[0];
-    const src = C + art.slug + ".webp";
-    if (meHeroArt.getAttribute("src") !== src) meHeroArt.src = src;
-  }
-  profShelfRail.hidden = saved.length === 0;
-  if (profEmpty) profEmpty.hidden = saved.length !== 0;
-  const sig = saved.map(b => b.slug).join(",");
-  if (profShelfRail.dataset.sig === sig) return;
-  profShelfRail.dataset.sig = sig;
-  profShelfRail.innerHTML = "";
-  saved.slice(0, 6).forEach(b => {
-    const el = document.createElement("button");
-    el.type = "button";
-    el.className = "prof-shelf-card";
-    el.dataset.slug = b.slug;
-    el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
-    el.innerHTML = `<img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />`;
-    el.addEventListener("click", () => openDrawer(b));
-    profShelfRail.appendChild(el);
+/* ---------- Top 4: four pinned favourites on the profile (Letterboxd-style) ---------- */
+const TOP4_KEY = "sdabnovel-top4";
+const top4Grid = document.getElementById("top4Grid");
+const top4Sheet = document.getElementById("top4Sheet");
+const top4PickGrid = document.getElementById("top4PickGrid");
+const top4PickMeta = document.getElementById("top4PickMeta");
+const top4Remove = document.getElementById("top4Remove");
+let top4Slot = -1;
+function readTop4(){
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(TOP4_KEY) || "null"); } catch {}
+  if (Array.isArray(saved)) return [0, 1, 2, 3].map(i => bySlug[saved[i]] ? saved[i] : "");
+  return [...savedSlugs].filter(s => bySlug[s]).slice(0, 4).concat(["", "", "", ""]).slice(0, 4);
+}
+function writeTop4(list){
+  try { localStorage.setItem(TOP4_KEY, JSON.stringify(list)); } catch { announce("Storage is full, Top 4 not saved"); }
+  paintTop4();
+}
+function paintTop4(){
+  if (!top4Grid) return;
+  const list = readTop4();
+  top4Grid.innerHTML = "";
+  list.forEach((slug, i) => {
+    const b = bySlug[slug];
+    const wrap = document.createElement("div");
+    wrap.className = "top4-slot-wrap";
+    if (b){
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "top4-slot";
+      btn.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+      const img = document.createElement("img");
+      img.src = C + slug + ".webp"; img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
+      btn.appendChild(img);
+      btn.addEventListener("click", () => openDrawer(b));
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "top4-pick";
+      pick.setAttribute("aria-label", `Change Top 4 book ${i + 1}`);
+      pick.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0 0-3L17 5a2.1 2.1 0 0 0-3 0L3.5 15.5V20Z"/><path d="M12.5 6.5 17.5 11.5"/></svg>`;
+      pick.addEventListener("click", () => openTop4Picker(i));
+      wrap.append(btn, pick);
+    } else {
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "top4-slot is-empty";
+      add.setAttribute("aria-label", `Add a book to Top 4 slot ${i + 1}`);
+      add.innerHTML = `<span class="top4-plus" aria-hidden="true">＋</span><span>Add</span>`;
+      add.addEventListener("click", () => openTop4Picker(i));
+      wrap.appendChild(add);
+    }
+    top4Grid.appendChild(wrap);
   });
+}
+function openTop4Picker(slot){
+  if (!top4Sheet) return;
+  top4Slot = slot;
+  const list = readTop4();
+  const current = list[slot];
+  top4PickMeta.textContent = `Pick a book for slot ${slot + 1} of 4`;
+  top4Remove.hidden = !current;
+  const taken = new Set(list.filter((s, j) => s && j !== slot));
+  top4PickGrid.innerHTML = "";
+  books.forEach(b => {
+    if (taken.has(b.slug)) return;
+    const opt = document.createElement("button");
+    opt.type = "button";
+    opt.className = "top4-opt";
+    opt.setAttribute("aria-pressed", String(b.slug === current));
+    opt.setAttribute("aria-label", b.t + " by " + b.a);
+    const img = document.createElement("img");
+    img.src = C + b.slug + ".webp"; img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
+    const name = document.createElement("span");
+    name.textContent = b.t;
+    opt.append(img, name);
+    opt.addEventListener("click", () => {
+      const cur = readTop4();
+      cur[slot] = b.slug;
+      writeTop4(cur);
+      animateClose(top4Sheet);
+      announce("Top 4 updated");
+      navigator.vibrate?.(6);
+    });
+    top4PickGrid.appendChild(opt);
+  });
+  openSheet(top4Sheet);
+}
+if (top4Sheet){
+  document.getElementById("top4Close").addEventListener("click", () => animateClose(top4Sheet));
+  top4Remove.addEventListener("click", () => {
+    if (top4Slot < 0) return;
+    const cur = readTop4();
+    cur[top4Slot] = "";
+    writeTop4(cur);
+    animateClose(top4Sheet);
+    announce("Removed from Top 4");
+  });
+  top4Sheet.addEventListener("click", e => { if (e.target === top4Sheet) animateClose(top4Sheet); });
+  top4Sheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(top4Sheet); });
 }
 function paintLibUser(){
   let savedN = 0;
@@ -1210,16 +1274,13 @@ function paintLibUser(){
   const days = readDays();
   let total = 0;
   for (const k in days) total += days[k] || 0;
-  const today = days[dayKey()] || 0;
-  const goal = readGoal();
-  const run = streakOf(days), best = bestStreak(days);
+  const run = streakOf(days);
   const min = Math.floor(total / 60);
   const lv = 1 + Math.floor(min / LV_MIN);
   const into = min % LV_MIN;
   const name = readName();
   const prof = readProfile();
-  const week = weekBars();
-  const key = [name, prof.bio, prof.cover.length, prof.cover.slice(-24), prof.avatar.length, prof.avatar.slice(-24), savedN, progN, total, today, goal, run, best, lv, week.map(d => d.h.toFixed(2)).join(",")].join("/");
+  const key = [name, prof.bio, prof.cover.length, prof.cover.slice(-24), prof.avatar.length, prof.avatar.slice(-24), savedN, progN, total, run, lv, [...savedSlugs].join(",")].join("/");
   if (key === libUserLast) return;
   libUserLast = key;
   const put = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
@@ -1247,20 +1308,9 @@ function paintLibUser(){
   put(libUserEls.level, "Level " + lv);
   put(libUserEls.next, (LV_MIN - into) + " min to Level " + (lv + 1));
   libUserEls.ring.style.setProperty("--p", (into / LV_MIN).toFixed(4));
-  const tMin = Math.round(today / 60);
-  put(libUserEls.goalValue, goal ? tMin + " of " + goal + " min" : tMin + " min, goal off");
-  libUserEls.goal.setAttribute("aria-label",
-    (goal ? "Daily goal: " + tMin + " of " + goal + " minutes" : "Daily goal off") + ". Tap to change goal");
-  const fill = goal ? Math.min(1, today / (goal * 60)) : 0;
-  libUserEls.bar.style.transform = "scaleX(" + fill.toFixed(3) + ")";
-  put(libUserEls.streak, run ? run + "-day streak" : "Start a streak");
-  put(libUserEls.best, best > run ? "Best " + best + " days" : "");
   put(libUserEls.uid, "No. " + (1000 + hashStr(name.toLowerCase() + "uid") % 9000) + ",");
   put(libUserEls.streakDays, (run || 0) + "d");
-  if (libUserEls.week) libUserEls.week.classList.toggle("is-empty", week.every(d => !d.sec));
-  libUserEls.days.innerHTML = week.map(d =>
-    `<span class="acct-day${d.today ? " is-today" : ""}${d.future ? " is-future" : ""}${d.sec > 0 ? " is-on" : ""}"><span class="acct-day-track"><i style="--h:${d.h.toFixed(2)}"></i></span><em>${d.l}</em></span>`).join("");
-  paintProfileShelf();
+  paintTop4();
 }
 /* ---------- edit profile sheet: cover, photo, name and bio ----------
    Draft edits stay local to the sheet; Save writes them to localStorage and
@@ -1407,18 +1457,6 @@ document.getElementById("editProfClose").addEventListener("click", () => animate
 editProfile.addEventListener("click", e => { if (e.target === editProfile) animateClose(editProfile); });
 editProfile.addEventListener("cancel", e => { e.preventDefault(); animateClose(editProfile); });
 editProfile.addEventListener("close", () => { epDraft = null; });
-document.getElementById("profSaved").addEventListener("click", () => { libTab = "saved"; setView("library"); });
-document.getElementById("profHistory").addEventListener("click", () => { libTab = "history"; setView("library"); });
-document.getElementById("profShorts").addEventListener("click", () => setView("shorts"));
-document.getElementById("profShelfAll").addEventListener("click", () => { libTab = "saved"; setView("library"); });
-document.getElementById("profEmpty").addEventListener("click", () => setView("home"));
-document.getElementById("libGoal").addEventListener("click", () => {
-  const next = GOALS[(GOALS.indexOf(readGoal()) + 1) % GOALS.length];
-  try { localStorage.setItem(GOAL_KEY, String(next)); } catch {}
-  navigator.vibrate?.(6);
-  announce(next ? "Daily goal " + next + " minutes" : "Daily goal off");
-  paintLibUser();
-});
 /* the display name lives here, not in a cloud: the monogram follows it */
 const setNameInput = document.getElementById("setName");
 setNameInput.value = localStorage.getItem(NAME_KEY) || "";
@@ -1539,7 +1577,6 @@ function renderCommunity(){
   });
 }
 document.getElementById("commShorts").addEventListener("click", () => setView("shorts"));
-document.getElementById("profSettings").addEventListener("click", () => openSettings());
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
 function readRecentBooks(){

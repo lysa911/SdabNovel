@@ -8181,3 +8181,183 @@ body.view-home .home-search:hover{ background: transparent; }
 .player .player-btn:active::after{ background: color-mix(in oklab, var(--ink) 16%, transparent); }
 .theme-light .player .player-btn:active::after{ background: rgba(255,255,255,.95); }
 .player .player-btn::before{ inset: 0; }
+
+/* ---- v252: profile cleanup — Top 4, ring fix, rhythm/actions removed (2026-12-23) ----
+   Avatar: the progress ring moves to the outer edge of the seal; the gold disc
+   (or pfp photo) sits inset 6px inside it. Top 4: four pinned cover slots with
+   a corner pencil (44px hit box) that opens a book chooser sheet. */
+#viewProfile .acct-seal{
+  background: transparent;
+  box-shadow: none;
+  isolation: isolate;
+}
+#viewProfile .acct-seal::before{
+  content: "";
+  position: absolute;
+  inset: 6px;
+  z-index: 0;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #f9d468 0%, #f0bd3c 52%, #c38a14 100%);
+  box-shadow: 0 10px 20px -12px rgba(160,118,20,.55);
+}
+#viewProfile .acct-ring{
+  inset: 0;
+  z-index: 2;
+  inline-size: 100%;
+  block-size: 100%;
+}
+#viewProfile .acct-ring-track{ stroke: color-mix(in oklab, var(--ink) 16%, transparent); }
+#viewProfile .acct-ring-arc{ stroke: var(--accent); }
+.theme-light #viewProfile .acct-ring-arc{ stroke: var(--link); }
+#viewProfile .acct-photo{
+  inset: 6px;
+  z-index: 1;
+  inline-size: calc(100% - 12px);
+  block-size: calc(100% - 12px);
+  box-shadow: 0 0 0 .5px rgba(255,255,255,.18), 0 10px 22px -12px rgba(0,0,0,.7);
+}
+#viewProfile .acct-mono{ position: relative; z-index: 1; }
+
+.prof-top4{ margin: 24px 0 0; padding: 0 var(--prof-pad); }
+.top4-grid{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-block-start: 12px; }
+.top4-slot-wrap{ position: relative; min-inline-size: 0; }
+.top4-slot{
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 .5px var(--line), 0 14px 24px -18px rgba(0,0,0,.7);
+  transition: transform var(--d-2) var(--spring);
+}
+.top4-slot img{ display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.top4-slot:active{ transform: scale(.97); }
+.top4-slot.is-empty{
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+  box-shadow: none;
+  border: 1px dashed color-mix(in oklab, var(--ink) 22%, transparent);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+}
+.top4-plus{ font-size: 20px; line-height: 1; color: inherit; }
+.top4-pick{
+  position: absolute;
+  top: -6px;
+  inset-inline-end: -6px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+}
+.top4-pick::before{
+  content: "";
+  position: absolute;
+  inset: 8px;
+  z-index: 0;
+  border-radius: 50%;
+  background: rgba(10,10,14,.56);
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.22);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+}
+.theme-light .top4-pick{ color: var(--ink); }
+.theme-light .top4-pick::before{
+  background: rgba(255,255,255,.84);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.10), 0 4px 10px -6px rgba(0,0,0,.3);
+}
+.top4-pick svg{
+  position: relative;
+  z-index: 1;
+  inline-size: 15px;
+  block-size: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.top4-pick:active::before{ background: rgba(10,10,14,.72); }
+.theme-light .top4-pick:active::before{ background: #fff; }
+
+/* choose-book sheet */
+#top4Sheet .sheet-inner{ padding-block-end: 22px; }
+#top4Sheet .sheet-grab{ position: relative; background: none; }
+#top4Sheet .sheet-close{
+  top: 10px;
+  inset-inline-end: 10px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+#top4Sheet .sheet-close:active{ background: color-mix(in oklab, var(--ink) 9%, transparent); transform: scale(.94); }
+#top4Sheet .sheet-close svg{ inline-size: 22px; block-size: 22px; }
+#top4Sheet .toc-title{ margin: 0 0 6px; padding: 0 2px; font-size: 25px; font-weight: 800; letter-spacing: -.03em; }
+#top4Sheet .toc-meta{ padding: 0 2px; font-size: 13px; }
+.top4-remove{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  margin: 10px 2px 2px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--link);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.top4-remove:active{ background: color-mix(in oklab, var(--ink) 8%, transparent); }
+.top4-pick-grid{
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 10px;
+  margin-block-start: 12px;
+}
+.top4-opt{
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-inline-size: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: start;
+}
+.top4-opt img{
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--surface-2);
+  box-shadow: 0 0 0 .5px var(--line), 0 10px 18px -14px rgba(0,0,0,.6);
+}
+.top4-opt span{
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.top4-opt[aria-pressed="true"] img{ box-shadow: 0 0 0 2px var(--accent), 0 10px 18px -14px rgba(0,0,0,.6); }
+.top4-opt:active img{ transform: scale(.97); }
