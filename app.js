@@ -3716,6 +3716,60 @@ function relatedBooks(b){
   return books.filter(x => x.slug !== b.slug && x.tags.includes(b.tags[0])).slice(0, 3);
 }
 
+/* ---------- per-book comments (kept on this device) ---------- */
+const COMMENTS_KEY = "sdabnovel-comments";
+const COMMENT_SEEDS = [
+  "Picked this up on a whim and finished it in two nights.",
+  "The middle drags a little, but the payoff is worth it.",
+  "Listened to the sample twice before starting. Hooked.",
+  "The chapter titles alone made me want to read ahead.",
+  "Started this on my commute and now I look forward to the bus.",
+  "One of those books that stays with you after the last page."
+];
+function agoFrom(ms){
+  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return m + "m ago";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + "h ago";
+  const d = Math.round(h / 24);
+  if (d === 1) return "Yesterday";
+  if (d < 7) return d + "d ago";
+  return Math.round(d / 7) + "w ago";
+}
+function readAllComments(){
+  try {
+    const o = JSON.parse(localStorage.getItem(COMMENTS_KEY) || "{}");
+    return o && typeof o === "object" ? o : {};
+  } catch { return {}; }
+}
+function seededBookComments(slug){
+  const h0 = hashStr(slug + "cm0");
+  const h1 = hashStr(slug + "cm1");
+  const i0 = h0 % COMMENT_SEEDS.length;
+  const i1 = (i0 + 1 + (h1 % (COMMENT_SEEDS.length - 1))) % COMMENT_SEEDS.length;
+  const n0 = (h0 >> 3) % COMMUNITY_READERS.length;
+  const n1 = (n0 + 1 + ((h1 >> 5) % (COMMUNITY_READERS.length - 1))) % COMMUNITY_READERS.length;
+  return [
+    { n: COMMUNITY_READERS[n0], t: COMMENT_SEEDS[i0], at: Date.now() - (30 + (h0 >> 6) % 2400) * 60000 },
+    { n: COMMUNITY_READERS[n1], t: COMMENT_SEEDS[i1], at: Date.now() - (10 + (h1 >> 7) % 600) * 60000 }
+  ];
+}
+function bookComments(slug){
+  const all = readAllComments();
+  if (Array.isArray(all[slug]) && all[slug].length) return all[slug];
+  return seededBookComments(slug);
+}
+function addBookComment(slug, entry){
+  const all = readAllComments();
+  const list = Array.isArray(all[slug]) && all[slug].length ? all[slug].slice() : seededBookComments(slug);
+  list.push(entry);
+  all[slug] = list;
+  try { localStorage.setItem(COMMENTS_KEY, JSON.stringify(all)); } catch {}
+  return list;
+}
+
 /* deterministic sample figures for the stat strip — labelled as such under the
    actions; a slug always shows the same numbers */
 function sampleStats(b){
@@ -3741,14 +3795,14 @@ function renderSheet(b){
   inner.innerHTML = `
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="sheet-tools">
+      <button class="sheet-close" id="drawerClose" aria-label="Close details">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
       </button>
       <button class="sheet-copy" id="drawerShare" aria-label="Share">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m8 7 4-3.5L16 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 11H5.3A1.8 1.8 0 0 0 3.5 12.8v6.4a1.8 1.8 0 0 0 1.8 1.8h13.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      </button>
-      <button class="sheet-close" id="drawerClose" aria-label="Close details">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
       </button>
     </div>
     <div class="sheet-hero" style="--aura:${b.c}">
@@ -3776,6 +3830,16 @@ function renderSheet(b){
     </div>
     <p class="resume-note">${resumeLine(b.slug)}</p>
     <p class="blurb">${synopsis}</p>
+    <section class="book-comments" aria-label="Comments">
+      <h3 class="sub-head">Comments <span class="bc-count" id="bookCommentCount"></span></h3>
+      <div class="bc-list" id="bookCommentList"></div>
+      <form class="bc-compose" id="bookCommentForm">
+        <input class="bc-input" id="bookCommentInput" type="text" maxlength="240" placeholder="Add a comment…" aria-label="Add a comment" enterkeyhint="send" autocomplete="off" />
+        <button class="bc-send" id="bookCommentSend" type="submit" aria-label="Post comment">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </form>
+    </section>
     ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
     <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}
     <h3 class="sub-head">Sample chapters</h3>
@@ -3890,6 +3954,52 @@ function renderSheet(b){
       rail.appendChild(card);
     });
     enableDragScroll(rail);
+  }
+
+  const commentList = inner.querySelector("#bookCommentList");
+  const commentCount = inner.querySelector("#bookCommentCount");
+  const commentForm = inner.querySelector("#bookCommentForm");
+  const commentInput = inner.querySelector("#bookCommentInput");
+  if (commentList && commentForm && commentInput){
+    const paintComments = () => {
+      const list = bookComments(b.slug);
+      commentCount.textContent = String(list.length);
+      commentList.innerHTML = "";
+      list.forEach(c => {
+        const row = document.createElement("div");
+        row.className = "bc-item";
+        const ava = document.createElement("span");
+        ava.className = "bc-ava";
+        ava.setAttribute("aria-hidden", "true");
+        ava.textContent = Array.from(c.n || "?")[0].toUpperCase();
+        const body = document.createElement("div");
+        body.className = "bc-body";
+        const head = document.createElement("p");
+        head.className = "bc-head";
+        const who = document.createElement("strong");
+        who.textContent = c.n || "Reader";
+        const when = document.createElement("small");
+        when.textContent = agoFrom(c.at);
+        head.append(who, when);
+        const text = document.createElement("p");
+        text.className = "bc-text";
+        text.textContent = c.t;
+        body.append(head, text);
+        row.append(ava, body);
+        commentList.appendChild(row);
+      });
+    };
+    paintComments();
+    commentForm.addEventListener("submit", e => {
+      e.preventDefault();
+      const text = commentInput.value.trim().slice(0, 240);
+      if (!text) return;
+      addBookComment(b.slug, { n: readName(), t: text, at: Date.now() });
+      commentInput.value = "";
+      paintComments();
+      announce("Comment posted");
+      navigator.vibrate?.(6);
+    });
   }
 }
 
