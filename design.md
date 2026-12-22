@@ -1566,3 +1566,10 @@ Three calm motion layers on the full-bleed panel deck, all off under reduced mot
 - The mini play button becomes a frosted glass disc matching the player: ink 10% fill + hairline ring + blur (white glass in light), ink glyph, no gold fill or shadow; 44px target kept.
 - JS: `setBarProgress(p)` writes `--p` on `playerEl` and `npBarClone` (so the bar copy in the morph carries the same ring) and still writes the legacy `playerFill` transform; `paintProgress()` and `paintPlayer()` call it.
 - Verified: `arena/mini-probe.js` 4/4 (dark/light/320/mini→player): `--p` ≈ 0.45 after seeking 45%, `.player-fill` computed display none, `::before` background-image is a conic-gradient with a mask, player `is-playing`; captures show the half-filled ring around the frosted pause disc in both themes; smoke gate 16/16.
+
+## Smaller play buttons (v251, 2026-12-23, cache `sdabnovel-v251`)
+
+- User: "play buttons too big".
+- Full player: `.np-main` 64 → 54px, glyph 24 → 21px, controls gap 30 → 28px.
+- Mini bar: the 44px hit box stays, but the frosted disc is now drawn by `.player-btn::after` at `inset: 5px` (34px) with the ring `::before` at `inset: 0` (44px outer, 2.5px arc) and 16px glyph; the button box itself is transparent with no shadow/blur, active states move to the pseudo-disc.
+- Verified: `mini-probe.js` 4/4 with clean audits, captures of the mini bar (dark/light/320) and the open player at the new sizes; smoke gate 16/16.

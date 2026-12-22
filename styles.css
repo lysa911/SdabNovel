@@ -8143,3 +8143,41 @@ body.view-home .home-search:hover{ background: transparent; }
     color-mix(in oklab, var(--ink) 16%, transparent) calc(var(--p, 0) * 1turn) 1turn
   );
 }
+
+/* ---- v251: smaller play buttons (2026-12-23) ----
+   Full-player disc 64 → 54px (glyph 21px). Mini-bar: the 44px hit box stays
+   but the frosted disc shrinks to 34px inside a 44px ring (glyph 16px). */
+.np-main{ inline-size: 54px; block-size: 54px; }
+.np-main svg{ inline-size: 21px; block-size: 21px; }
+.np-controls{ gap: 28px; }
+.player .player-btn{
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.theme-light .player .player-btn{
+  background: transparent;
+  box-shadow: none;
+}
+.player .player-btn::after{
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: 0;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 18%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  transition: background var(--d-1) var(--ease);
+}
+.theme-light .player .player-btn::after{
+  background: rgba(255,255,255,.82);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08);
+}
+.player .player-btn svg{ position: relative; z-index: 1; inline-size: 16px; block-size: 16px; }
+.player .player-btn:active{ background: transparent; transform: scale(.94); }
+.player .player-btn:active::after{ background: color-mix(in oklab, var(--ink) 16%, transparent); }
+.theme-light .player .player-btn:active::after{ background: rgba(255,255,255,.95); }
+.player .player-btn::before{ inset: 0; }
