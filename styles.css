@@ -3180,7 +3180,6 @@ html.theme-vt::view-transition-new(root){
   .trend-deck{ gap: 12px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); }
   .trend-panel{ flex-basis: calc(100% - 24px); aspect-ratio: 16 / 9; max-block-size: 440px; border-radius: 26px; }
   .trend-body{ padding: 0 24px 24px; }
-  .trend-ptitle{ font-size: clamp(30px, 4.6vw, 40px); }
   /* discovery reads as a column — same 640 cap as the sheets */
   /* the poster wall joins the same column: three covers the size of the ones in
      the phone app, not five small ones running past the header's edges */
@@ -4114,19 +4113,6 @@ body.view-home{
   block-size: 100%;
   object-fit: cover;
   object-position: center 30%;
-  transform: scale(1.04);
-  transform-origin: 50% 35%;
-}
-/* slow Ken Burns drift on the active slide only; offscreen panels stay still */
-.trend-panel.is-current .trend-bg{ animation: trend-drift-a 14s ease-in-out infinite alternate; }
-.trend-panel:nth-child(even).is-current .trend-bg{ animation-name: trend-drift-b; }
-@keyframes trend-drift-a{
-  from{ transform: scale(1.04) translate3d(0, 0, 0); }
-  to{ transform: scale(1.11) translate3d(-1.6%, -1.2%, 0); }
-}
-@keyframes trend-drift-b{
-  from{ transform: scale(1.04) translate3d(0, 0, 0); }
-  to{ transform: scale(1.11) translate3d(1.6%, -1.2%, 0); }
 }
 .trend-shade{
   position: absolute;
@@ -4187,43 +4173,6 @@ html.reduce-motion .trend-feathers{ display: none; }
   padding: 0 20px calc(var(--melt-bottom, 24px) + 10px);
   pointer-events: none;
 }
-.trend-kicker{
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 9px;
-  font-size: 12px;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: rgba(255,255,255,.88);
-}
-.trend-kicker::before{ content: ""; inline-size: 13px; block-size: 2px; border-radius: 2px; background: #f5c84b; }
-.trend-ptitle{
-  margin: 0;
-  max-inline-size: 100%;
-  font-size: clamp(28px, 8.4vw, 40px);
-  line-height: 1.02;
-  font-weight: 800;
-  letter-spacing: -.03em;
-  color: #fff;
-  text-shadow: 0 2px 22px rgba(0,0,0,.55);
-  text-wrap: balance;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.trend-by{ margin: 8px 0 0; font-size: 14px; line-height: 1.3; color: rgba(255,255,255,.86); }
-.trend-pmeta{
-  margin: 7px 0 0;
-  font-size: 13px;
-  line-height: 1.35;
-  font-weight: 600;
-  color: rgba(255,255,255,.9);
-  font-variant-numeric: tabular-nums;
-}
 .trend-cta{
   pointer-events: auto;
   display: inline-flex;
@@ -4251,19 +4200,10 @@ html.reduce-motion .trend-feathers{ display: none; }
     radial-gradient(165% 92% at 0% 100%, var(--bg) 0%, color-mix(in oklab, var(--bg) 96%, transparent) 34%, color-mix(in oklab, var(--bg) 84%, transparent) 58%, color-mix(in oklab, var(--bg) 46%, transparent) 76%, color-mix(in oklab, var(--bg) 16%, transparent) 88%, transparent 98%),
     radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 18%, transparent) 0%, transparent 68%);
 }
-.theme-light .trend-kicker{ color: var(--ink); }
-.theme-light .trend-kicker::before{ background: var(--accent); }
-.theme-light .trend-ptitle{ color: var(--ink); text-shadow: none; }
-.theme-light .trend-by{ color: var(--ink-2); }
-.theme-light .trend-pmeta{ color: var(--ink-2); }
 .theme-light .trend-cta{ background: var(--ink); color: #fff; box-shadow: 0 10px 24px -12px rgba(0,0,0,.45); }
-/* the copy arrives per slide: kicker, title, byline, stats, CTA */
+/* the CTA arrives per slide */
 .trend-panel.is-current .trend-body > *{ animation: trend-rise 520ms var(--ease-out) backwards; }
-.trend-panel.is-current .trend-kicker{ animation-delay: 60ms; }
-.trend-panel.is-current .trend-ptitle{ animation-delay: 110ms; }
-.trend-panel.is-current .trend-by{ animation-delay: 160ms; }
-.trend-panel.is-current .trend-pmeta{ animation-delay: 210ms; }
-.trend-panel.is-current .trend-cta{ animation-delay: 260ms; }
+.trend-panel.is-current .trend-cta{ animation-delay: 120ms; }
 @keyframes trend-rise{
   from{ opacity: 0; transform: translateY(8px); }
   to{ opacity: 1; transform: none; }
@@ -4294,13 +4234,11 @@ html.reduce-motion .trend-feathers{ display: none; }
 .trend-dots.is-manual .trend-dot.is-on::after{ animation: none; transform: none; }
 @keyframes trend-dot-fill{ to{ transform: none; } }
 
-/* reduced motion: no drift, no stagger, no timer; the active dot reads solid */
-html.reduce-motion .trend-panel .trend-bg,
+/* reduced motion: no stagger, no timer; the active dot reads solid */
 html.reduce-motion .trend-panel .trend-body > *,
 html.reduce-motion .trend-dot.is-on::after{ animation: none !important; }
 html.reduce-motion .trend-dot.is-on::after{ transform: none !important; }
 @media (prefers-reduced-motion: reduce){
-  .trend-panel .trend-bg,
   .trend-panel .trend-body > *,
   .trend-dot.is-on::after{ animation: none !important; }
   .trend-dot.is-on::after{ transform: none !important; }
@@ -5376,18 +5314,7 @@ body.view-home .home-search .search-full{ display: inline; }
    Eyebrows and metadata speak in the same sentence case as the rest of the
    app, so labels read as text instead of ornament.
    ======================================================================== */
-.trend-kicker{
-  display: block;
-  margin: 0 0 10px;
-  font-size: 13px;
-  line-height: 1.3;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: rgba(255,255,255,.86);
-}
-.trend-kicker::before{ display: none; }
-.theme-light .trend-kicker{ color: var(--ink); }
+
 .recent-head > span{
   font-size: 13px;
   font-weight: 600;
@@ -6125,7 +6052,6 @@ html.is-standalone #installList{ display: none; }
   text-align: center;
   padding-inline: 24px;
 }
-.trend-ptitle{ text-align: center; }
 .trend-shade{
   background:
     linear-gradient(0deg, rgba(5,5,7,.72) 0%, rgba(5,5,7,.34) 9%, rgba(5,5,7,0) 22%),
@@ -6269,9 +6195,6 @@ html.is-standalone #installList{ display: none; }
 
 /* hero stack: title, byline, one meta line, gold pill, dots */
 .trend-body{ padding-inline: 24px; }
-.trend-by{ margin-block-start: 10px; }
-.trend-pmeta{ margin-block-start: 4px; font-weight: 500; color: rgba(255,255,255,.72); }
-.theme-light .trend-pmeta{ color: var(--muted); }
 .trend-dot{ background: color-mix(in oklab, var(--ink) 34%, transparent); }
 
 /* the gold capsule must win over the base glass .me-pill that follows it in source */
@@ -6289,4 +6212,1052 @@ html.is-standalone #installList{ display: none; }
   opacity: .84;
   transform: translateY(1px) scale(.985);
   filter: none;
+}
+
+/* ---- v225: Trending poster stage ----
+   The cover is shown whole as a crisp card over a blurred bloom of its own
+   art, with the copy, gold pill and dots on the ground beneath it. */
+.trend-deck{ gap: 0; padding-inline: 0; max-inline-size: none; margin: 0; }
+.trend-panel{
+  flex: 0 0 100%;
+  aspect-ratio: auto;
+  max-block-size: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 20px 18px;
+  isolation: isolate;
+  background: transparent;
+  color: var(--ink);
+}
+.trend-panel::before{
+  content: "";
+  position: absolute;
+  inset: -8% -10%;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--art);
+  background-size: cover;
+  background-position: 50% 28%;
+  filter: blur(56px) saturate(1.6) brightness(.62);
+  opacity: .62;
+  transform: scale(1.12);
+  -webkit-mask-image: radial-gradient(70% 54% at 50% 30%, #000 0%, rgba(0,0,0,.55) 58%, transparent 84%);
+  mask-image: radial-gradient(70% 54% at 50% 30%, #000 0%, rgba(0,0,0,.55) 58%, transparent 84%);
+}
+.theme-light .trend-panel::before{
+  filter: blur(56px) saturate(1.4) brightness(1.05);
+  opacity: .5;
+}
+.trend-hit{ z-index: 1; }
+.trend-feathers{
+  z-index: 1;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.trend-stage{
+  position: relative;
+  z-index: 2;
+  inline-size: clamp(176px, 57vw, 232px);
+  pointer-events: none;
+}
+.trend-cover{
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 16px;
+  box-shadow:
+    0 22px 44px -20px rgba(0,0,0,.85),
+    0 4px 12px rgba(0,0,0,.45),
+    0 0 0 .5px rgba(255,255,255,.14);
+}
+.theme-light .trend-cover{
+  box-shadow:
+    0 22px 40px -22px rgba(0,0,0,.45),
+    0 4px 10px rgba(0,0,0,.18),
+    0 0 0 .5px rgba(0,0,0,.08);
+}
+.trend-body{
+  position: relative;
+  z-index: 3;
+  inset: auto;
+  margin-block-start: 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+.trend-cta{
+  margin-block-start: 16px;
+  min-block-size: 50px;
+  padding: 0 28px 0 22px;
+  gap: 8px;
+  font-size: 15.5px;
+}
+.trend-feathers .trend-feather{ color: #fff; }
+.theme-light .trend-feathers .trend-feather{ color: #c9c2b2; }
+.trend-dots,
+#viewHome .trend-dots{
+  position: static;
+  inset: auto;
+  max-inline-size: none;
+  margin: 0;
+  padding: 14px 0 0;
+  justify-content: center;
+}
+@media (min-width: 760px) and (max-width: 959px){
+  .trend-stage{ inline-size: 236px; }
+}
+@media (min-width: 960px){
+  .trend-panel,
+  #viewHome .trend-panel{
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 44px;
+    padding: 26px 24px 14px;
+    aspect-ratio: auto;
+    max-block-size: none;
+  }
+  #viewHome .trend-stage{ inline-size: 244px; margin: 0; }
+  #viewHome .trend-body{
+    align-items: flex-start;
+    text-align: start;
+    margin: 0;
+    padding: 0;
+    max-inline-size: 420px;
+  }
+  #viewHome .trend-cta{ margin-block-start: 20px; }
+  #viewHome .trend-panel::before{
+    -webkit-mask-image: radial-gradient(46% 92% at 36% 50%, #000 0%, rgba(0,0,0,.5) 60%, transparent 86%);
+    mask-image: radial-gradient(46% 92% at 36% 50%, #000 0%, rgba(0,0,0,.5) 60%, transparent 86%);
+  }
+  .trend-dots{ padding-block-start: 10px; }
+}
+
+/* v225 polish: bottom-anchor the copy so CTA and dots keep one position across slides */
+.trend-panel{ padding: 14px 20px 12px; }
+.trend-body{ margin-block-start: auto; padding-block-start: 18px; }
+.trend-dots, #viewHome .trend-dots{ padding: 12px 0 0; }
+@media (min-width: 960px){
+  #viewHome .trend-body{ margin-block-start: 0; padding-block-start: 0; }
+}
+
+/* ---- v226: full-bleed poster panel restored (editorial bottom-left copy) ----
+   The art fills the panel; the copy, flat gold capsule and dots share one
+   control row at the bottom-left, with dots on the CTA baseline at the right. */
+.trend-deck{ gap: 0; padding-inline: 0; max-inline-size: none; margin: 0; }
+.trend-panel{
+  display: block;
+  flex: 0 0 100%;
+  aspect-ratio: 2 / 3;
+  max-block-size: none;
+  padding: 0;
+  border-radius: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: transparent;
+  color: #fff;
+  --melt-bottom: 24px;
+}
+.trend-panel::before{ content: none; }
+.trend-hit{ z-index: 2; }
+.trend-bg{ display: block; z-index: 0; }
+.trend-shade{
+  z-index: 1;
+  background:
+    linear-gradient(0deg, rgba(5,5,7,.5) 0%, rgba(5,5,7,.2) 8%, rgba(5,5,7,0) 24%),
+    radial-gradient(150% 80% at 0% 100%, rgba(5,5,7,.66) 0%, rgba(5,5,7,.52) 36%, rgba(5,5,7,.24) 64%, rgba(5,5,7,.06) 84%, rgba(5,5,7,0) 96%),
+    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 24%, transparent) 0%, transparent 68%);
+}
+.theme-light .trend-shade{
+  background:
+    linear-gradient(0deg, color-mix(in oklab, var(--home-aura, var(--accent)) 10%, var(--bg)) 0%, color-mix(in oklab, var(--bg) 36%, transparent) 8%, transparent 24%),
+    radial-gradient(150% 80% at 0% 100%, var(--bg) 0%, color-mix(in oklab, var(--bg) 80%, transparent) 34%, color-mix(in oklab, var(--bg) 52%, transparent) 60%, color-mix(in oklab, var(--bg) 20%, transparent) 78%, color-mix(in oklab, var(--bg) 6%, transparent) 90%, transparent 98%),
+    radial-gradient(85% 55% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 16%, transparent) 0%, transparent 68%);
+}
+.trend-feathers{
+  z-index: 2;
+  -webkit-mask-image: var(--melt-mask);
+  mask-image: var(--melt-mask);
+}
+.trend-feathers .trend-feather{ color: #fff; }
+.trend-body{
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  margin: 0;
+  padding: 0 20px calc(var(--melt-bottom, 24px) + 10px);
+  pointer-events: none;
+}
+.trend-cta{
+  margin-block-start: 16px;
+  min-block-size: 46px;
+  padding: 0 22px 0 17px;
+  gap: 7px;
+  font-size: 15.5px;
+}
+.trend-dots,
+#viewHome .trend-dots{
+  position: absolute;
+  inset: auto 20px 54px auto;
+  z-index: 4;
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+@media (min-width: 760px) and (max-width: 959px){
+  .trend-panel{ flex-basis: calc(100% - 24px); aspect-ratio: 16 / 9; max-block-size: 440px; border-radius: 26px; }
+  .trend-body{ padding: 0 24px 24px; }
+  .trend-dots{ inset: auto 0 44px; max-inline-size: 704px; margin-inline: auto; padding: 0 80px 0 0; justify-content: flex-end; }
+}
+@media (min-width: 960px){
+  .trend-panel,
+  #viewHome .trend-panel{ flex-basis: 100%; aspect-ratio: 2.4 / 1; max-block-size: 460px; padding: 0; }
+  #viewHome .trend-body{ position: absolute; inset: auto 0 0 0; align-items: flex-start; text-align: start; margin: 0; padding: 0 24px 24px; max-inline-size: none; }
+  #viewHome .trend-cta{ margin-block-start: 16px; }
+  #viewHome .trend-dots{ position: absolute; inset: auto 24px 44px auto; justify-content: flex-end; max-inline-size: none; margin: 0; padding: 0; }
+}
+
+/* v226: wide panel crops show the art band, not a sliced cover title */
+@media (min-width: 760px){
+  .trend-bg{ object-position: center 74%; }
+  .trend-shade{
+    background:
+      linear-gradient(180deg, rgba(5,5,7,.4) 0%, rgba(5,5,7,0) 14%),
+      linear-gradient(0deg, rgba(5,5,7,.5) 0%, rgba(5,5,7,.2) 8%, rgba(5,5,7,0) 24%),
+      radial-gradient(115% 95% at 0% 100%, rgba(5,5,7,.66) 0%, rgba(5,5,7,.54) 36%, rgba(5,5,7,.28) 62%, rgba(5,5,7,.08) 82%, rgba(5,5,7,0) 96%),
+      radial-gradient(70% 70% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 24%, transparent) 0%, transparent 68%);
+  }
+  .theme-light .trend-shade{
+    background:
+      linear-gradient(180deg, color-mix(in oklab, var(--bg) 46%, transparent) 0%, transparent 14%),
+      linear-gradient(0deg, color-mix(in oklab, var(--home-aura, var(--accent)) 10%, var(--bg)) 0%, color-mix(in oklab, var(--bg) 36%, transparent) 8%, transparent 24%),
+      radial-gradient(115% 95% at 0% 100%, var(--bg) 0%, color-mix(in oklab, var(--bg) 82%, transparent) 36%, color-mix(in oklab, var(--bg) 54%, transparent) 62%, color-mix(in oklab, var(--bg) 20%, transparent) 82%, color-mix(in oklab, var(--bg) 6%, transparent) 92%, transparent 98%),
+      radial-gradient(70% 70% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 14%, transparent) 0%, transparent 68%);
+  }
+  .trend-dots{ inset: auto 24px 44px auto; max-inline-size: none; margin: 0; padding: 0; }
+}
+
+/* ---- v230: Cinematic Stage ----
+   Home is a dark-first stage: the cover is the star over a blurred bloom of
+   its own art, a quiet lockup (kicker, title, author, meta) rides the scrim,
+   the gold Listen pill and chrome dots share one control row. */
+
+/* page ground: pure black with one aura bloom from the hero; warm paper in light */
+body.view-home{ --c2-paper: #faf7f1; }
+body.view-home{
+  background:
+    radial-gradient(120% 520px at 50% 0%, color-mix(in oklab, var(--home-aura, #e0aa26) 20%, transparent) 0%, color-mix(in oklab, var(--home-aura, #e0aa26) 6%, transparent) 48%, transparent 80%) top / 100% 540px no-repeat,
+    linear-gradient(180deg, var(--c2-paper) 0%, #f6f1e6 480px, #f1ede4 100%) fixed;
+}
+.theme-dark body.view-home{
+  background:
+    radial-gradient(120% 500px at 50% 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 22%, transparent) 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 6%, transparent) 50%, transparent 80%) top / 100% 520px no-repeat,
+    #000;
+}
+
+/* hero deck: full-bleed poster on phones, framed stage card from 760 up */
+#viewHome #trendSec{ position: relative; margin-block-start: 0; }
+#viewHome .trend-deck{ gap: 0; padding-inline: 0; max-inline-size: none; margin: 0; }
+#viewHome .trend-panel{
+  position: relative;
+  display: block;
+  flex: 0 0 100%;
+  aspect-ratio: 4 / 5;
+  max-block-size: none;
+  padding: 0;
+  border-radius: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #060607;
+  color: #fff;
+  --melt-mask: none;
+}
+.theme-light #viewHome .trend-panel{ background: var(--c2-paper); }
+#viewHome .trend-panel::before{ content: none; }
+#viewHome .trend-panel::after{
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 56px;
+  z-index: 4;
+  pointer-events: none;
+  background: linear-gradient(180deg, var(--bg) 0%, color-mix(in oklab, var(--bg) 58%, transparent) 36%, transparent 100%);
+}
+.theme-light #viewHome .trend-panel::after{
+  background: linear-gradient(180deg, var(--c2-paper) 0%, color-mix(in oklab, var(--c2-paper) 58%, transparent) 36%, transparent 100%);
+}
+#viewHome .trend-bloom{
+  position: absolute;
+  inset: 8% -14% -10%;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--art);
+  background-size: cover;
+  background-position: 50% 55%;
+  filter: blur(52px) saturate(1.7) brightness(.68);
+  transform: scale(1.16);
+  opacity: .85;
+}
+.theme-light #viewHome .trend-bloom{ filter: blur(52px) saturate(1.45) brightness(1.06); opacity: .55; }
+#viewHome .trend-stage{ position: absolute; inset: 0; z-index: 1; display: block; inline-size: auto; block-size: auto; }
+#viewHome .trend-bg{
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 50% 26%;
+  transform-origin: 50% 32%;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 56%, rgba(0,0,0,.6) 76%, transparent 98%);
+  mask-image: linear-gradient(180deg, #000 0, #000 56%, rgba(0,0,0,.6) 76%, transparent 98%);
+}
+#viewHome .trend-shade{
+  z-index: 2;
+  background:
+    linear-gradient(180deg, rgba(6,6,8,.34) 0%, rgba(6,6,8,0) 15%),
+    linear-gradient(0deg, #050507 0%, rgba(5,5,7,.95) 14%, rgba(5,5,7,.82) 30%, rgba(5,5,7,.55) 50%, rgba(5,5,7,.18) 70%, rgba(5,5,7,0) 86%),
+    radial-gradient(95% 55% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 28%, transparent) 0%, transparent 70%);
+}
+.theme-light #viewHome .trend-shade{
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--c2-paper) 55%, transparent) 0%, transparent 14%),
+    linear-gradient(0deg, var(--c2-paper) 0%, color-mix(in oklab, var(--c2-paper) 97%, transparent) 16%, color-mix(in oklab, var(--c2-paper) 84%, transparent) 34%, color-mix(in oklab, var(--c2-paper) 46%, transparent) 56%, transparent 82%);
+}
+
+/* lockup: kicker, title, author, one meta line, gold pill */
+#viewHome .trend-body{
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  margin: 0;
+  padding: 0 20px 20px;
+  pointer-events: none;
+}
+#viewHome .trend-kicker{
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 9px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: .005em;
+  color: var(--accent);
+}
+.theme-light #viewHome .trend-kicker{ color: var(--link); }
+#viewHome .trend-kicker-dot{ inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; }
+#viewHome .trend-title{
+  margin: 0;
+  max-inline-size: 100%;
+  font-family: var(--font-display);
+  font-size: clamp(27px, 8.2vw, 36px);
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -.035em;
+  color: #fff;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.theme-light #viewHome .trend-title{ color: var(--ink); }
+#viewHome .trend-byline{ margin: 9px 0 0; font-size: 14.5px; line-height: 1.3; font-weight: 600; color: rgba(255,255,255,.9); }
+.theme-light #viewHome .trend-byline{ color: var(--ink-2); }
+#viewHome .trend-meta{ margin: 3px 0 0; font-size: 12.5px; line-height: 1.35; font-weight: 500; color: rgba(255,255,255,.74); font-variant-numeric: tabular-nums; }
+.theme-light #viewHome .trend-meta{ color: var(--muted); }
+#viewHome .trend-cta{
+  margin-block-start: 16px;
+  min-block-size: 48px;
+  padding: 0 24px 0 19px;
+  gap: 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 14px 28px -14px rgba(0,0,0,.7);
+}
+#viewHome .trend-cta svg{ inline-size: 15px; block-size: 15px; }
+
+/* chrome dots: light on the art in both themes, gold for the active slide */
+#viewHome .trend-dots{
+  position: absolute;
+  inset: auto 20px 41px auto;
+  z-index: 5;
+  max-inline-size: none;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+#viewHome .trend-dot{ background: rgba(255,255,255,.34); }
+#viewHome .trend-dot.is-on{ background: rgba(255,255,255,.2); }
+#viewHome .trend-dot.is-on::after{ background: var(--accent); }
+.theme-light #viewHome .trend-dot{ background: color-mix(in oklab, var(--ink) 26%, transparent); }
+.theme-light #viewHome .trend-dot.is-on{ background: color-mix(in oklab, var(--ink) 14%, transparent); }
+.theme-light #viewHome .trend-dot.is-on::after{ background: var(--link); }
+
+/* the stage drifts slowly like a held shot; the lockup rises per slide */
+@keyframes c2-drift{
+  from{ transform: scale(1.07) translate3d(0, -.6%, 0); }
+  to{ transform: scale(1) translate3d(0, 0, 0); }
+}
+#viewHome .trend-panel.is-current .trend-bg{ animation: c2-drift 7s var(--ease-out) both; }
+#viewHome .trend-panel.is-current .trend-kicker{ animation-delay: 40ms; }
+#viewHome .trend-panel.is-current .trend-title{ animation-delay: 80ms; }
+#viewHome .trend-panel.is-current .trend-byline{ animation-delay: 110ms; }
+#viewHome .trend-panel.is-current .trend-meta{ animation-delay: 140ms; }
+#viewHome .trend-panel.is-current .trend-cta{ animation-delay: 170ms; }
+html.reduce-motion #viewHome .trend-bg{ animation: none !important; }
+@media (prefers-reduced-motion: reduce){
+  #viewHome .trend-bg{ animation: none !important; }
+}
+
+/* tablet and up: the poster becomes a framed stage card with a typed lockup */
+@media (min-width: 760px){
+  #viewHome .trend-deck{ padding-inline: 16px; gap: 12px; scroll-padding-inline: 16px; }
+  #viewHome .trend-panel{
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    flex: 0 0 100%;
+    aspect-ratio: auto;
+    block-size: 360px;
+    max-block-size: none;
+    padding: 0 32px;
+    border-radius: 26px;
+    background: #0b0b0d;
+    box-shadow: 0 0 0 .5px rgba(255,255,255,.08), 0 34px 70px -46px rgba(0,0,0,.95);
+  }
+  .theme-light #viewHome .trend-panel{
+    background: linear-gradient(160deg, #fffdf8 0%, #f7f1e4 100%);
+    box-shadow: 0 0 0 .5px rgba(60,60,67,.10), 0 30px 60px -42px rgba(60,44,10,.42);
+  }
+  #viewHome .trend-panel::after{ content: none; }
+  #viewHome .trend-bloom{
+    inset: -20% -10% -20% 24%;
+    background-position: 50% 40%;
+    filter: blur(68px) saturate(1.8) brightness(.7);
+    opacity: .8;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 36%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 36%);
+  }
+  .theme-light #viewHome .trend-bloom{ inset: -14% -8% -14% 34%; filter: blur(62px) saturate(1.5) brightness(1.04); opacity: .6; }
+  #viewHome .trend-stage{ position: relative; inset: auto; flex: 0 0 auto; inline-size: 198px; aspect-ratio: 3 / 4; }
+  #viewHome .trend-bg{
+    border-radius: 14px;
+    object-position: 50% 50%;
+    -webkit-mask-image: none;
+    mask-image: none;
+    box-shadow: 0 26px 50px -24px rgba(0,0,0,.9), 0 6px 16px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.10);
+  }
+  .theme-light #viewHome .trend-bg{ box-shadow: 0 26px 46px -24px rgba(48,34,8,.55), 0 6px 14px rgba(48,34,8,.16), 0 0 0 1px rgba(0,0,0,.06); }
+  #viewHome .trend-shade{
+    background:
+      linear-gradient(90deg, rgba(6,6,8,.6) 0%, rgba(6,6,8,.24) 30%, rgba(6,6,8,0) 52%),
+      linear-gradient(90deg, transparent 30%, rgba(8,8,10,.66) 56%, rgba(8,8,10,.8) 100%),
+      radial-gradient(60% 85% at 16% 50%, color-mix(in oklab, var(--aura, #f5c84b) 26%, transparent) 0%, transparent 72%);
+  }
+  .theme-light #viewHome .trend-shade{ background: radial-gradient(56% 78% at 16% 50%, color-mix(in oklab, var(--aura, #e0aa26) 24%, transparent) 0%, transparent 72%); }
+  #viewHome .trend-body{ position: relative; inset: auto; flex: 1 1 auto; min-inline-size: 0; max-inline-size: 480px; padding: 0; margin: 0; }
+  #viewHome .trend-kicker{ margin-bottom: 12px; font-size: 12.5px; }
+  #viewHome .trend-title{ font-size: clamp(30px, 3.6vw, 38px); }
+  #viewHome .trend-byline{ margin-top: 11px; font-size: 15.5px; }
+  #viewHome .trend-cta{ margin-block-start: 22px; }
+  #viewHome .trend-dots{ inset: auto 32px 32px auto; }
+}
+
+@media (min-width: 960px){
+  #viewHome #trendSec{ margin-block-start: 6px; }
+  #viewHome .trend-deck{ padding-inline: 0; gap: 0; scroll-padding-inline: 0; }
+  #viewHome .trend-panel{ gap: clamp(32px, 4vw, 56px); block-size: clamp(408px, 36vw, 452px); padding: 0 clamp(30px, 4vw, 56px); border-radius: 28px; }
+  #viewHome .trend-stage{ inline-size: clamp(244px, 21vw, 286px); }
+  #viewHome .trend-bg{ border-radius: 18px; }
+  #viewHome .trend-body{ max-inline-size: 520px; }
+  #viewHome .trend-kicker{ margin-bottom: 14px; }
+  #viewHome .trend-title{ font-size: clamp(40px, 4vw, 54px); line-height: 1.02; letter-spacing: -.038em; }
+  #viewHome .trend-byline{ margin-top: 14px; font-size: 17px; }
+  #viewHome .trend-meta{ font-size: 13.5px; }
+  #viewHome .trend-cta{ margin-block-start: 26px; min-block-size: 52px; padding: 0 28px 0 22px; font-size: 16px; }
+  #viewHome .trend-dots{ inset: auto 36px 34px auto; }
+}
+
+/* ---- below the stage: rank wall, peeking shelf, art cards, chip wall ---- */
+#viewHome .sec{ margin-block-start: 32px; }
+#viewHome .sec-head{ padding: 0 var(--gutter) 12px; align-items: baseline; }
+#viewHome .sec-head h2,
+#viewHome #freshSec .sec-head h2,
+#viewHome #topSec .sec-head h2,
+#viewHome .genre-sec .sec-head h2,
+#viewHome #recentSec .sec-head h2,
+#viewHome #moreSec .sec-head h2{
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+
+/* Top today: a rank wall, oversized numerals, hairlines, no card box */
+#viewHome #topSec .chart-list{
+  margin: 0 var(--gutter);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+#viewHome #topSec .chart-list > li + li::before{ inset: 0; block-size: 1px; background: var(--line-soft); }
+#viewHome .chart-row{
+  grid-template-columns: 38px 48px minmax(0, 1fr) auto;
+  gap: 10px;
+  min-block-size: 74px;
+  padding: 10px 4px 10px 0;
+  border-radius: 0;
+}
+#viewHome .chart-row:active{ background: none; opacity: .8; }
+#viewHome .chart-rank{
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -.045em;
+  text-align: start;
+  color: var(--muted);
+}
+#viewHome .chart-rank.is-top{ color: var(--link); }
+#viewHome .chart-thumb{ inline-size: 48px; block-size: 64px; border-radius: 0; }
+#viewHome .chart-main strong{
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.015em;
+  line-height: 1.2;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+#viewHome .chart-main small{ font-size: 12.5px; color: var(--muted); }
+#viewHome .chart-listens{ font-size: 12.5px; color: var(--muted); }
+#viewHome #topSec .more-btn{ margin: 10px var(--gutter) 0; inline-size: calc(100% - var(--gutter) * 2); }
+
+/* Latest updates: peeking shelf, two full covers plus a peek on phones */
+#viewHome #freshSec .cover-rail{ gap: 12px; padding: 4px var(--gutter) 14px; scroll-padding-inline: var(--gutter); }
+#viewHome #freshSec .cover-card{ flex: 0 0 calc((100vw - var(--gutter) * 2 - 42px) / 2); inline-size: calc((100vw - var(--gutter) * 2 - 42px) / 2); }
+#viewHome #freshSec .cover-title{ font-size: 14.5px; font-weight: 700; }
+
+/* Featured: wide landscape art cards, cover art bleeding from the top-right */
+#viewHome #featuredSec .feature-rail{ gap: 14px; padding: 4px var(--gutter) 12px; scroll-padding-inline: var(--gutter); }
+#viewHome .feature-card{
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  flex: 0 0 min(86vw, 360px);
+  inline-size: min(86vw, 360px);
+  min-block-size: 196px;
+  justify-content: flex-end;
+  padding: 16px;
+  border-radius: 24px;
+  background: var(--surface);
+}
+#viewHome .feature-art{
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 0;
+  display: block;
+  inline-size: 50%;
+  margin: 0;
+  border-radius: inherit;
+  overflow: hidden;
+}
+#viewHome .feature-art::before{
+  content: "";
+  position: absolute;
+  inset: -24%;
+  pointer-events: none;
+  background-image: var(--art);
+  background-size: cover;
+  background-position: 50% 45%;
+  filter: blur(26px) saturate(1.7) brightness(.72);
+  opacity: .8;
+}
+.theme-light #viewHome .feature-art::before{ filter: blur(26px) saturate(1.5) brightness(1.08); opacity: .6; }
+#viewHome .feature-cover{
+  position: absolute;
+  inset: 0 10px 0 auto;
+  margin-block: auto;
+  display: block;
+  inline-size: auto;
+  block-size: calc(100% - 36px);
+  aspect-ratio: 3 / 4;
+  max-inline-size: calc(100% - 20px);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-2);
+  box-shadow: 0 18px 34px -16px rgba(0,0,0,.85), 0 4px 10px rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.10);
+}
+.theme-light #viewHome .feature-cover{ box-shadow: 0 18px 30px -16px rgba(48,34,8,.5), 0 4px 10px rgba(48,34,8,.14), 0 0 0 1px rgba(0,0,0,.06); }
+#viewHome .feature-cover:not(:first-child){ display: none; }
+#viewHome .feature-cover img{ inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 30%; outline: 0; }
+#viewHome .feature-title,
+#viewHome .feature-blurb,
+#viewHome .feature-foot{ position: relative; z-index: 2; }
+#viewHome .feature-title{ max-inline-size: 48%; font-size: clamp(18px, 5vw, 21px); font-weight: 800; letter-spacing: -.026em; line-height: 1.14; }
+#viewHome .feature-blurb{ max-inline-size: 48%; margin-block-start: 5px; font-size: 13px; line-height: 1.38; color: var(--muted); }
+#viewHome .feature-foot{ inline-size: auto; max-inline-size: 48%; margin-block-start: 12px; padding-block-start: 0; gap: 4px; justify-content: flex-start; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--link); }
+#viewHome .feature-foot svg{ inline-size: 14px; block-size: 14px; stroke: currentColor; }
+@media (min-width: 600px){
+  #viewHome .feature-card{ flex: 0 0 auto; inline-size: auto; }
+  #viewHome .feature-title,
+  #viewHome .feature-blurb,
+  #viewHome .feature-foot{ max-inline-size: 44%; }
+}
+@media (min-width: 1200px){
+  #viewHome .feature-rail{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Browse: a dark chip wall above the poster grid */
+#viewHome .genre-tabs{ flex-wrap: wrap; overflow: visible; gap: 8px; padding: 0 var(--gutter) 14px; }
+#viewHome .genre-tab,
+#viewHome .genre-tab:first-of-type{
+  block-size: 44px;
+  padding-inline: 16px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--ink) 7%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.theme-light #viewHome .genre-tab,
+.theme-light #viewHome .genre-tab:first-of-type{ background: #ffffff; box-shadow: inset 0 0 0 1px var(--line); }
+#viewHome .genre-tab[aria-pressed="true"]{ background: var(--accent); color: var(--accent-ink); box-shadow: none; font-weight: 700; }
+#viewHome .genre-tab:not([aria-pressed="true"]):active{ background: var(--surface-2); }
+#viewHome .genre-panel .grid{ padding-top: 8px; }
+
+/* desktop scale: bigger numerals, three covers plus a peek, wider art cards */
+@media (min-width: 960px){
+  #viewHome .sec{ margin-block-start: 38px; }
+  #viewHome .sec-head{ padding: 0 0 12px; }
+  #viewHome #topSec .chart-list{ margin: 0; }
+  #viewHome #topSec .more-btn{ margin: 10px 0 0; inline-size: 100%; }
+  #viewHome .chart-row{ grid-template-columns: 46px 54px minmax(0, 1fr) auto; gap: 10px; min-block-size: 80px; padding: 10px 4px 10px 0; }
+  #viewHome .chart-rank{ font-size: 34px; }
+  #viewHome .chart-thumb{ inline-size: 54px; block-size: 72px; }
+  #viewHome #freshSec .cover-rail{ grid-auto-columns: calc((100% - 28px - 36px) / 3); gap: 14px; padding: 4px 0 14px; }
+  #viewHome #freshSec .cover-card{ inline-size: auto; }
+  #viewHome .feature-card{ min-block-size: 212px; padding: 20px; }
+  #viewHome .genre-tabs{ padding: 0 0 16px; gap: 9px; }
+}
+
+/* All genres is a real 44px target; the stage gets a soft aura halo behind the cover */
+#viewHome .genre-all{
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-block: -10px;
+  padding-inline: 10px;
+  margin-inline-end: -10px;
+}
+#viewHome .genre-all::after{ content: none; }
+#viewHome .trend-stage::before{
+  content: "";
+  position: absolute;
+  inset: -9% -12%;
+  z-index: -1;
+  pointer-events: none;
+  display: none;
+  background: color-mix(in oklab, var(--aura, #f5c84b) 62%, transparent);
+  filter: blur(38px);
+  opacity: .5;
+}
+@media (min-width: 760px){
+  #viewHome .trend-stage::before{ display: block; }
+}
+
+/* ---- v232: Chinese audiobook-app immersion (2026-12-22) ----
+   Deep cover-aura wash on the page ground, glass meta chips, the book's real
+   quote line, and a frosted capsule CTA with a white circular play disc. */
+/* ground: saturated aura wash melting to black (dark) / tinted paper (light) */
+body.view-home{
+  background:
+    radial-gradient(130% 1000px at 50% 0%, color-mix(in oklab, var(--home-aura, #e0aa26) 26%, var(--c2-paper)) 0%, color-mix(in oklab, var(--home-aura, #e0aa26) 12%, var(--c2-paper)) 40%, var(--c2-paper) 78%) top / 100% 1000px no-repeat,
+    var(--c2-paper);
+}
+.theme-dark body.view-home{
+  background:
+    radial-gradient(130% 1500px at 50% 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 56%, #000) 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 34%, #000) 30%, color-mix(in oklab, var(--home-aura, #f5c84b) 14%, #000) 58%, color-mix(in oklab, var(--home-aura, #f5c84b) 4%, #000) 80%, #000 96%) top / 100% 1500px no-repeat,
+    #000;
+}
+
+/* phone: the art melts into the wash instead of ending on a hard poster */
+@media (max-width: 759px){
+  #viewHome .trend-panel,
+  .theme-light #viewHome .trend-panel{
+    aspect-ratio: 3 / 4;
+    background: transparent;
+  }
+  #viewHome .trend-panel::after{
+    background: linear-gradient(180deg, color-mix(in oklab, var(--home-aura, #f5c84b) 58%, #000) 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 34%, transparent) 44%, transparent 100%);
+  }
+  .theme-light #viewHome .trend-panel::after{
+    background: linear-gradient(180deg, color-mix(in oklab, var(--home-aura, #e0aa26) 26%, var(--c2-paper)) 0%, color-mix(in oklab, var(--c2-paper) 55%, transparent) 46%, transparent 100%);
+  }
+  #viewHome .trend-shade{
+    background:
+      linear-gradient(180deg, rgba(6,6,8,.30) 0%, rgba(6,6,8,0) 16%),
+      linear-gradient(0deg, rgba(5,5,7,.70) 0%, rgba(5,5,7,.60) 22%, rgba(5,5,7,.44) 42%, rgba(5,5,7,.20) 64%, rgba(5,5,7,0) 84%),
+      radial-gradient(95% 55% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 26%, transparent) 0%, transparent 72%);
+  }
+  .theme-light #viewHome .trend-shade{
+    background:
+      linear-gradient(180deg, color-mix(in oklab, var(--c2-paper) 50%, transparent) 0%, transparent 15%),
+      linear-gradient(0deg, color-mix(in oklab, var(--c2-paper) 95%, transparent) 0%, color-mix(in oklab, var(--c2-paper) 88%, transparent) 26%, color-mix(in oklab, var(--c2-paper) 66%, transparent) 48%, color-mix(in oklab, var(--c2-paper) 32%, transparent) 68%, transparent 86%);
+  }
+}
+
+/* glass metadata chips + the book's quote line */
+#viewHome .trend-chips{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  max-inline-size: 100%;
+}
+#viewHome .t-chip{
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.14);
+  color: rgba(255,255,255,.95);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font-size: 12px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -.005em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.theme-light #viewHome .t-chip{
+  background: rgba(255,255,255,.78);
+  color: #1c1c1e;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+}
+#viewHome .trend-quote{
+  margin: 10px 0 0;
+  max-inline-size: 46ch;
+  font-size: 13.5px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: rgba(255,255,255,.84);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.theme-light #viewHome .trend-quote{ color: var(--ink-2); }
+
+/* CTA: frosted capsule with a white circular play disc */
+#viewHome .trend-cta{
+  margin-block-start: 16px;
+  min-block-size: 48px;
+  padding: 0 20px 0 8px;
+  gap: 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.16);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.30), 0 12px 30px -14px rgba(0,0,0,.65);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+#viewHome .trend-cta svg{
+  box-sizing: content-box;
+  inline-size: 15px;
+  block-size: 15px;
+  padding: 9px;
+  border-radius: 50%;
+  background: #fff;
+  color: #111;
+}
+.theme-light #viewHome .trend-cta{
+  background: rgba(255,255,255,.8);
+  color: #1c1c1e;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.10), 0 12px 28px -16px rgba(0,0,0,.35);
+}
+.theme-light #viewHome .trend-cta svg{
+  background: #1c1c1e;
+  color: #fff;
+}
+
+/* ---- v232b: Now Playing polish (2026-12-22) ----
+   Same language as Home: the cover's aura washes the whole sheet (deep in
+   dark, tinted white in light), cover art at 22px radius, title at iOS display
+   weight, author/chapter as frosted chips, a slim ink scrubber, and a big
+   frosted 84px play disc with large skip glyphs. */
+.np-plate{
+  background:
+    radial-gradient(125% 92% at 50% 0%, color-mix(in oklab, var(--aura, #f5c84b) 62%, #08080a) 0%, color-mix(in oklab, var(--aura, #f5c84b) 44%, #08080a) 30%, color-mix(in oklab, var(--aura, #f5c84b) 26%, #08080a) 50%, color-mix(in oklab, var(--aura, #f5c84b) 12%, #08080a) 68%, color-mix(in oklab, var(--aura, #f5c84b) 4%, #08080a) 82%, #060608 96%);
+}
+.theme-light .np-plate{
+  background:
+    radial-gradient(125% 92% at 50% 0%, color-mix(in oklab, var(--aura, #e0aa26) 38%, #ffffff) 0%, color-mix(in oklab, var(--aura, #e0aa26) 20%, #ffffff) 32%, color-mix(in oklab, var(--aura, #e0aa26) 9%, #fbfaf8) 58%, #f7f5f2 84%);
+}
+.np-art{
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 .5px color-mix(in srgb, var(--np-ink) 18%, transparent),
+    0 22px 44px -18px rgba(0,0,0,.6);
+}
+.np h2{ font-size: 25px; font-weight: 800; letter-spacing: -.034em; }
+.np-author{ gap: 8px; }
+.np-author #npAuthor,
+.np-author #npChapter{
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--np-ink) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--np-ink) 15%, transparent);
+  color: var(--np-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+  white-space: nowrap;
+}
+.np-author #npChapter{ color: color-mix(in srgb, var(--np-ink) 86%, transparent); }
+.np-sep{ display: none; }
+.np-range{ --trackh: 4px; --knob: 16px; --fillcol: var(--np-ink); --trackcol: color-mix(in srgb, var(--np-ink) 24%, transparent); }
+.np-range::-webkit-slider-thumb{ box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.np-times{ font-weight: 600; color: color-mix(in srgb, var(--np-ink) 70%, transparent); }
+.np-controls{ gap: 30px; }
+.np-skip{ inline-size: 54px; block-size: 54px; color: var(--np-ink); }
+.np-main{
+  inline-size: 84px;
+  block-size: 84px;
+  background: color-mix(in srgb, var(--np-ink) 16%, transparent);
+  color: var(--np-ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--np-ink) 36%, transparent), 0 20px 42px -18px rgba(0,0,0,.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+}
+.np-main svg{ inline-size: 30px; block-size: 30px; }
+.theme-light .np-main{
+  background: rgba(255,255,255,.78);
+  color: var(--np-ink);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.10), 0 16px 32px -18px rgba(0,0,0,.35);
+}
+
+/* ---- v234: the hero's glass language below the fold (2026-12-22) ----
+   The frosted capsule system carries through the rest of Home: glass section
+   buttons, glass genre chips with a solid ink active pill, capsule All genres,
+   rounded rank thumbnails. */
+#viewHome #topSec .more-btn{
+  min-block-size: 48px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.10);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.22), 0 12px 26px -18px rgba(0,0,0,.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.theme-light #viewHome #topSec .more-btn{
+  background: rgba(255,255,255,.82);
+  color: #1c1c1e;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.08), 0 12px 26px -18px rgba(0,0,0,.25);
+}
+#viewHome #topSec .more-btn:active{ background: rgba(255,255,255,.18); }
+.theme-light #viewHome #topSec .more-btn:active{ background: rgba(255,255,255,.95); }
+
+#viewHome .genre-tab,
+#viewHome .genre-tab:first-of-type{
+  border-radius: 999px;
+  background: rgba(255,255,255,.10);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.20);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  color: rgba(255,255,255,.94);
+}
+.theme-light #viewHome .genre-tab,
+.theme-light #viewHome .genre-tab:first-of-type{
+  background: rgba(255,255,255,.82);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+  color: #1c1c1e;
+}
+#viewHome .genre-tab[aria-pressed="true"]{
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+  font-weight: 700;
+}
+#viewHome .genre-tab:not([aria-pressed="true"]):active{ background: rgba(255,255,255,.24); }
+.theme-light #viewHome .genre-tab:not([aria-pressed="true"]):active{ background: #fff; }
+
+#viewHome .genre-all{
+  min-block-size: 44px;
+  margin-inline-end: 0;
+  padding-inline: 16px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.10);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -.005em;
+}
+.theme-light #viewHome .genre-all{
+  background: rgba(255,255,255,.82);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+  color: #1c1c1e;
+}
+
+#viewHome .chart-thumb{ border-radius: 10px; }
+
+/* ---- v235: minimalist pass below the hero (2026-12-22) ----
+   Drop the boxes. Controls become quiet text on the ground: category tabs
+   without frames (active = ink text with a 2px gold underline), plain-text
+   All genres and Show all, and Featured cards flattened to hairline outlines
+   with one framed cover instead of the coloured art washes. */
+#viewHome .genre-tabs{
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  gap: 8px;
+  padding: 0 var(--gutter) 8px;
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 30px), transparent);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 30px), transparent);
+}
+#viewHome .genre-tabs::-webkit-scrollbar{ display: none; }
+@media (min-width: 960px){
+  #viewHome .genre-tabs{
+    flex-wrap: wrap;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+    gap: 2px 8px;
+    padding: 2px 0 12px;
+  }
+}
+#viewHome .genre-tab,
+#viewHome .genre-tab:first-of-type,
+.theme-light #viewHome .genre-tab,
+.theme-light #viewHome .genre-tab:first-of-type{
+  block-size: 44px;
+  padding: 0 8px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: color-mix(in srgb, var(--ink) 60%, transparent);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+#viewHome .genre-tab:first-of-type{ margin-inline-start: -8px; }
+.theme-light #viewHome .genre-tab,
+.theme-light #viewHome .genre-tab:first-of-type{ color: color-mix(in srgb, var(--ink) 66%, transparent); }
+#viewHome .genre-tab[aria-pressed="true"],
+.theme-light #viewHome .genre-tab[aria-pressed="true"]{
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+#viewHome .genre-tab:not([aria-pressed="true"]):active{ background: transparent; opacity: .6; }
+
+#viewHome .genre-all,
+.theme-light #viewHome .genre-all{
+  min-block-size: 44px;
+  padding-inline: 8px;
+  margin-inline-end: -8px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: color-mix(in srgb, var(--ink) 64%, transparent);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+}
+
+#viewHome #topSec .more-btn,
+.theme-light #viewHome #topSec .more-btn{
+  min-block-size: 46px;
+  border-radius: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--ink) 64%, transparent);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+}
+#viewHome #topSec .more-btn:active,
+.theme-light #viewHome #topSec .more-btn:active{ background: transparent; opacity: .6; }
+@media (hover: hover) and (pointer: fine){
+  #viewHome .genre-tab:not([aria-pressed="true"]):hover{ background: transparent; color: var(--ink); }
+  #viewHome #topSec .more-btn:hover,
+  #viewHome .genre-all:hover{ background: transparent; color: var(--ink); }
+}
+
+/* Featured: hairline outline cards, one framed cover, no art wash */
+#viewHome .feature-art::before{ content: none; }
+#viewHome .feature-card{
+  background: transparent;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px var(--line-soft);
+}
+#viewHome .feature-art{ inline-size: 40%; }
+#viewHome .feature-cover{
+  inset: 0 18px 0 auto;
+  block-size: calc(100% - 44px);
+  max-inline-size: calc(100% - 24px);
+}
+
+/* ---- v236: bigger Browse covers on phones (2026-12-22) ----
+   Three across stays; tighter gutter and gaps hand ~9% more width to each
+   cover (390px: 110px → 120px). Tablet and desktop columns are unchanged. */
+@media (max-width: 759px){
+  #viewHome .genre-panel .grid{
+    padding: 10px 10px 24px;
+    gap: 16px 6px;
+  }
 }

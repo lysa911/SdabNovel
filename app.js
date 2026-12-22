@@ -671,9 +671,6 @@ homeSearchBtn.addEventListener("click", () => openSearch());
    live numbers and a one-tap Listen, and the chips jump straight into Browse. */
 const trendRail = document.getElementById("trendRail");
 
-const FEATHER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3c-6.8.3-12.8 3.4-15.6 9.2-.9 2-1.3 4.3-1.4 6.3 2-.1 4.3-.5 6.3-1.4C16.1 14.3 20.7 9.8 21 3Z" fill="currentColor"/><path d="M4.8 19.2c3-4.4 7.3-8.7 12.2-12.2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" opacity=".5"/></svg>';
-const FEATHERS = '<span class="trend-feathers" aria-hidden="true">' + Array.from({ length: 6 }, () => '<span class="trend-feather">' + FEATHER_SVG + '</span>').join("") + '</span>';
-
 const trendDots = document.getElementById("trendDots");
 let trendIdx = 0;
 let trendAuto = true;
@@ -747,17 +744,22 @@ function renderTrend(){
   trendIdx = 0;
   root.style.setProperty("--home-aura", ranked[0].b.c);
   trendRail.innerHTML = ranked.map(({ b, s }, i) => {
-    const chapters = chaptersFor(b.slug).length;
     const first = i === 0;
-    return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c}">
-      <button class="trend-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>
-      <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="${first ? "eager" : "lazy"}"${first ? ' fetchpriority="high"' : ""} decoding="async" width="480" height="640" />
+    const meta = metaFor(b.slug);
+    const quote = quoteFor(b.slug);
+    return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c};--art:url('${C}${b.slug}.webp')">
+      <span class="trend-bloom" aria-hidden="true"></span>
+      <span class="trend-stage">
+        <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="${first ? "eager" : "lazy"}"${first ? ' fetchpriority="high"' : ""} decoding="async" width="480" height="640" />
+      </span>
       <span class="trend-shade" aria-hidden="true"></span>
-      ${FEATHERS}
+      <button class="trend-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>
       <div class="trend-body">
-        <h2 class="trend-ptitle">${b.t}</h2>
-        <p class="trend-by">${b.a}</p>
-        <p class="trend-pmeta">${s.rating} rating, ${chapters} chapters, ${s.listens} listens</p>
+        <p class="trend-kicker"><span class="trend-kicker-dot" aria-hidden="true"></span>Trending · No. ${i + 1} today</p>
+        <h3 class="trend-title">${b.t}</h3>
+        <p class="trend-byline">${b.a}</p>
+        <p class="trend-chips"><span class="t-chip">${s.rating} rating</span><span class="t-chip">${meta.chapters.length} chapters</span><span class="t-chip">${fmtTotal(meta.total).replace(" ", "\u00a0")}</span><span class="t-chip">${s.listens} listens</span></p>
+        <p class="trend-quote">“${quote}”</p>
         <button class="trend-cta" type="button" aria-label="Listen now: ${b.t}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
           <span>Listen now</span>
@@ -1478,7 +1480,7 @@ function buildDiscovery(){
     <li${i >= 5 ? " hidden" : ""}><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
       <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
       <span class="chart-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="chart-main"><strong>${b.t}</strong></span>
+      <span class="chart-main"><strong>${b.t}</strong><small>${b.a}</small></span>
       <span class="chart-listens" aria-hidden="true">${s.listens}</span>
     </button></li>`).join("");
   topList.querySelectorAll(".chart-row").forEach(row => {
@@ -1547,6 +1549,7 @@ function featureCard(c){
   el.className = "feature-card";
   el.dataset.collection = c.id;
   el.style.setProperty("--aura", bySlug[c.slugs[0]].c);
+  el.style.setProperty("--art", `url('${C}${c.slugs[0]}.webp')`);
   el.setAttribute("aria-label", c.title + " — collection of " + c.slugs.length + " books");
   const art = c.slugs.map(s => `<span class="feature-cover"><img src="${C}${s}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>`).join("");
   el.innerHTML = `
