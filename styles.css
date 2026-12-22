@@ -7341,7 +7341,9 @@ body.view-home .home-search:hover{ background: transparent; }
     inset-inline-start: 50%;
     inset-block-start: 2px;
     translate: -50% 0;
-    inline-size: min(62vw, 240px);
+    /* stretches from the brand to the settings button (38px left cluster +
+       50px right cluster + 6px gap each side + brand-side breathing room) */
+    inline-size: calc(100% - 112px);
     margin-inline: 0;
   }
 }
