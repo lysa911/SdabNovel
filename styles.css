@@ -8079,3 +8079,19 @@ body.view-home .home-search:hover{ background: transparent; }
   font-size: 15.5px;
   font-weight: 700;
 }
+
+/* ---- v249: poster/mini-player morph consistency (2026-12-22) ----
+   The flying cover now carries the poster's own crop, fade mask and flat
+   edges (radius eases 0 → 10px to the bar thumb) so the poster no longer
+   snaps from the faded stage to a full, rounded, shadowed cover when a
+   swipe starts or lands. The mini-bar thumb shares the same crop. */
+.np-fly,
+.theme-light .np-fly{
+  object-position: 50% 26%;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
+}
+.player-art img{ object-position: 50% 26%; }
+#pagePoster::before{ transition: opacity .16s linear; }
+.np.is-artflying #pagePoster::before{ opacity: 0; }

@@ -3603,7 +3603,7 @@ function dragPaint(g, p){
       top: ft,
       width: art.width + (thumb.width - art.width) * w,
       height: fh,
-    }, 18 + (8 - 18) * w);
+    }, 10 * w);
   } else if (!npFly.hidden || np.classList.contains("is-artflying")){
     /* a trip that does not fly the cover has no cover to show: a page turned in
        the middle of a flight would otherwise leave the last one painted on top of
