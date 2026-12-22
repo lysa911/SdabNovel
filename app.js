@@ -265,6 +265,12 @@ function closeSheet(dialog){
   const inStack = modalStack.indexOf(dialog);
   if (inStack >= 0) modalStack.splice(inStack, 1);
   if (dialog.open) dialog.close();
+  /* the chapters picker is a mode of the toc dialog: reset it with the close
+     itself, not only on the async `close` event */
+  if (dialog === toc){
+    tocPickerSlug = null;
+    toc.classList.remove("is-picker");
+  }
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
       /* the scroll lock must hand the page back exactly where it was left,
@@ -297,6 +303,10 @@ function hardCloseDialog(dialog){
     np.style.removeProperty("--npprog");
   }
   if (dialog === drawer) resetSheetOffset();
+  if (dialog === toc){
+    tocPickerSlug = null;
+    toc.classList.remove("is-picker");
+  }
   if (dialog.open) dialog.close();
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
@@ -3144,10 +3154,8 @@ np.addEventListener("keydown", e => {
 np.addEventListener("cancel", e => { e.preventDefault(); closeNpToMini(); });
 
 toc.addEventListener("close", () => {
-  if (tocPickerSlug){
-    tocPickerSlug = null;
-    toc.classList.remove("is-picker");
-  }
+  tocPickerSlug = null;
+  toc.classList.remove("is-picker");
   if (!document.querySelector("dialog[open]")){
     root.classList.remove("has-modal");
     root.style.paddingInlineEnd = "";

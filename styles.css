@@ -7832,3 +7832,15 @@ body.view-home .home-search:hover{ background: transparent; }
 #toc.is-picker .toc-bookmark,
 #toc.is-picker .toc-sub,
 #toc.is-picker .bm-list{ display: none; }
+
+/* ---- v247: fixes from the debug pass (2026-12-22) ----
+   On >=760px the player is a 472px device card (`.np` at the min-width:760
+   block), so the pager fills the card instead of the 100vw phone stage that
+   the card clipped into a zoomed art crop. */
+@media (min-width: 760px){
+  .np-pages{
+    inline-size: 100%;
+    margin-inline: 0;
+    block-size: clamp(260px, 42vh, 360px);
+  }
+}
