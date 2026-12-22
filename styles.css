@@ -7329,3 +7329,19 @@ body.view-home .home-search:hover{ background: transparent; }
 .app-bar .glyph-btn svg{ inline-size: 19px; block-size: 19px; }
 .app-bar .glyph-btn:active{ background: transparent; }
 .app-bar .glyph-btn:active::before{ background: var(--surface-2); }
+
+/* ---- v238: centre the phone search field (2026-12-22) ----
+   On <=959px the search field is pinned to the viewport centre instead of
+   hugging the brand; the settings button returns to the right edge. */
+@media (max-width: 959px){
+  .bar-row{ position: relative; justify-content: space-between; }
+  .home-search,
+  body.view-home .home-search{
+    position: absolute;
+    inset-inline-start: 50%;
+    inset-block-start: 2px;
+    translate: -50% 0;
+    inline-size: min(62vw, 240px);
+    margin-inline: 0;
+  }
+}
