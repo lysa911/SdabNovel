@@ -7844,3 +7844,238 @@ body.view-home .home-search:hover{ background: transparent; }
     block-size: clamp(260px, 42vh, 360px);
   }
 }
+
+/* ---- v248: modern profile + real edit-profile system (2026-12-22) ----
+   Profile takes the app's aura wash, an optional user cover image, a photo
+   avatar inside the progress seal, a bio line and glass stat chips. */
+#viewProfile{ position: relative; }
+#viewProfile::before{
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  block-size: 340px;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 300px at 50% 0%, color-mix(in oklab, #f5c84b 10%, transparent) 0%, transparent 78%);
+}
+.theme-light #viewProfile::before{
+  background: radial-gradient(120% 300px at 50% 0%, color-mix(in oklab, #e0aa26 14%, transparent) 0%, transparent 78%);
+}
+#viewProfile > *{ position: relative; z-index: 1; }
+#viewProfile .me-hero{
+  block-size: 184px;
+  border-radius: 24px;
+  background-size: cover;
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.10), 0 18px 34px -24px rgba(0,0,0,.6);
+}
+#viewProfile .me-hero.has-cover{
+  background-image:
+    linear-gradient(180deg, rgba(6,6,8,.14) 0%, rgba(6,6,8,.5) 100%),
+    var(--cover);
+  background-repeat: no-repeat;
+  background-position: 50% 38%;
+  background-size: cover;
+}
+#viewProfile .acct-seal{ overflow: visible; }
+#viewProfile .acct-photo{
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: inset 0 0 0 .5px rgba(255,255,255,.18);
+}
+#viewProfile .acct-seal.has-photo .acct-mono{ visibility: hidden; }
+#viewProfile .me-bio{
+  margin: 6px 0 0;
+  max-inline-size: 40ch;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+#viewProfile .me-statsrow{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px var(--prof-pad) 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+#viewProfile .me-stat{
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 13%, transparent);
+  white-space: nowrap;
+}
+.theme-light #viewProfile .me-stat{
+  background: rgba(255,255,255,.78);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.07);
+}
+#viewProfile .me-stat + .me-stat{
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 13%, transparent);
+}
+.theme-light #viewProfile .me-stat + .me-stat{ box-shadow: inset 0 0 0 .5px rgba(0,0,0,.07); }
+#viewProfile .me-stat-v{ margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+#viewProfile .me-stat-k{ margin: 0; font-size: 12px; color: var(--muted); }
+
+/* edit profile sheet */
+#editProfile{
+  --ep-gold-1: #f5c84b;
+  --ep-gold-2: #e6b12d;
+  --ep-gold-3: #fff6dc;
+}
+.theme-dark #editProfile{
+  --ep-gold-2: #c9971c;
+  --ep-gold-3: #231a08;
+}
+#editProfInner{ padding-block-end: 22px; }
+#editProfile .sheet-close{
+  top: 10px;
+  inset-inline-end: 10px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+#editProfile .sheet-close:active{
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
+  transform: scale(.94);
+}
+#editProfile .sheet-close svg{ inline-size: 22px; block-size: 22px; }
+#editProfile .toc-title{
+  margin: 0 0 14px;
+  padding: 0 2px;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+}
+.ep-top{ display: flex; align-items: center; gap: 14px; }
+.ep-ava{
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  inline-size: 72px;
+  block-size: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: linear-gradient(140deg, #f9d468 0%, #f0bd3c 52%, #c38a14 100%);
+  background-color: #b07f12;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 .5px rgba(255,255,255,.2), 0 12px 22px -12px rgba(120,88,10,.5);
+}
+.ep-ava img{ display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.ep-ava-actions{ display: flex; flex-wrap: wrap; gap: 8px; }
+.ep-btn{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 14%, transparent);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -.005em;
+}
+.theme-light .ep-btn{
+  background: rgba(255,255,255,.78);
+  box-shadow: inset 0 0 0 .5px rgba(0,0,0,.08);
+}
+.ep-btn:active{ transform: scale(.97); }
+.ep-btn--quiet{ color: var(--muted); }
+.ep-field{ display: block; margin-block-start: 12px; }
+.ep-field > span{
+  display: block;
+  margin: 0 2px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ep-input{
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--line);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+}
+.theme-light .ep-input{ background: #fff; }
+.ep-sub{ margin: 20px 0 8px; }
+.ep-cover-preview{
+  position: relative;
+  block-size: 92px;
+  margin-block-end: 10px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(122deg, var(--ep-gold-3) 0%, var(--ep-gold-2) 50%, var(--ep-gold-1) 100%);
+  box-shadow: inset 0 0 0 .5px var(--line-soft);
+}
+.ep-cover-preview.has-cover{
+  background-image:
+    linear-gradient(180deg, rgba(6,6,8,.12) 0%, rgba(6,6,8,.44) 100%),
+    var(--cover);
+  background-size: cover;
+  background-position: 50% 38%;
+  background-repeat: no-repeat;
+}
+.ep-cover-grid{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ep-cover{
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 .5px var(--line);
+}
+.ep-cover img{ display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.ep-cover[aria-pressed="true"]{ box-shadow: 0 0 0 2px var(--accent); }
+.ep-cover-def{
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background: linear-gradient(135deg, var(--ep-gold-3) 0%, var(--ep-gold-2) 50%, var(--ep-gold-1) 100%);
+}
+.ep-cover-upload{
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+.theme-light .ep-cover-upload{ background: rgba(0,0,0,.04); }
+.ep-actions{ display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-block-start: 18px; }
+.ep-actions .ep-btn,
+.ep-actions .btn-demo{
+  inline-size: 100%;
+  min-block-size: 50px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 15.5px;
+  font-weight: 700;
+}

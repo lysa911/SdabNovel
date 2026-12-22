@@ -134,6 +134,7 @@
 
     <section class="me-id">
       <span class="acct-seal" aria-hidden="true">
+        <img class="acct-photo" id="libPhoto" alt="" hidden />
         <svg class="acct-ring" viewBox="0 0 64 64">
           <circle class="acct-ring-track" cx="32" cy="32" r="29.5" pathLength="100" />
           <circle class="acct-ring-arc" id="libRing" cx="32" cy="32" r="29.5" pathLength="100" />
@@ -145,6 +146,7 @@
         <span class="me-badge" id="libLevel">Level 1</span>
       </div>
       <p class="me-handle"><span id="libUid">No. 6316,</span><span id="libNext">30 min to Level 2</span></p>
+      <p class="me-bio" id="libBio" hidden></p>
 
       <div class="me-cta">
         <button class="me-pill me-pill--ink" id="profHistory" type="button">
@@ -255,6 +257,39 @@
 </dialog>
 
 <dialog class="sheet" id="drawer" aria-labelledby="bookDetailTitle"><div class="sheet-inner" id="drawerInner"></div></dialog>
+
+<dialog class="sheet edit-prof" id="editProfile" aria-labelledby="editProfTitle">
+  <div class="sheet-inner" id="editProfInner">
+    <button class="sheet-close" id="editProfClose" aria-label="Close edit profile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <h2 class="toc-title" id="editProfTitle">Edit profile</h2>
+    <div class="ep-top">
+      <span class="ep-ava" id="epAva" aria-hidden="true">R</span>
+      <div class="ep-ava-actions">
+        <button class="ep-btn" id="epPhotoPick" type="button">Change photo</button>
+        <button class="ep-btn ep-btn--quiet" id="epPhotoClear" type="button">Remove</button>
+      </div>
+    </div>
+    <label class="ep-field" for="epName">
+      <span>Display name</span>
+      <input class="ep-input" id="epName" type="text" maxlength="24" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Reader" />
+    </label>
+    <label class="ep-field" for="epBio">
+      <span>Bio</span>
+      <input class="ep-input" id="epBio" type="text" maxlength="80" autocomplete="off" placeholder="A line about what you read" />
+    </label>
+    <h3 class="sub-head ep-sub">Cover</h3>
+    <div class="ep-cover-preview" id="epCoverPreview" aria-hidden="true"></div>
+    <div class="ep-cover-grid" id="epCoverGrid" role="group" aria-label="Profile cover"></div>
+    <div class="ep-actions">
+      <button class="ep-btn ep-cancel" id="epCancel" type="button">Cancel</button>
+      <button class="btn-demo ep-save" id="epSave" type="button">Save</button>
+    </div>
+    <input type="file" id="epPhotoFile" accept="image/*" hidden />
+    <input type="file" id="epCoverFile" accept="image/*" hidden />
+  </div>
+</dialog>
 
 <dialog class="ctx" id="ctxMenu" aria-label="Book actions">
   <div class="ctx-body">

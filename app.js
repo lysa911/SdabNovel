@@ -1106,10 +1106,27 @@ function readName(){
   const v = (localStorage.getItem(NAME_KEY) || "").trim().slice(0, 24);
   return v || "Reader";
 }
+/* profile extras: cover ("art:<slug>" or an uploaded data URL), photo and bio */
+const PROFILE_COVER_KEY = "sdabnovel-cover";
+const PROFILE_AVATAR_KEY = "sdabnovel-avatar";
+const PROFILE_BIO_KEY = "sdabnovel-bio";
+const PROFILE_COVERS = ["the-god-eater", "renegade-immortal", "the-martial-unity", "warlock-of-the-magus-world", "frankenstein", "pride-and-prejudice", "my-vampire-system", "meditations"];
+function readProfile(){
+  let cover = "", avatar = "", bio = "";
+  try {
+    cover = localStorage.getItem(PROFILE_COVER_KEY) || "";
+    avatar = localStorage.getItem(PROFILE_AVATAR_KEY) || "";
+    bio = (localStorage.getItem(PROFILE_BIO_KEY) || "").trim();
+  } catch {}
+  return { cover, avatar, bio };
+}
 const libUserEls = {
   card: document.getElementById("libUser"),
   name: document.getElementById("libName"),
   monogram: document.getElementById("libMonogram"),
+  photo: document.getElementById("libPhoto"),
+  bio: document.getElementById("libBio"),
+  seal: document.querySelector("#viewProfile .acct-seal"),
   saved: document.getElementById("libSaved"),
   progress: document.getElementById("libProgress"),
   listened: document.getElementById("libListened"),
@@ -1200,14 +1217,30 @@ function paintLibUser(){
   const lv = 1 + Math.floor(min / LV_MIN);
   const into = min % LV_MIN;
   const name = readName();
+  const prof = readProfile();
   const week = weekBars();
-  const key = [name, savedN, progN, total, today, goal, run, best, lv, week.map(d => d.h.toFixed(2)).join(",")].join("/");
+  const key = [name, prof.bio, prof.cover.length, prof.cover.slice(-24), prof.avatar.length, prof.avatar.slice(-24), savedN, progN, total, today, goal, run, best, lv, week.map(d => d.h.toFixed(2)).join(",")].join("/");
   if (key === libUserLast) return;
   libUserLast = key;
   const put = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
   put(libUserEls.name, name);
   put(libUserEls.monogram, Array.from(name)[0].toUpperCase());
   libUserEls.card.style.setProperty("--aura", readerAura(name));
+  if (libUserEls.photo){
+    if (prof.avatar){
+      if (libUserEls.photo.getAttribute("src") !== prof.avatar) libUserEls.photo.src = prof.avatar;
+      libUserEls.photo.hidden = false;
+    } else {
+      libUserEls.photo.hidden = true;
+      libUserEls.photo.removeAttribute("src");
+    }
+    libUserEls.seal?.classList.toggle("has-photo", !!prof.avatar);
+  }
+  if (prof.cover.startsWith("art:")) libUserEls.card.style.setProperty("--cover", `url('${C}${prof.cover.slice(4)}.webp')`);
+  else if (prof.cover.startsWith("data:")) libUserEls.card.style.setProperty("--cover", `url('${prof.cover}')`);
+  else libUserEls.card.style.removeProperty("--cover");
+  libUserEls.card.classList.toggle("has-cover", !!prof.cover);
+  if (libUserEls.bio){ libUserEls.bio.textContent = prof.bio; libUserEls.bio.hidden = !prof.bio; }
   put(libUserEls.saved, String(savedN));
   put(libUserEls.progress, String(progN));
   put(libUserEls.listened, fmtListened(total));
@@ -1229,7 +1262,151 @@ function paintLibUser(){
     `<span class="acct-day${d.today ? " is-today" : ""}${d.future ? " is-future" : ""}${d.sec > 0 ? " is-on" : ""}"><span class="acct-day-track"><i style="--h:${d.h.toFixed(2)}"></i></span><em>${d.l}</em></span>`).join("");
   paintProfileShelf();
 }
-document.getElementById("libEdit").addEventListener("click", () => openSettings());
+/* ---------- edit profile sheet: cover, photo, name and bio ----------
+   Draft edits stay local to the sheet; Save writes them to localStorage and
+   repaints every reader-facing surface (profile hero, seal, library, comments). */
+const editProfile = document.getElementById("editProfile");
+const epAva = document.getElementById("epAva");
+const epName = document.getElementById("epName");
+const epBio = document.getElementById("epBio");
+const epCoverPreview = document.getElementById("epCoverPreview");
+const epCoverGrid = document.getElementById("epCoverGrid");
+const epPhotoFile = document.getElementById("epPhotoFile");
+const epCoverFile = document.getElementById("epCoverFile");
+let epDraft = null;
+function shrinkImage(file, maxW, maxH, square){
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error("read"));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("decode"));
+      img.onload = () => {
+        let sw = img.naturalWidth, sh = img.naturalHeight;
+        if (!sw || !sh) return reject(new Error("empty"));
+        let sx = 0, sy = 0;
+        if (square){
+          const s = Math.min(sw, sh);
+          sx = (sw - s) / 2;
+          sy = (sh - s) * 0.28;
+          sw = sh = s;
+        }
+        const scale = Math.min(1, maxW / sw, maxH / sh);
+        const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        cv.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", square ? 0.78 : 0.72));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+function paintEpDraft(){
+  if (!epDraft) return;
+  const initial = Array.from(epDraft.name.trim() || "Reader")[0].toUpperCase();
+  epAva.innerHTML = "";
+  if (epDraft.avatar){
+    const img = document.createElement("img");
+    img.src = epDraft.avatar; img.alt = "";
+    epAva.appendChild(img);
+    epAva.classList.add("has-photo");
+  } else {
+    epAva.textContent = initial;
+    epAva.classList.remove("has-photo");
+  }
+  const hasCover = !!epDraft.cover;
+  epCoverPreview.classList.toggle("has-cover", hasCover);
+  if (hasCover) epCoverPreview.style.setProperty("--cover", `url('${epDraft.cover.startsWith("art:") ? C + epDraft.cover.slice(4) + ".webp" : epDraft.cover}')`);
+  else epCoverPreview.style.removeProperty("--cover");
+  epCoverGrid.querySelectorAll("[data-cover]").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.cover === epDraft.cover)));
+  const up = epCoverGrid.querySelector("[data-upload]");
+  if (up) up.setAttribute("aria-pressed", String(epDraft.cover.startsWith("data:")));
+}
+function buildEpCoverGrid(){
+  epCoverGrid.innerHTML = "";
+  const add = (val, label, html) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ep-cover";
+    b.dataset.cover = val;
+    b.setAttribute("aria-label", label);
+    b.innerHTML = html;
+    b.addEventListener("click", () => { if (epDraft){ epDraft.cover = val; paintEpDraft(); } });
+    epCoverGrid.appendChild(b);
+  };
+  add("", "Default gold cover", `<span class="ep-cover-def" aria-hidden="true"></span>`);
+  PROFILE_COVERS.forEach(slug => {
+    const b = bySlug[slug];
+    if (!b) return;
+    add("art:" + slug, "Cover: " + b.t, `<img src="${C}${slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />`);
+  });
+  const up = document.createElement("button");
+  up.type = "button";
+  up.className = "ep-cover ep-cover-upload";
+  up.dataset.upload = "1";
+  up.setAttribute("aria-label", "Upload a cover photo");
+  up.innerHTML = `<span aria-hidden="true">＋<br>Your photo</span>`;
+  up.addEventListener("click", () => { epCoverFile.click(); });
+  epCoverGrid.appendChild(up);
+}
+function openEditProfile(){
+  const prof = readProfile();
+  epDraft = { name: readName(), bio: prof.bio, cover: prof.cover, avatar: prof.avatar };
+  epName.value = epDraft.name;
+  epBio.value = epDraft.bio;
+  buildEpCoverGrid();
+  paintEpDraft();
+  openSheet(editProfile);
+  const box = document.getElementById("editProfInner");
+  if (box) box.scrollTop = 0;
+}
+function saveEditProfile(){
+  if (!epDraft) return;
+  const name = epDraft.name.trim().slice(0, 24);
+  const bio = epDraft.bio.trim().slice(0, 80);
+  try {
+    if (name) localStorage.setItem(NAME_KEY, name); else localStorage.removeItem(NAME_KEY);
+    if (bio) localStorage.setItem(PROFILE_BIO_KEY, bio); else localStorage.removeItem(PROFILE_BIO_KEY);
+    if (epDraft.cover) localStorage.setItem(PROFILE_COVER_KEY, epDraft.cover); else localStorage.removeItem(PROFILE_COVER_KEY);
+    if (epDraft.avatar) localStorage.setItem(PROFILE_AVATAR_KEY, epDraft.avatar); else localStorage.removeItem(PROFILE_AVATAR_KEY);
+  } catch {
+    announce("Storage is full, profile not saved");
+    return;
+  }
+  if (typeof setNameInput !== "undefined") setNameInput.value = name;
+  epDraft = null;
+  paintLibUser();
+  animateClose(editProfile);
+  announce("Profile saved");
+  navigator.vibrate?.(8);
+}
+document.getElementById("libEdit").addEventListener("click", () => openEditProfile());
+epName.addEventListener("input", () => { if (epDraft){ epDraft.name = epName.value; paintEpDraft(); } });
+epBio.addEventListener("input", () => { if (epDraft) epDraft.bio = epBio.value; });
+document.getElementById("epPhotoPick").addEventListener("click", () => epPhotoFile.click());
+document.getElementById("epPhotoClear").addEventListener("click", () => { if (epDraft){ epDraft.avatar = ""; paintEpDraft(); } });
+epPhotoFile.addEventListener("change", async () => {
+  const f = epPhotoFile.files && epPhotoFile.files[0];
+  epPhotoFile.value = "";
+  if (!f || !epDraft) return;
+  try { epDraft.avatar = await shrinkImage(f, 256, 256, true); paintEpDraft(); }
+  catch { announce("Could not read that photo"); }
+});
+epCoverFile.addEventListener("change", async () => {
+  const f = epCoverFile.files && epCoverFile.files[0];
+  epCoverFile.value = "";
+  if (!f || !epDraft) return;
+  try { epDraft.cover = await shrinkImage(f, 1280, 720, false); paintEpDraft(); }
+  catch { announce("Could not read that image"); }
+});
+document.getElementById("epSave").addEventListener("click", saveEditProfile);
+document.getElementById("epCancel").addEventListener("click", () => animateClose(editProfile));
+document.getElementById("editProfClose").addEventListener("click", () => animateClose(editProfile));
+editProfile.addEventListener("click", e => { if (e.target === editProfile) animateClose(editProfile); });
+editProfile.addEventListener("cancel", e => { e.preventDefault(); animateClose(editProfile); });
+editProfile.addEventListener("close", () => { epDraft = null; });
 document.getElementById("profSaved").addEventListener("click", () => { libTab = "saved"; setView("library"); });
 document.getElementById("profHistory").addEventListener("click", () => { libTab = "history"; setView("library"); });
 document.getElementById("profShorts").addEventListener("click", () => setView("shorts"));
