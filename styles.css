@@ -7505,3 +7505,42 @@ body.view-home .home-search:hover{ background: transparent; }
     margin-inline: 0;
   }
 }
+
+/* ---- v243: player fixes to match the reference (2026-12-22) ----
+   Art bleeds from the very top edge behind the top bar (dark top scrim for
+   legible tabs), a longer softer melt into a continuous deep aura wash, and
+   a smaller 64px play disc. */
+.np-pages{
+  margin-block-start: calc(-54px - var(--safe-top, 0px));
+  block-size: clamp(320px, 52vh, 500px);
+}
+#pagePoster::before{
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: 132px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(5,6,8,.62) 0%, rgba(5,6,8,.30) 48%, transparent 100%);
+}
+.theme-light #pagePoster::before{
+  background: linear-gradient(180deg, rgba(255,255,255,.60) 0%, rgba(255,255,255,.22) 48%, transparent 100%);
+}
+.np-art{
+  object-position: 50% 26%;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
+}
+.np-plate{
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--aura, #f5c84b) 50%, #050608) 0%, color-mix(in oklab, var(--aura, #f5c84b) 38%, #050608) 40%, color-mix(in oklab, var(--aura, #f5c84b) 27%, #050608) 72%, color-mix(in oklab, var(--aura, #f5c84b) 14%, #050608) 100%);
+}
+.theme-light .np-plate{
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--aura, #e0aa26) 32%, #ffffff) 0%, color-mix(in oklab, var(--aura, #e0aa26) 16%, #fbfaf8) 42%, #f7f5f2 100%);
+}
+.np-main{ inline-size: 64px; block-size: 64px; }
+.np-main svg{ inline-size: 24px; block-size: 24px; }
+.np-controls{ gap: 30px; }
+.np-skip{ inline-size: 48px; block-size: 48px; }
+.np-skip svg{ inline-size: 25px; block-size: 25px; }
