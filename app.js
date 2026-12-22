@@ -1019,7 +1019,10 @@ function openGenres(){
 }
 
 document.getElementById("genresClose").addEventListener("click", () => animateClose(genresSheet));
-document.getElementById("genresOpen").addEventListener("click", openGenres);
+{
+  const genresOpenBtn = document.getElementById("genresOpen");
+  if (genresOpenBtn) genresOpenBtn.addEventListener("click", openGenres);
+}
 genresSheet.addEventListener("click", e => { if (e.target === genresSheet) animateClose(genresSheet); });
 genresSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(genresSheet); });
 
@@ -1388,6 +1391,7 @@ const moreTitle = document.getElementById("moreTitle");
 let moreSig = "";
 
 function renderHomeRows(){
+  if (!recentSec || !moreSec) return;
   const recent = readRecentBooks();
   recentSec.hidden = recent.length === 0;
   recentRow.innerHTML = "";
