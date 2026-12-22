@@ -2503,7 +2503,7 @@ function paintPlayer(){
   // the player surfaces take their palette from the cover's chroma
   playerEl.style.setProperty("--aura", b.c);
   np.style.setProperty("--aura", b.c);
-  playerFill.style.transform = `scaleX(${(pct / 100).toFixed(4)})`;
+  setBarProgress(pct / 100);
   cloneSync();
   playerEl.classList.toggle("is-playing", player.playing);
   pPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
@@ -2589,12 +2589,20 @@ function paintPlayer(){
   }
 }
 
+/* the mini player's progress lives as a ring around its play button: --p runs
+   0..1 on the bar and on the morph clone, which copies the button markup */
+function setBarProgress(p){
+  const v = Math.max(0, Math.min(1, p || 0)).toFixed(4);
+  if (playerEl.style.getPropertyValue("--p") !== v) playerEl.style.setProperty("--p", v);
+  if (npBarClone && npBarClone.style.getPropertyValue("--p") !== v) npBarClone.style.setProperty("--p", v);
+  playerFill.style.transform = `scaleX(${v})`;
+}
 /* per-frame and per-quarter-second paints: the engine touches only these */
 function paintProgress(){
   if (!player) return;
   const meta = metaFor(player.slug);
   const pct = meta.total ? player.pos / meta.total : 0;
-  playerFill.style.transform = `scaleX(${pct.toFixed(4)})`;
+  setBarProgress(pct);
   if (np.open){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
     if (!scrubbing) npRange.value = String(Math.round(player.pos));
