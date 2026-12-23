@@ -5147,3 +5147,26 @@ if (new URLSearchParams(location.search).has("player")){
     setTimeout(() => { try { openNp(); } catch (e) {} }, 250);
   }, 350);
 }
+
+/* ?fps puts a small live badge in the corner: build token and the page's own
+   frame cadence (avg fps and worst gap over each half second), so a phone can
+   report what it is actually running. Kept in step with CACHE in sw.js. */
+if (new URLSearchParams(location.search).has("fps")){
+  const badge = document.createElement("div");
+  badge.style.cssText = "position:fixed;left:10px;bottom:10px;z-index:2147483647;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.78);color:#f5c84b;font:700 13px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;pointer-events:none;white-space:pre;letter-spacing:.02em";
+  document.body.appendChild(badge);
+  let n = 0, t0 = performance.now(), last = t0, gapMax = 0;
+  const loop = now => {
+    n++;
+    const gap = now - last;
+    last = now;
+    if (gap > gapMax) gapMax = gap;
+    if (now - t0 >= 500){
+      const fps = Math.round(n * 1000 / (now - t0));
+      badge.textContent = "v257 · " + fps + " fps · worst " + Math.round(gapMax) + "ms";
+      n = 0; t0 = now; gapMax = 0;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
