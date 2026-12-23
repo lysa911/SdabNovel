@@ -216,6 +216,7 @@ let currentChapterNo = 1;
 
 const drawer = document.getElementById("drawer");
 const inner = document.getElementById("drawerInner");
+const drawerScrim = document.getElementById("drawerScrim");
 const barTitle = document.getElementById("barTitle");
 const VIEW_TITLES = { home: "Home", library: "Library", community: "Community", profile: "Profile", shorts: "" };
 
@@ -4271,6 +4272,7 @@ function openDrawer(b){
   if (inner.tabIndex < 0) inner.tabIndex = -1;
   inner.focus({ preventScroll: true });
   drawerSpringStop();
+  drawerScrim.classList.add("is-on");
   drawerMeasure();
   if (!wasOpen){
     drawerP = 0;
@@ -4339,10 +4341,13 @@ function drawerPaint(p){
     drawerLastY = y;
     drawer.style.transform = `translate3d(0, ${y}px, 0)`;
   }
-  const bd = q.toFixed(3);
-  if (bd !== drawerLastBd){
-    drawerLastBd = bd;
-    drawer.style.setProperty("--bd", bd);
+  /* the dim goes straight onto its own scrim element: a custom property written
+     on the dialog invalidates the style of the whole sheet subtree every frame,
+     which kept the spring out of a 120Hz phone's frame budget */
+  const o = q.toFixed(3);
+  if (o !== drawerLastBd){
+    drawerLastBd = o;
+    drawerScrim.style.opacity = o;
   }
 }
 function drawerSpringStop(){
@@ -4421,7 +4426,8 @@ function drawerReset(){
   drawerP = 1;
   drawer.classList.remove("is-dragging");
   drawer.style.removeProperty("transform");
-  drawer.style.removeProperty("--bd");
+  drawerScrim.classList.remove("is-on");
+  drawerScrim.style.opacity = "";
   drawerLastY = "";
   drawerLastBd = "";
 }

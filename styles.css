@@ -8389,3 +8389,34 @@ body.view-home .home-search:hover{ background: transparent; }
 #drawer.is-moving{ will-change: transform; }
 #drawer.is-dragging .sheet-inner{ user-select: none; -webkit-user-select: none; }
 #drawer .sheet-hero{ touch-action: pan-y; }
+
+/* ---- v255: details sheet holds 120Hz (2026-12-23) ----
+   The sheet's per-frame cost is now composite-only: the dim is its own scrim
+   element written straight to opacity (no inherited custom property on the
+   dialog invalidating the whole sheet subtree every frame), the Read button
+   drops the backdrop-filter that had nothing to frost behind it, and the
+   dialog keeps a layer of its own while dragged as well as while sprung. */
+.dr-scrim{
+  position: fixed;
+  inset: 0;
+  z-index: 69;
+  background: rgba(0,0,0,.48);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  display: none;
+}
+.dr-scrim.is-on{ display: block; }
+#drawer::backdrop{
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#drawer.is-moving,
+#drawer.is-dragging{ will-change: transform; }
+#drawer .sheet-inner{ transform: none; }
+#drawer .sheet-actions .sheet-read{
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
