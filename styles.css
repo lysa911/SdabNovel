@@ -8377,25 +8377,25 @@ body.view-home .home-search:hover{ background: transparent; }
 }
 
 /* ---- v254: details sheet spring + swipe-anywhere dismiss (2026-12-23) ----
-   The details sheet is driven by a JS spring on one transform (the dialog),
-   so open, close and a drag release share one motion and keep the finger's
-   speed; CSS transitions are off for this dialog or per-frame transforms
-   would be re-eased. The hero no longer pins touch-action so it scrolls like
+   The details sheet moves on one transform (the dialog) and the dim on its own
+   scrim. CSS transitions are off by default for this dialog; the motion code
+   sets its turn's transition inline, so the move runs on the compositor while
+   drags stay direct. The hero no longer pins touch-action so it scrolls like
    the rest of the sheet while a downward pull at the top drags the sheet. */
 #drawer,
 #drawer[open]{ transition: none; }
 #drawer::backdrop,
 #drawer[open]::backdrop{ transition: none; }
-#drawer.is-moving{ will-change: transform; }
+#drawer[open]{ will-change: transform; }
 #drawer.is-dragging .sheet-inner{ user-select: none; -webkit-user-select: none; }
 #drawer .sheet-hero{ touch-action: pan-y; }
 
 /* ---- v255: details sheet holds 120Hz (2026-12-23) ----
-   The sheet's per-frame cost is now composite-only: the dim is its own scrim
+   The sheet's per-frame cost is composite-only: the dim is its own scrim
    element written straight to opacity (no inherited custom property on the
-   dialog invalidating the whole sheet subtree every frame), the Read button
-   drops the backdrop-filter that had nothing to frost behind it, and the
-   dialog keeps a layer of its own while dragged as well as while sprung. */
+   dialog invalidating the whole sheet subtree), the Read button drops the
+   backdrop-filter that had nothing to frost behind it, and the dialog keeps a
+   layer of its own. */
 .dr-scrim{
   position: fixed;
   inset: 0;
@@ -8413,10 +8413,24 @@ body.view-home .home-search:hover{ background: transparent; }
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-#drawer.is-moving,
+#drawer[open],
 #drawer.is-dragging{ will-change: transform; }
 #drawer .sheet-inner{ transform: none; }
 #drawer .sheet-actions .sheet-read{
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* ---- v256: phone scrim without frost (2026-12-23) ----
+   On a 120Hz phone the frosted scrim was the one thing left off the
+   compositor: a full-screen backdrop blur recomputed every frame its opacity
+   changed, which pinned the sheet's move to 60fps. The phone scrim becomes a
+   plain translucent dim like the player's and gets a layer of its own while
+   the sheet is up; desktop keeps the frost. */
+@media (max-width: 759px){
+  .dr-scrim{
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+#drawer[open] ~ .dr-scrim{ will-change: opacity; }

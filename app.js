@@ -4271,32 +4271,55 @@ function openDrawer(b){
      reaches that same control in order */
   if (inner.tabIndex < 0) inner.tabIndex = -1;
   inner.focus({ preventScroll: true });
-  drawerSpringStop();
   drawerScrim.classList.add("is-on");
   drawerMeasure();
   if (!wasOpen){
+    drawerCancelClose();
+    drawerNoTransition();
     drawerP = 0;
     drawerPaint(0);
-    drawerSpringTo(1, 0);
-  } else if (drawerP < 1){
-    /* caught while closing: spring back up from where the sheet is */
+    drawerSpringIn();
+  } else if (drawer.classList.contains("is-closing") || drawerCurrentY() > 0){
+    /* caught while closing: glide back up from wherever the sheet is */
+    const y = drawerCurrentY();
+    drawerCancelClose();
+    drawerMeasure();
+    drawerNoTransition();
+    drawerP = Math.max(0, 1 - y / drawerTravel);
     drawerPaint(drawerP);
-    drawerSpringTo(1, 0);
+    drawerSpringIn();
   } else {
+    drawerNoTransition();
     drawerPaint(1);
   }
 }
 
 function closeDrawerNow(){
+  drawerCancelClose();
   closeSheet(drawer);
   drawerReset();
 }
 function requestCloseDrawer(){
   if (!drawer.open) return;
-  if (drawerSpring && drawerSpring.to === 0) return;
+  if (drawer.classList.contains("is-closing")) return;
   drawerMeasure();
-  drawerSpringTo(0, 0, closeDrawerNow);
+  drawerCancelClose();
+  drawer.classList.add("is-closing");
+  drawer.classList.remove("is-dragging");
+  if (reduceMotion){ closeDrawerNow(); return; }
+  /* start from wherever the sheet is on screen */
+  const y = drawerCurrentY();
+  drawerNoTransition();
+  drawerP = Math.max(0, 1 - Math.min(1, y / drawerTravel));
+  drawerPaint(drawerP);
+  void drawer.offsetHeight;
+  const dur = drawerMs(320);
+  drawerTransition(0, dur, DR_OUT, DR_FADE);
+  drawerCloseTimer = setTimeout(() => { if (drawer.classList.contains("is-closing")) closeDrawerNow(); }, dur + 90);
 }
+drawer.addEventListener("transitionend", e => {
+  if (e.target === drawer && e.propertyName === "transform" && drawer.classList.contains("is-closing")) closeDrawerNow();
+});
 
 drawer.addEventListener("cancel", e => {
   e.preventDefault();
@@ -4319,18 +4342,31 @@ drawer.addEventListener("click", e => {
   if (e.target === drawer) requestCloseDrawer();
 });
 
-/* Details sheet motion: one spring, swipe down anywhere.
-   The dialog is the only moving layer: a rAF spring writes one translate and the
-   backdrop's dim, so open, close and a drag release are the same motion and a
-   release keeps the finger's speed. A downward pull anywhere on the sheet
-   (outside controls and horizontal rails) drags it once the scroll is at the
-   top; past a third of the travel or a quick flick it dismisses, otherwise it
-   springs back to rest. */
+/* Details sheet motion: compositor transitions, finger tracking in JS.
+   Open, close and the release after a drag are CSS transitions on the dialog's
+   transform and the scrim's opacity, so they run on the compositor at the
+   display's refresh rate — including iOS Safari, where a scripted rAF loop is
+   held to 60Hz on a 120Hz screen. JS only follows the finger during a drag and
+   picks the transition on release, starting from wherever the sheet is on
+   screen (a grab mid-flight picks it up mid-flight). A downward pull anywhere
+   on the sheet (outside controls and horizontal rails) drags it once the
+   scroll is at the top; past a third of the travel or a quick flick it
+   dismisses, otherwise it springs back to rest. */
 let drawerP = 1;
 let drawerTravel = 0;
-let drawerSpring = null;
+let drawerCloseTimer = 0;
 let drawerLastY = "";
 let drawerLastBd = "";
+/* a critically damped spring (w = 7.5 over its run), fitted as a cubic-bezier
+   within ~1% so it stays a native compositor timing function on every engine
+   (WebKit does not promise compositor support for linear() curves) */
+const DR_SPRING = "cubic-bezier(.3,.44,.18,1)";
+const DR_SPRING_MS = 420;
+const DR_OUT = "cubic-bezier(.32,.72,0,1)";
+const DR_FADE = "cubic-bezier(.16,1,.3,1)";
+function drawerMs(ms){
+  return Math.round(ms * (MOTION_SLOW || 1));
+}
 function drawerMeasure(){
   drawerTravel = Math.max(1, drawer.offsetHeight || inner.offsetHeight || Math.round(window.innerHeight * .6));
 }
@@ -4342,92 +4378,55 @@ function drawerPaint(p){
     drawer.style.transform = `translate3d(0, ${y}px, 0)`;
   }
   /* the dim goes straight onto its own scrim element: a custom property written
-     on the dialog invalidates the style of the whole sheet subtree every frame,
-     which kept the spring out of a 120Hz phone's frame budget */
+     on the dialog invalidates the style of the whole sheet subtree every frame */
   const o = q.toFixed(3);
   if (o !== drawerLastBd){
     drawerLastBd = o;
     drawerScrim.style.opacity = o;
   }
 }
-function drawerSpringStop(){
-  if (!drawerSpring) return;
-  drawerSpring.stop = true;
-  cancelAnimationFrame(drawerSpring.raf);
-  clearTimeout(drawerSpring.timer);
-  drawerSpring = null;
-  drawer.classList.remove("is-moving");
+function drawerNoTransition(){
+  drawer.style.transition = "none";
+  drawerScrim.style.transition = "none";
 }
-function drawerSpringTo(to, v, end){
-  drawerSpringStop();
-  if (reduceMotion){
-    drawerP = to;
-    drawerPaint(to);
-    if (end) end();
-    return;
-  }
-  drawer.classList.add("is-moving");
-  const dur = (to ? .40 : .36) * (MOTION_SLOW || 1);
-  const w = 2 * Math.PI / dur;
-  const k = w * w;
-  /* critically damped: a bottom sheet that overshoots its dock would flash the
-     page under its bottom edge */
-  const c = 2 * w;
-  let x = drawerP, vel = v, last = performance.now();
-  const sp = { raf: 0, timer: 0, stop: false, to };
-  drawerSpring = sp;
-  /* rAF is the clock, with a timer fallback: a hidden tab or a headless capture
-     (where animation frames never fire) still lands the sheet instead of
-     leaving it parked below the screen */
-  const arm = () => {
-    let fired = false;
-    sp.raf = requestAnimationFrame(() => {
-      if (fired || sp.stop) return;
-      fired = true;
-      clearTimeout(sp.timer);
-      tick(performance.now());
-    });
-    sp.timer = setTimeout(() => {
-      if (fired || sp.stop) return;
-      fired = true;
-      cancelAnimationFrame(sp.raf);
-      tick(performance.now());
-    }, 48);
-  };
-  const tick = now => {
-    if (sp.stop) return;
-    let dt = Math.min(.064, (now - last) / 1000);
-    last = now;
-    let landed = false;
-    while (dt > 0 && !landed){
-      const h = Math.min(1 / 240, dt);
-      dt -= h;
-      vel += (-k * (x - to) - c * vel) * h;
-      x += vel * h;
-      if (to === 1 ? x >= 1 : x <= 0) landed = true;
-    }
-    if (landed) x = to;
-    drawerP = x;
-    drawerPaint(x);
-    if (landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02)){
-      drawerSpring = null;
-      drawer.classList.remove("is-moving");
-      drawerP = to;
-      drawerPaint(to);
-      if (end) end();
-      return;
-    }
-    arm();
-  };
-  arm();
+/* hand the move to the compositor: target value plus its own clock and curve */
+function drawerTransition(toP, dur, ease, scrimEase){
+  const q = Math.max(0, Math.min(1, toP));
+  const y = Math.round((1 - q) * drawerTravel * 100) / 100;
+  drawer.style.transition = `transform ${dur}ms ${ease}`;
+  drawer.style.transform = `translate3d(0, ${y}px, 0)`;
+  drawerScrim.style.transition = `opacity ${dur}ms ${scrimEase || ease}`;
+  drawerScrim.style.opacity = q.toFixed(3);
+  drawerLastY = "";
+  drawerLastBd = "";
+  drawerP = q;
+}
+/* where the sheet is on screen right now, including mid-transition */
+function drawerCurrentY(){
+  const t = getComputedStyle(drawer).transform;
+  if (!t || t === "none") return 0;
+  try { const y = new DOMMatrixReadOnly(t).m42; return isFinite(y) ? Math.max(0, y) : 0; }
+  catch (e) { return 0; }
+}
+function drawerCancelClose(){
+  clearTimeout(drawerCloseTimer);
+  drawerCloseTimer = 0;
+  drawer.classList.remove("is-closing");
+}
+function drawerSpringIn(dur){
+  if (reduceMotion){ drawerNoTransition(); drawerP = 1; drawerPaint(1); return; }
+  void drawer.offsetHeight;   /* commit the start position before the transition */
+  drawerTransition(1, dur || drawerMs(DR_SPRING_MS), DR_SPRING, DR_FADE);
 }
 function drawerReset(){
-  drawerSpringStop();
+  drawerCancelClose();
   drawerP = 1;
   drawer.classList.remove("is-dragging");
   drawer.style.removeProperty("transform");
+  drawer.style.removeProperty("transition");
   drawerScrim.classList.remove("is-on");
   drawerScrim.style.opacity = "";
+  drawerScrim.style.transition = "";
   drawerLastY = "";
   drawerLastBd = "";
 }
@@ -4441,8 +4440,15 @@ function sheetDragStart(src, id, x, y, target){
 }
 function sheetDragLock(d, y){
   d.active = true;
-  drawerSpringStop();
   drawerMeasure();
+  /* freeze the sheet where it is on screen — at rest or mid-transition */
+  const curY = drawerCurrentY();
+  drawerCancelClose();
+  drawerNoTransition();
+  drawerP = Math.max(0, Math.min(1, 1 - curY / drawerTravel));
+  drawerLastY = "";
+  drawerLastBd = "";
+  drawerPaint(drawerP);
   /* the pull starts from where it locks: a hand-off from a scroll that reached
      the top mid-gesture must not hand the sheet the whole gesture's distance */
   d.y = y;
@@ -4473,6 +4479,9 @@ function sheetDragEnd(d){
   if (!d.active) return;
   drawer.classList.remove("is-dragging");
   drawerP = d.p;
+  drawerLastY = "";
+  drawerLastBd = "";
+  drawerNoTransition();
   drawerPaint(d.p);
   const H = drawerTravel || 1;
   /* a finger that rested before letting go has no speed to hand over */
@@ -4480,15 +4489,23 @@ function sheetDragEnd(d){
   const vraw = d.v == null ? 0 : (idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v);
   const q = 1 - drawerP;
   const dismiss = q > .32 || (q > .12 && vraw > .6);
-  const v = Math.max(-3.2, Math.min(3.2, -(vraw * 1000) / H));
   if (dismiss){
     navigator.vibrate?.(10);
     const swallow = ev => { ev.preventDefault(); ev.stopPropagation(); };
     document.addEventListener("click", swallow, true);
     setTimeout(() => document.removeEventListener("click", swallow, true), 400);
-    drawerSpringTo(0, v, closeDrawerNow);
+    if (reduceMotion){ closeDrawerNow(); return; }
+    drawer.classList.add("is-closing");
+    /* a flick leaves fast; a slow pull glides home */
+    const dur = drawerMs(Math.max(200, Math.min(320, 320 - vraw * 80)));
+    void drawer.offsetHeight;
+    drawerTransition(0, dur, DR_OUT, DR_FADE);
+    clearTimeout(drawerCloseTimer);
+    drawerCloseTimer = setTimeout(() => { if (drawer.classList.contains("is-closing")) closeDrawerNow(); }, dur + 90);
   } else {
-    drawerSpringTo(1, v, null);
+    const dur = drawerMs(vraw < -.5 ? 260 : DR_SPRING_MS);
+    void drawer.offsetHeight;
+    drawerTransition(1, dur, DR_SPRING, DR_FADE);
   }
 }
 
