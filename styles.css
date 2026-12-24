@@ -3794,12 +3794,6 @@ html.reduce-motion{ scroll-behavior: auto; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.grid-art.is-loading{
-  background: linear-gradient(100deg, var(--surface-2) 42%, color-mix(in oklab, var(--ink) 8%, var(--surface-2)) 50%, var(--surface-2) 58%);
-  background-size: 220% 100%;
-  animation: shimmer 1.5s linear infinite;
-}
-@keyframes shimmer{ to{ background-position: -120% 0; } }
 .grid-art.is-broken{
   background: linear-gradient(150deg, color-mix(in oklab, var(--aura, #f0bd3c) 60%, #120d0a), #120d0a);
 }
@@ -3818,7 +3812,6 @@ html.reduce-motion{ scroll-behavior: auto; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-html.reduce-motion .grid-art.is-loading{ animation: none; }
 
 /* tap targets: chips and cover-save discs stay visually small, hit 44px */
 .genre-tab{ position: relative; }
@@ -4081,13 +4074,6 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
 .player-btn{ background: var(--accent); color: #fff; }
 
 /* ---- home: quiet canvas + large title ---- */
-/* register the wash colour so a panel swipe crossfades the page aura instead of snapping */
-@property --home-aura{
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #e0aa26;
-}
-body.view-home{ transition: --home-aura 720ms var(--ease); }
 html{
   scroll-padding-block-start: 56px;
   scroll-padding-block-end: calc(70px + var(--safe-bottom) + var(--badge-lift) + 8px);
