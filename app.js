@@ -1,4 +1,4 @@
-const APP_VERSION = "v284";
+const APP_VERSION = "v285";
 const C = "assets/covers/";
 
 const books = [
@@ -3673,7 +3673,7 @@ function nativeRelease(cancelled){
   const caughtOpen = d.caughtTarget === 0 && p <= (d.caughtP ?? 1) + .02 && vraw < .15;
   d.caughtTarget = null;
   d.caughtP = null;
-  const to = !cancelled && !caughtOpen && (p > .20 || (p > .05 && vraw > .35) || caughtClose) ? 1 : 0;
+  const to = !cancelled && !caughtOpen && (p > .14 || (p > .05 && vraw > .35) || caughtClose) ? 1 : 0;
   pagerSwallowedAt = Date.now();
   const v = Math.max(-3.2, Math.min(3.2, vraw * 1000 / d.dist));
   if (to) navigator.vibrate?.(10);
