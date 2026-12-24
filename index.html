@@ -114,11 +114,17 @@
 
   <div class="view view-page" id="viewCommunity" data-view="community">
     <h1 class="large-title">Community</h1>
-    <button class="comm-shorts" id="commShorts" type="button" aria-label="Open Shorts: one line from every book">
-      <span class="comm-shorts-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg></span>
-      <span class="comm-shorts-copy"><strong>Shorts</strong><span>One line from every book</span></span>
-      <svg class="comm-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-    </button>
+    <aside class="comm-aside" aria-label="Community highlights">
+      <button class="comm-shorts" id="commShorts" type="button" aria-label="Open Shorts: one line from every book">
+        <span class="comm-shorts-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 9.2v5.6l4.6-2.8Z" fill="currentColor" stroke="none"/></svg></span>
+        <span class="comm-shorts-copy"><strong>Shorts</strong><span>One line from every book</span></span>
+        <svg class="comm-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <section class="comm-trending" aria-labelledby="commTrendTitle">
+        <h2 class="comm-trending-title" id="commTrendTitle">Trending books</h2>
+        <ol class="comm-trends" id="commTrends"></ol>
+      </section>
+    </aside>
     <section class="sec" aria-labelledby="commFeedTitle">
       <div class="sec-head"><h2 id="commFeedTitle">Reader notes</h2></div>
       <ol class="comm-feed" id="commFeed"></ol>
@@ -126,6 +132,19 @@
   </div>
 
   <div class="view view-page view-me" id="viewProfile" data-view="profile">
+    <section class="signin" id="profileSignin" aria-labelledby="signinTitle" hidden>
+      <div class="signin-inner">
+        <h1 class="signin-title" id="signinTitle" tabindex="-1">Sign in</h1>
+        <p class="signin-lede">Keep your shelf, listening progress and Top 4 on this device.</p>
+        <form class="signin-form" id="signinForm" novalidate>
+          <p class="signin-error" id="signinError" role="alert" hidden></p>
+          <button class="signin-submit" id="signinSubmit" type="submit">Sign in</button>
+        </form>
+        <p class="signin-note">No password or email needed.</p>
+      </div>
+    </section>
+
+    <div id="profileAccount" hidden>
     <header class="me-hero" id="libUser">
       <button class="me-edit" id="libEdit" type="button" aria-label="Edit profile" title="Edit profile">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0 0-3L17 5a2.1 2.1 0 0 0-3 0L3.5 15.5V20Z"/><path d="M12.5 6.5 17.5 11.5"/></svg>
@@ -142,7 +161,7 @@
         <span class="acct-mono" id="libMonogram">R</span>
       </span>
       <div class="me-name-row">
-        <h1 class="me-name" id="libName">Reader</h1>
+        <h1 class="me-name" id="libName" tabindex="-1">Reader</h1>
         <span class="me-badge" id="libLevel">Level 1</span>
       </div>
       <p class="me-handle"><span id="libUid">No. 6316,</span><span id="libNext">30 min to Level 2</span></p>
@@ -162,6 +181,15 @@
       </div>
       <div class="top4-grid" id="top4Grid"></div>
     </section>
+
+    <section class="prof-account" aria-label="Account">
+      <div class="prof-account-id">
+        <span class="prof-account-label">Signed in</span>
+        <span class="prof-account-email" id="libEmail"></span>
+      </div>
+      <button class="prof-signout" id="libSignOut" type="button">Sign out</button>
+    </section>
+    </div>
   </div>
 
 </main>
@@ -270,11 +298,19 @@
 
 <dialog class="np" id="np" aria-labelledby="npTitle">
   <div class="np-bg" id="npBg" aria-hidden="true"></div>
-  <img class="np-fly" id="npFly" alt="" aria-hidden="true" decoding="sync" draggable="false" hidden />
   <div class="np-barclone" id="npBarClone" aria-hidden="true"></div>
   <!-- the player's content lives inside the surface itself, so the card carries it
        and clips it on every path: nothing in the sheet can be left behind -->
+  <div class="np-scroll" id="npScroll">
+  <div class="np-scroll-track" id="npScrollTrack" aria-hidden="true"></div>
   <div class="np-plate" id="npPlate">
+    <!-- the material is its own layer, pinned to the screen and pulled back by the
+         card's travel: the card can then move and fold without the gradient being
+         re-rastered or dragged along with it -->
+    <div class="np-surf" id="npSurf" aria-hidden="true"></div>
+    <div class="np-fly-crop" id="npFlyCrop" aria-hidden="true">
+      <img class="np-fly" id="npFly" alt="" aria-hidden="true" decoding="sync" draggable="false" hidden />
+    </div>
     <div class="np-inner" tabindex="-1" autofocus>
     <div class="np-top">
       <button class="np-icon" id="npClose" aria-label="Close player">
@@ -337,6 +373,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.5 14.5 12 5 18.5Z" fill="currentColor"/></svg>
       </button>
     </div>
+  </div>
   </div>
   </div>
 </dialog>
@@ -435,6 +472,11 @@
     <h3 class="sub-head" id="installHead">App</h3>
     <div class="set-list" id="installList">
       <button class="set-row" type="button" id="installApp"><span>Install app</span></button>
+    </div>
+
+    <h3 class="sub-head">About</h3>
+    <div class="set-list">
+      <div class="set-row"><span>Version</span><small id="appVersion"></small></div>
     </div>
 
     <p class="settings-note">Audio is simulated for this demo. Ratings and listens are sample figures.</p>

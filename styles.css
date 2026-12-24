@@ -2118,16 +2118,21 @@ body.view-home .bar-title{ display: none; }
 .np.is-springing ~ .np-scrim{ transition: none; will-change: opacity; }
 .np.is-npdrag .np-inner,
 .np.is-morph .np-inner,
-.np.is-springing .np-inner{ will-change: opacity; }
+.np.is-springing .np-inner{ will-change: transform, opacity; }
 .np.is-npdrag .np-plate,
 .np.is-morph .np-plate,
-.np.is-springing .np-plate{ will-change: clip-path; }
+.np.is-springing .np-plate{ will-change: transform; }
+/* the material is a layer of its own, so the card folding around it is a clip on
+   a layer that never changes: the gradient is never re-rastered mid-trip */
+.np.is-npdrag .np-surf,
+.np.is-morph .np-surf,
+.np.is-springing .np-surf{ will-change: transform; }
 /* the cover is resized as a layout box and drawn crisply: a promoted layer that
    changes size every frame is drawn from its previous raster while the new one is
    made, which is visible as the artwork softening mid-trip */
-.np.is-npdrag .np-plate,
-.np.is-morph .np-plate,
-.np.is-springing .np-plate{
+.np.is-npdrag .np-surf,
+.np.is-morph .np-surf,
+.np.is-springing .np-surf{
   box-shadow:
     0 1px 2px rgba(0,0,0,.28),
     inset 0 0 0 .5px color-mix(in srgb, var(--np-ink) 14%, transparent);
@@ -2180,14 +2185,70 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
 /* the surface that grows out of the mini player. It starts in the bar's own
    colour and darkens into the player as it grows, so the bar's frame is
    visibly becoming the player's instead of being covered by a foreign one */
-.np-plate{
+.np-scroll,
+.np-fly-crop{ display: contents; }
+.np-scroll-track{ display: none; }
+.np.is-native{ touch-action: pan-y; }
+.np.is-native .np-scroll{
+  display: block;
   position: absolute;
   inset: 0;
+  overflow: hidden auto;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.np.is-native .np-scroll::-webkit-scrollbar{ display: none; }
+.np.is-native .np-scroll-track{ display: block; pointer-events: none; }
+.np.is-native .np-plate{ position: absolute; }
+.np.is-native .np-top,
+.np.is-native #npTitle,
+.np.is-native .np-author,
+.np.is-native .np-pages{ touch-action: pan-y; }
+.np.is-native .np-inner{ overscroll-behavior: auto; }
+.np.is-compositor .np-fly-crop{
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.np.is-compositor .np-fly{
+  border-radius: 0 !important;
+  mask-image: none;
+  -webkit-mask-image: none;
+  will-change: transform;
+}
+.np-plate{
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: auto;
+  bottom: auto;
+  width: 100%;
+  height: 100%;
   z-index: 0;
   transform-origin: 0 0;
   /* the sheet's content is a child of this box, so the card is what carries it and
      what cuts it: a control can never be painted outside the surface it belongs to */
   overflow: hidden;
+  background: none;
+}
+/* the material the card is made of. It is its own layer, pinned to the screen for
+   the length of a trip and pulled back by the card's own travel, so the card can
+   move and fold without the gradient being re-rastered or dragged along with it */
+.np-surf{
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
   /* the chroma is kept faint on soot: at full strength a cool cover turns the
      whole sheet navy and it stops being the app's card step */
   background:     radial-gradient(110% 54% at 50% -6%, color-mix(in oklab, var(--np-aura) 18%, transparent), transparent 62%),
@@ -2212,7 +2273,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   --np-plate-2: #f5f5f7;
   --np-plate-3: #ececef;
 }
-.theme-light .np-plate{
+.theme-light .np-surf{
   background:
     radial-gradient(120% 60% at 50% -8%, color-mix(in oklab, var(--aura, #888) 14%, transparent), transparent 64%),
     linear-gradient(180deg,
@@ -2224,10 +2285,10 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
     0 14px 30px -18px rgba(0,0,0,.22),
     inset 0 0 0 .5px rgba(0,0,0,.08);
 }
-/* mid-trip the plate keeps only the contact shadow, in the theme's own ink */
-.theme-light .np.is-npdrag .np-plate,
-.theme-light .np.is-morph .np-plate,
-.theme-light .np.is-springing .np-plate{
+/* mid-trip the surface keeps only the contact shadow, in the theme's own ink */
+.theme-light .np.is-npdrag .np-surf,
+.theme-light .np.is-morph .np-surf,
+.theme-light .np.is-springing .np-surf{
   box-shadow:
     0 1px 2px rgba(0,0,0,.08),
     inset 0 0 0 .5px rgba(0,0,0,.08);
@@ -2251,11 +2312,12 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   pointer-events: none;
   background: none;
 }
-/* the card keeps its own surface: it never resizes now (a clip shapes it), so
-   nothing has to be moved to a fixed layer while it travels */
-.np.is-morph .np-plate,
-.np.is-npdrag .np-plate,
-.np.is-springing .np-plate{ box-shadow: none; }
+/* nothing about the surface may cost a re-raster while the card travels: the long
+   shadow is the most expensive part of it, and mid-trip nothing is at rest that
+   it could fall on */
+.np.is-morph .np-surf,
+.np.is-npdrag .np-surf,
+.np.is-springing .np-surf{ box-shadow: none; }
 /* the bar's own copy, carried on the surface: when the pull lands there is
    nothing left to reveal, because the bar is already there in every pixel */
 .np .np-barclone{
@@ -2281,7 +2343,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   transform-origin: 0 0;
   left: 0;
   top: 0;
-  z-index: 5;
+  z-index: 1;
   margin: 0;
   object-fit: cover;
   pointer-events: none;
@@ -7021,11 +7083,11 @@ body.view-home{
    dark, tinted white in light), cover art at 22px radius, title at iOS display
    weight, author/chapter as frosted chips, a slim ink scrubber, and a big
    frosted 84px play disc with large skip glyphs. */
-.np-plate{
+.np-surf{
   background:
     radial-gradient(125% 92% at 50% 0%, color-mix(in oklab, var(--aura, #f5c84b) 62%, #08080a) 0%, color-mix(in oklab, var(--aura, #f5c84b) 44%, #08080a) 30%, color-mix(in oklab, var(--aura, #f5c84b) 26%, #08080a) 50%, color-mix(in oklab, var(--aura, #f5c84b) 12%, #08080a) 68%, color-mix(in oklab, var(--aura, #f5c84b) 4%, #08080a) 82%, #060608 96%);
 }
-.theme-light .np-plate{
+.theme-light .np-surf{
   background:
     radial-gradient(125% 92% at 50% 0%, color-mix(in oklab, var(--aura, #e0aa26) 38%, #ffffff) 0%, color-mix(in oklab, var(--aura, #e0aa26) 20%, #ffffff) 32%, color-mix(in oklab, var(--aura, #e0aa26) 9%, #fbfaf8) 58%, #f7f5f2 84%);
 }
@@ -7356,11 +7418,11 @@ body.view-home .home-search:hover{ background: transparent; }
    Full-bleed cover melting into a deep cover-aura wash, Cover/Text tabs in
    the top bar, bold title + chips + quote, plain icon action row, slim
    scrubber flanked by 15s skips, big frosted play disc. */
-.np-plate{
+.np-surf{
   background:
     radial-gradient(130% 72% at 50% 0%, color-mix(in oklab, var(--aura, #f5c84b) 68%, #07070a) 0%, color-mix(in oklab, var(--aura, #f5c84b) 54%, #07070a) 24%, color-mix(in oklab, var(--aura, #f5c84b) 38%, #07070a) 46%, color-mix(in oklab, var(--aura, #f5c84b) 22%, #07070a) 66%, color-mix(in oklab, var(--aura, #f5c84b) 8%, #07070a) 84%, #060608 100%);
 }
-.theme-light .np-plate{
+.theme-light .np-surf{
   background:
     radial-gradient(130% 72% at 50% 0%, color-mix(in oklab, var(--aura, #e0aa26) 42%, #ffffff) 0%, color-mix(in oklab, var(--aura, #e0aa26) 24%, #ffffff) 30%, color-mix(in oklab, var(--aura, #e0aa26) 10%, #fbfaf8) 56%, #f7f5f2 86%);
 }
@@ -7520,11 +7582,11 @@ body.view-home .home-search:hover{ background: transparent; }
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
   mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
 }
-.np-plate{
+.np-surf{
   background:
     linear-gradient(180deg, color-mix(in oklab, var(--aura, #f5c84b) 50%, #050608) 0%, color-mix(in oklab, var(--aura, #f5c84b) 38%, #050608) 40%, color-mix(in oklab, var(--aura, #f5c84b) 27%, #050608) 72%, color-mix(in oklab, var(--aura, #f5c84b) 14%, #050608) 100%);
 }
-.theme-light .np-plate{
+.theme-light .np-surf{
   background:
     linear-gradient(180deg, color-mix(in oklab, var(--aura, #e0aa26) 32%, #ffffff) 0%, color-mix(in oklab, var(--aura, #e0aa26) 16%, #fbfaf8) 42%, #f7f5f2 100%);
 }
@@ -8082,8 +8144,6 @@ body.view-home .home-search:hover{ background: transparent; }
   mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
 }
 .player-art img{ object-position: 50% 26%; }
-#pagePoster::before{ transition: opacity .16s linear; }
-.np.is-artflying #pagePoster::before{ opacity: 0; }
 
 /* ---- v250: mini player ring progress around the play button (2026-12-22) ----
    The hairline time bar is removed; `--p` (0..1, set by setBarProgress) draws
@@ -8434,3 +8494,302 @@ body.view-home .home-search:hover{ background: transparent; }
   }
 }
 #drawer[open] ~ .dr-scrim{ will-change: opacity; }
+
+/* ---- v261: Dynamic Island-level player morph polish (2026-12-23) ----
+   The surface now condenses its content before the glass mini bar lands, the
+   cover pager and play/pause glyphs ride the same spring family, and the mini
+   bar compresses with a quick spring on touch. */
+.np-page{ transition: transform var(--d-4) var(--spring); }
+.np-main svg{ transition: opacity var(--d-1) var(--ease), scale var(--d-3) var(--spring); }
+.player .player-btn svg{ transition: opacity var(--d-1) var(--ease), scale var(--d-3) var(--spring); }
+.np.is-bar .np-barclone{
+  transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-2) var(--spring);
+}
+.np.is-bar .np-barclone:active{ scale: .975; }
+
+/* ---- v266: lighter sticky genre strip (2026-12-24) ----
+   The sticky phone tab row matches the scrolled app-bar glass (78% ground,
+   22px frost) and takes less vertical room: 3px padding instead of 6/8 and
+   14px labels, with the 44px touch height kept for the tab buttons. */
+@media (max-width: 959px){
+  #viewHome .genre-tabs{
+    padding: 3px var(--gutter);
+    gap: 6px;
+    background: color-mix(in oklab, var(--bg) 78%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(1.8);
+    backdrop-filter: blur(22px) saturate(1.8);
+  }
+  #viewHome .genre-tabs .genre-tab{ font-size: 14px; }
+}
+@media (max-width: 959px) and (prefers-reduced-transparency: reduce){
+  #viewHome .genre-tabs{
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ---- v267: Profile sign-in gate + account row (2026-12-24) ----
+   The Profile tab opens on a deliberately spare sign-in page until a session
+   exists: one heading, one detail line, one button and a no-credentials note.
+   One tap creates the on-device session and reveals the profile in place. */
+#profileSignin,
+#profileAccount{ position: relative; z-index: 1; }
+#profileSignin[hidden],
+#profileAccount[hidden],
+.signin-error[hidden]{ display: none; }
+#viewProfile:has(#profileSignin:not([hidden]))::before{ display: none; }
+#profileSignin{
+  display: grid;
+  align-content: center;
+  min-block-size: calc(100dvh - 170px);
+  padding: 24px 28px 40px;
+}
+.signin-inner{
+  inline-size: 100%;
+  max-inline-size: 340px;
+  margin-inline: auto;
+}
+.signin-title{
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -.04em;
+  color: var(--ink);
+}
+.signin-title:focus{ outline: none; }
+.signin-lede{
+  margin: 10px 0 0;
+  max-inline-size: 32ch;
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--muted);
+}
+.signin-form{ margin-block-start: 28px; }
+.signin-error{
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--link);
+}
+.signin-submit{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding: 0 24px;
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 86%, #fff) 0%, var(--accent) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.42),
+    inset 0 0 0 .5px rgba(92,64,6,.18),
+    0 16px 28px -18px rgba(173,126,18,.7);
+  color: #1a1407;
+  font-size: 16.5px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -.015em;
+  transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease);
+}
+.signin-submit:active{ transform: scale(.98); filter: brightness(.95); }
+.signin-note{
+  margin: 13px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.prof-account{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px var(--prof-pad) 0;
+  padding: 9px 10px 9px 16px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in oklab, var(--ink) 13%, transparent);
+}
+.theme-light .prof-account{ background: rgba(255,255,255,.78); box-shadow: inset 0 0 0 .5px rgba(0,0,0,.07); }
+.prof-account-id{ display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.prof-account-label{
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--muted);
+}
+.prof-account-email{
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.prof-signout{
+  flex: 0 0 auto;
+  min-block-size: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background var(--d-1) var(--ease), transform var(--d-1) var(--ease);
+}
+.prof-signout:active{ background: color-mix(in oklab, var(--ink) 10%, transparent); transform: scale(.97); }
+@media (min-width: 760px){
+  #profileSignin{ min-block-size: calc(100dvh - 200px); padding: 36px var(--gutter) 48px; }
+  .signin-inner{ max-inline-size: 360px; }
+  .prof-account{ max-inline-size: 640px; margin-inline: auto; }
+}
+
+/* ---- v269: PC responsive shell for Library, Community and Profile ----
+   Phones keep the single-column app; from 960px the secondary views use the
+   same 1200px shell as Home, with wider grids and a Community sidebar. */
+.set-row:has(.set-input){ padding-block: 2px; }
+.set-input{ min-block-size: 44px; padding-inline: 4px; }
+.comm-aside{ display: contents; }
+.comm-trending{ display: none; }
+
+@media (min-width: 960px){
+  #viewLibrary.is-active,
+  #viewProfile.is-active{
+    max-inline-size: 1200px;
+    margin-inline: auto;
+    padding: 10px 32px 48px;
+  }
+
+  /* Library: full-width working grid instead of a 640px phone column */
+  #viewLibrary .large-title{ max-inline-size: none; margin: 0 0 4px; }
+  #viewLibrary .lib-sub{ max-inline-size: none; margin: 4px 0 0; }
+  #viewLibrary .lib-seg{ max-inline-size: 380px; margin: 16px 0 24px; }
+  #viewLibrary .grid{
+    max-inline-size: none;
+    margin: 0;
+    padding-inline: 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 30px 22px;
+  }
+  #viewLibrary .grid .empty{ grid-column: 1 / -1; padding-block: 76px 30px; }
+
+  /* Community: feed on the left, sticky highlights rail on the right */
+  #viewCommunity.is-active{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 28vw, 340px);
+    column-gap: clamp(28px, 4vw, 56px);
+    row-gap: 8px;
+    align-items: start;
+    max-inline-size: 1200px;
+    margin-inline: auto;
+    padding: 10px 32px 48px;
+  }
+  #viewCommunity .large-title{ grid-column: 1; grid-row: 1; max-inline-size: none; margin: 0 0 4px; }
+  #viewCommunity .comm-aside{
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    inset-block-start: calc(var(--safe-top) + 88px);
+  }
+  #viewCommunity .comm-shorts{
+    inline-size: auto;
+    max-inline-size: none;
+    margin: 0;
+    padding: 12px 14px;
+  }
+  #viewCommunity .sec{
+    grid-column: 1;
+    grid-row: 2;
+    max-inline-size: none;
+    margin: 0;
+  }
+  #viewCommunity .sec .sec-head{ padding: 8px 0 6px; }
+  #viewCommunity .sec-head h2{ font-size: 22px; letter-spacing: -.02em; }
+  #viewCommunity .comm-feed{ max-inline-size: none; margin: 0; padding: 0 0 12px; }
+  #viewCommunity .comm-post{ padding: 20px 0 18px; }
+  #viewCommunity .comm-quote{ max-inline-size: 62ch; }
+  .comm-trending{
+    display: block;
+    padding: 16px 14px 10px;
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 .5px var(--line-soft);
+  }
+  .comm-trending-title{
+    margin: 0 6px 8px;
+    font-size: 17px;
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    color: var(--ink);
+  }
+  .comm-trends{ list-style: none; margin: 0; padding: 0; }
+  .comm-trend{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 8px 6px;
+    border-radius: 12px;
+    text-align: start;
+    color: var(--ink);
+    transition: background var(--d-1) var(--ease);
+  }
+  .comm-trend-rank{ flex: 0 0 16px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .comm-trend-cover{
+    flex: 0 0 auto;
+    inline-size: 36px;
+    block-size: 48px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 .5px var(--line-soft);
+  }
+  .comm-trend-cover img{ inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .comm-trend-copy{ display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+  .comm-trend-copy strong{ font-size: 13.5px; line-height: 1.25; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .comm-trend-copy small{ font-size: 12px; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Profile: full-width cover band, four-up stats and Top 4 */
+  #viewProfile .me-hero{ max-inline-size: none; block-size: 240px; margin: 0; }
+  #viewProfile .me-id{ max-inline-size: none; margin-inline: 0; }
+  #viewProfile .me-statsrow{
+    max-inline-size: none;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-inline: var(--prof-pad);
+  }
+  #viewProfile .me-stat{ padding: 14px 16px; }
+  #viewProfile .prof-top4{ max-inline-size: none; margin-inline: 0; }
+  #viewProfile .top4-grid{ gap: 16px; }
+  #viewProfile .prof-account{ max-inline-size: none; margin-inline: var(--prof-pad); }
+  #profileSignin{
+    display: grid;
+    align-content: center;
+    max-inline-size: 1040px;
+    min-block-size: min(640px, calc(100dvh - 240px));
+    margin-inline: auto;
+    padding: 24px 0 40px;
+  }
+  #profileSignin .signin-inner{ max-inline-size: 360px; }
+  .signin-title{ font-size: 38px; }
+  .signin-lede{ margin-block-start: 11px; font-size: 15.5px; }
+  .signin-form{ margin-block-start: 30px; }
+  .signin-submit{ min-block-size: 58px; }
+}
+@media (min-width: 1200px){
+  #viewLibrary .grid{ grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 960px) and (hover: hover) and (pointer: fine){
+  .comm-trend:hover{ background: color-mix(in oklab, var(--ink) 6%, transparent); }
+  .theme-light .comm-trend:hover{ background: var(--surface-2); }
+}

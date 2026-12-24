@@ -1,3 +1,4 @@
+const APP_VERSION = "v272";
 const C = "assets/covers/";
 
 const books = [
@@ -262,6 +263,24 @@ function openSheet(dialog, opener){
     }
   }
 }
+/* The parked mini player is still an open dialog, but it lives on the page
+   rather than above it: it must not keep body scroll locked after a layer
+   closes. Only a real modal (or the expanded player) blocks scroll. */
+function modalBlocksScroll(){
+  for (const d of document.querySelectorAll("dialog[open]")){
+    if (d.id !== "np" || !d.classList.contains("is-bar")) return true;
+  }
+  return false;
+}
+function releaseScrollLock(){
+  if (modalBlocksScroll()) return false;
+  root.classList.remove("has-modal");
+  root.style.paddingInlineEnd = "";
+  /* the scroll lock must hand the page back exactly where it was left,
+     or the feed jumps under the player as it closes */
+  if (scrollLockY){ window.scrollTo(0, scrollLockY); scrollLockY = 0; }
+  return true;
+}
 function closeSheet(dialog){
   const inStack = modalStack.indexOf(dialog);
   if (inStack >= 0) modalStack.splice(inStack, 1);
@@ -272,12 +291,7 @@ function closeSheet(dialog){
     tocPickerSlug = null;
     toc.classList.remove("is-picker");
   }
-  if (!document.querySelector("dialog[open]")){
-    root.classList.remove("has-modal");
-      /* the scroll lock must hand the page back exactly where it was left,
-       or the feed jumps under the player as it closes */
-    if (scrollLockY){ window.scrollTo(0, scrollLockY); scrollLockY = 0; }
-  }
+  releaseScrollLock();
   if (!modalStack.length && modalSession){
     // defer the history pop a tick so close-then-open (menu → sheet) reuses
     // the same entry instead of racing a traversal
@@ -309,10 +323,7 @@ function hardCloseDialog(dialog){
     toc.classList.remove("is-picker");
   }
   if (dialog.open) dialog.close();
-  if (!document.querySelector("dialog[open]")){
-    root.classList.remove("has-modal");
-    root.style.paddingInlineEnd = "";
-  }
+  releaseScrollLock();
 }
 window.addEventListener("popstate", ev => {
   if (suppressPop){
@@ -394,7 +405,7 @@ function setView(name, opts){
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
   if (name === "community") renderCommunity();
-  if (name === "profile") paintLibUser();
+  if (name === "profile"){ paintLibUser(); paintProfileGate(); }
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
   // tabs remember where you were, as on iOS — instant, never smooth
   if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
@@ -883,6 +894,7 @@ function renderGrid(){
 
 /* ---------- settings ---------- */
 const settingsSheet = document.getElementById("settingsSheet");
+document.getElementById("appVersion").textContent = APP_VERSION;
 const themeSeg = document.getElementById("themeSeg");
 const CLEAR_KEYS = {
   progress: "sdabnovel-progress",
@@ -1470,6 +1482,79 @@ setNameInput.addEventListener("input", () => {
   } catch {}
   paintLibUser();
 });
+
+/* ---------- profile sign-in (local one-tap session) ----------
+   There is no auth server and no credential form: Sign in creates a local
+   profile session on this device and reveals the existing Profile account. */
+const ACCOUNT_KEY = "sdabnovel-account";
+const SESSION_KEY = "sdabnovel-session";
+const profileSignin = document.getElementById("profileSignin");
+const profileAccount = document.getElementById("profileAccount");
+const signinForm = document.getElementById("signinForm");
+const signinError = document.getElementById("signinError");
+const signinTitle = document.getElementById("signinTitle");
+const libEmail = document.getElementById("libEmail");
+const libNameEl = document.getElementById("libName");
+const libSignOut = document.getElementById("libSignOut");
+function readAccount(){
+  try {
+    const a = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || "null");
+    if (!a || typeof a !== "object") return null;
+    if (typeof a.email === "string" && a.email) return { email: a.email };
+    if (a.local === true) return { local: true };
+    return null;
+  } catch { return null; }
+}
+function hasSession(){
+  try { return localStorage.getItem(SESSION_KEY) === "1" && !!readAccount(); } catch { return false; }
+}
+function paintProfileGate(opts){
+  const on = hasSession();
+  if (profileSignin) profileSignin.hidden = on;
+  if (profileAccount) profileAccount.hidden = !on;
+  if (on){
+    const acc = readAccount();
+    if (libEmail) libEmail.textContent = acc && acc.email ? acc.email : "Local profile";
+    paintLibUser();
+  } else {
+    if (libEmail) libEmail.textContent = "";
+    if (signinError){ signinError.textContent = ""; signinError.hidden = true; }
+  }
+  if (opts && opts.focus){
+    const target = on ? libNameEl : signinTitle;
+    if (target) requestAnimationFrame(() => target.focus({ preventScroll: true }));
+  }
+}
+function showSigninError(msg){
+  if (!signinError) return;
+  signinError.textContent = msg;
+  signinError.hidden = !msg;
+}
+function submitSignin(e){
+  if (e) e.preventDefault();
+  showSigninError("");
+  try {
+    const account = { local: true, name: readName(), at: Date.now() };
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+    localStorage.setItem(SESSION_KEY, "1");
+  } catch {
+    showSigninError("Storage is unavailable, could not sign in.");
+    return;
+  }
+  paintLibUser();
+  paintProfileGate({ focus: true });
+  announce("Signed in");
+}
+function signOutProfile(){
+  try { localStorage.removeItem(SESSION_KEY); } catch {}
+  paintProfileGate({ focus: true });
+  announce("Signed out");
+}
+if (signinForm){
+  signinForm.addEventListener("submit", submitSignin);
+  libSignOut?.addEventListener("click", signOutProfile);
+  paintProfileGate();
+}
 function renderLibrary(){
   const grid = document.getElementById("libraryGrid");
   paintLibUser();
@@ -1518,7 +1603,7 @@ function renderLibrary(){
     let resume = "";
     if (v){
       const meta = metaFor(b.slug);
-      const ch = chapterAt(meta, v.pos);
+      const ch = progressPoint(meta, v).ch;
       resume = `Chapter ${ch.no} of ${meta.chapters.length}`;
     }
     const card = gridCard(b, false, resume);
@@ -1550,7 +1635,41 @@ const COMMUNITY_FEED = ["the-god-eater", "pride-and-prejudice", "renegade-immort
 const COMMUNITY_READERS = ["Mina R.", "Dara K.", "Sovann", "Lena", "Marcus", "Aiko", "Priya", "Tomas", "Noor", "Elias"];
 const COMMUNITY_WHEN = ["12m ago", "1h ago", "3h ago", "Yesterday", "2d ago", "4d ago", "Last week"];
 const commFeed = document.getElementById("commFeed");
+const commTrends = document.getElementById("commTrends");
+function renderCommunityTrends(){
+  if (!commTrends || commTrends.children.length) return;
+  COMMUNITY_FEED.slice(0, 5).forEach((slug, i) => {
+    const b = bySlug[slug];
+    if (!b) return;
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "comm-trend";
+    btn.setAttribute("aria-label", `Open ${b.t} by ${b.a}`);
+    const rank = document.createElement("span");
+    rank.className = "comm-trend-rank";
+    rank.textContent = String(i + 1);
+    const cover = document.createElement("span");
+    cover.className = "comm-trend-cover";
+    cover.setAttribute("aria-hidden", "true");
+    const img = document.createElement("img");
+    img.src = `${C}${slug}.webp`; img.alt = ""; img.width = 480; img.height = 640; img.loading = "lazy"; img.decoding = "async";
+    cover.appendChild(img);
+    const copy = document.createElement("span");
+    copy.className = "comm-trend-copy";
+    const title = document.createElement("strong");
+    title.textContent = b.t;
+    const meta = document.createElement("small");
+    meta.textContent = `${b.a} · ${b.tags[0]}`;
+    copy.append(title, meta);
+    btn.append(rank, cover, copy);
+    btn.addEventListener("click", () => openDrawer(b));
+    li.appendChild(btn);
+    commTrends.appendChild(li);
+  });
+}
 function renderCommunity(){
+  renderCommunityTrends();
   if (!commFeed || commFeed.children.length) return;
   commFeed.innerHTML = COMMUNITY_FEED.map((slug, i) => {
     const b = bySlug[slug];
@@ -1683,7 +1802,7 @@ function buildShelves(){
 function recentRowCard(b){
   const saved = readProgress()[b.slug];
   const val = saved && Number.isFinite(saved.pos)
-    ? "Ch " + chapterAt(metaFor(b.slug), saved.pos).no
+    ? "Ch " + progressPoint(metaFor(b.slug), saved).ch.no
     : "";
   const el = document.createElement("button");
   el.type = "button";
@@ -2057,10 +2176,7 @@ searchOverlay.addEventListener("close", () => {
   searchInput.setAttribute("aria-expanded", "false");
   searchInput.removeAttribute("aria-activedescendant");
   searchOverlay.style.setProperty("--kb", "0px");
-  if (!document.querySelector("dialog[open]")){
-    root.classList.remove("has-modal");
-    root.style.paddingInlineEnd = "";
-  }
+  releaseScrollLock();
 });
 
 /* ---------- saved state ---------- */
@@ -2248,11 +2364,41 @@ function chapterAt(meta, pos){
   for (let i = meta.chapters.length - 1; i >= 0; i--) if (pos >= meta.chapters[i].start) return meta.chapters[i];
   return meta.chapters[0];
 }
+/* Playback is one chapter at a time: a position is stored on the book
+   timeline (so progress and bookmarks stay compatible), the active chapter
+   number keeps the boundary chapter explicit instead of guessing from pos. */
+function savedChapter(meta, saved){
+  const no = saved && Number.isFinite(saved.ch)
+    ? Math.round(saved.ch)
+    : chapterAt(meta, Math.min(meta.total, Math.max(0, saved && Number.isFinite(saved.pos) ? saved.pos : 0))).no;
+  return meta.chapters[Math.min(meta.chapters.length, Math.max(1, no)) - 1];
+}
+function progressPoint(meta, saved){
+  const ch = savedChapter(meta, saved);
+  const end = ch.start + ch.dur;
+  let pos = Math.min(end, Math.max(ch.start, saved && Number.isFinite(saved.pos) ? saved.pos : ch.start));
+  if (pos >= end - .5){
+    const next = meta.chapters[ch.no];
+    if (next) return { ch: next, pos: next.start };
+    pos = ch.start;
+  }
+  return { ch, pos };
+}
+function activeChapter(meta){
+  const a = meta || metaFor(player.slug);
+  const no = Math.min(a.chapters.length, Math.max(1, player && Number.isFinite(player.ch) ? Math.round(player.ch) : chapterAt(a, player ? player.pos : 0).no));
+  const ch = a.chapters[no - 1];
+  return { ch, start: ch.start, dur: ch.dur, end: ch.start + ch.dur };
+}
 
 let player = (() => {
   try {
     const p = JSON.parse(localStorage.getItem(PLAYER_KEY) || "null");
-    if (p && bySlug[p.slug] && Number.isFinite(p.pos)) return { slug: p.slug, pos: p.pos, speed: p.speed || 1, playing: false };
+    if (p && bySlug[p.slug] && Number.isFinite(p.pos)){
+      const meta = metaFor(p.slug);
+      const ch = savedChapter(meta, p);
+      return { slug: p.slug, ch: ch.no, pos: Math.min(ch.start + ch.dur, Math.max(ch.start, p.pos)), speed: p.speed || 1, playing: false };
+    }
   } catch {}
   return null;
 })();
@@ -2263,15 +2409,15 @@ function readProgress(){
     return m && typeof m === "object" ? m : {};
   } catch { return {}; }
 }
-function writeProgress(slug, pos, speed){
+function writeProgress(slug, pos, speed, ch){
   const m = readProgress();
-  m[slug] = { pos, speed, updated: Date.now() };
+  m[slug] = { pos, speed, ch, updated: Date.now() };
   try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(m)); } catch {}
 }
 function savePlayer(){
   if (!player) return;
-  try { localStorage.setItem(PLAYER_KEY, JSON.stringify({ slug: player.slug, pos: player.pos, speed: player.speed })); } catch {}
-  writeProgress(player.slug, player.pos, player.speed);
+  try { localStorage.setItem(PLAYER_KEY, JSON.stringify({ slug: player.slug, ch: player.ch, pos: player.pos, speed: player.speed })); } catch {}
+  writeProgress(player.slug, player.pos, player.speed, player.ch);
   flushListened();
 }
 
@@ -2296,13 +2442,16 @@ function advance(now){
     return false;
   }
   const meta = metaFor(player.slug);
-  player.pos = Math.min(meta.total, player.pos + dt * player.speed);
+  const active = activeChapter(meta);
+  player.pos = Math.min(active.end, player.pos + dt * player.speed);
   addListened(dt);
-  if (player.pos >= meta.total){
+  if (player.pos >= active.end - .0001){
+    player.pos = active.end;
     player.playing = false;
     savePlayer();
     paintPlayer();
-    announce("Playback ended");
+    keepAwake(false);
+    announce(`Chapter ${active.ch.no} finished`);
     return false;
   }
   paintProgress();
@@ -2358,6 +2507,7 @@ const playerFill = document.getElementById("playerFill");
 let cloneLive = null;
 const np = document.getElementById("np");
 const npPlate = document.getElementById("npPlate");
+const npSurf = document.getElementById("npSurf");
 const npBg = document.getElementById("npBg");
 const npScrim = document.getElementById("npScrim");
 const npBarClone = document.getElementById("npBarClone");
@@ -2405,22 +2555,27 @@ const tocBookmark = document.getElementById("tocBookmark");
 
 function renderBookmarks(){
   if (!bmList || !player) return;
+  const meta = metaFor(player.slug);
   const list = (readBookmarks()[player.slug] || []).slice().sort((a, b) => b.pos - a.pos);
   bmList.innerHTML = list.length
-    ? list.map((bm, i) => `
+    ? list.map((bm, i) => {
+        const ch = savedChapter(meta, bm);
+        const t = Math.min(ch.dur, Math.max(0, bm.pos - ch.start));
+        return `
       <div class="bm-row">
         <button class="bm-jump" data-bm="${i}">
-          <span class="bm-ch">Chapter ${bm.ch}</span>
-          <span class="bm-time">${fmt(bm.pos)}</span>
+          <span class="bm-ch">Chapter ${ch.no}</span>
+          <span class="bm-time">${fmt(t)}</span>
         </button>
         <button class="bm-del" data-bmdel="${i}" aria-label="Remove bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
-      </div>`).join("")
+      </div>`;
+      }).join("")
     : `<p class="bm-empty">Bookmark a position from the player.</p>`;
   bmList.querySelectorAll("[data-bm]").forEach(row => row.addEventListener("click", () => {
     const bm = list[+row.dataset.bm];
     if (!bm) return;
-    seek(bm.pos);
-    if (!player.playing) setPlaying(true);
+    const ch = savedChapter(meta, bm);
+    goToChapter(ch.no, bm.pos, true);
     animateClose(toc);
   }));
   bmList.querySelectorAll("[data-bmdel]").forEach(btn => btn.addEventListener("click", () => {
@@ -2443,7 +2598,7 @@ if (tocBookmark){
       announce("Already bookmarked here");
       return;
     }
-    const ch = chapterAt(meta, player.pos).no;
+    const ch = activeChapter(meta).ch.no;
     map[player.slug] = [{ pos: player.pos, ch, at: Date.now() }, ...list].slice(0, 20);
     writeBookmarks(map);
     renderBookmarks();
@@ -2462,12 +2617,20 @@ function startDemo(slug, chNo, resume){
   const b = bySlug[slug];
   if (!b) return;
   const meta = metaFor(slug);
-  const ch = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
+  const requested = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
   const same = player && player.slug === slug;
   const saved = readProgress()[slug];
-  const canResume = resume && saved && Number.isFinite(saved.pos);
-  const start = same ? player.pos : canResume ? Math.min(meta.total, saved.pos) : ch.start;
-  player = { slug, pos: start, speed: same ? player.speed : canResume ? (saved.speed || 1) : 1, playing: true };
+  let ch = requested, start = requested.start, speed = 1;
+  if (resume && same){
+    const pt = progressPoint(meta, { ch: player.ch, pos: player.pos });
+    ch = pt.ch; start = pt.pos; speed = player.speed;
+  } else if (resume && saved && Number.isFinite(saved.pos)){
+    const pt = progressPoint(meta, saved);
+    ch = pt.ch; start = pt.pos; speed = saved.speed || 1;
+  } else if (same){
+    speed = player.speed;
+  }
+  player = { slug, ch: ch.no, pos: start, speed, playing: true };
   savePlayer();
   playerEl.hidden = false;
   root.classList.add("has-player");
@@ -2479,6 +2642,15 @@ function startDemo(slug, chNo, resume){
 
 function setPlaying(on){
   if (!player) return;
+  if (on){
+    const meta = metaFor(player.slug);
+    const active = activeChapter(meta);
+    if (player.pos >= active.end - .25){
+      const next = meta.chapters[active.ch.no];
+      if (next){ player.ch = next.no; player.pos = next.start; }
+      else player.pos = active.start;
+    }
+  }
   player.playing = on;
   savePlayer();
   paintPlayer();
@@ -2507,12 +2679,28 @@ document.addEventListener("visibilitychange", () => {
 function seek(pos, light){
   if (!player) return;
   const meta = metaFor(player.slug);
-  player.pos = Math.max(0, Math.min(meta.total, pos));
+  const active = activeChapter(meta);
+  player.pos = Math.max(active.start, Math.min(active.end, pos));
   if (light){ paintProgress(); paintClock(); return; }
   savePlayer();
   paintPlayer();
 }
 function skip(sec){ if (player) seek(player.pos + sec); }
+function goToChapter(no, pos, play){
+  if (!player) return;
+  const meta = metaFor(player.slug);
+  const idx = Math.min(meta.chapters.length - 1, Math.max(0, Math.round(no || 1) - 1));
+  const target = meta.chapters[idx];
+  player.ch = target.no;
+  player.pos = Math.min(target.start + target.dur, Math.max(target.start, Number.isFinite(pos) ? pos : target.start));
+  if (play){
+    player.playing = true;
+    startEngine();
+    keepAwake(true);
+  }
+  savePlayer();
+  paintPlayer();
+}
 
 let npShownCh = 0;
 let paintedSlug = "";
@@ -2521,8 +2709,10 @@ function paintPlayer(){
   if (!player) return;
   const b = bySlug[player.slug];
   const meta = metaFor(player.slug);
-  const ch = chapterAt(meta, player.pos);
-  const pct = meta.total ? player.pos / meta.total * 100 : 0;
+  const active = activeChapter(meta);
+  const ch = active.ch;
+  const elapsed = Math.min(active.dur, Math.max(0, player.pos - active.start));
+  const pct = active.dur ? elapsed / active.dur * 100 : 0;
   // a new book slides its meta in instead of swapping instantly
   if (paintedSlug && paintedSlug !== player.slug){
     playerEl.classList.remove("is-swapping");
@@ -2537,7 +2727,7 @@ function paintPlayer(){
      without waiting for a load, which is a blink on the first frame otherwise */
   if (npFly.getAttribute("src") !== pArt.src) npFly.src = pArt.src;
   pTitle.textContent = b.t;
-  pSub.textContent = `Chapter ${ch.no}, ${fmtLeft(meta.total - player.pos)}`;
+  pSub.textContent = `Chapter ${ch.no}, ${fmtLeft(active.dur - elapsed)}`;
   playerOpen.setAttribute("aria-label", `Open now playing: ${b.t}`);
   // the player surfaces take their palette from the cover's chroma
   playerEl.style.setProperty("--aura", b.c);
@@ -2572,14 +2762,13 @@ function paintPlayer(){
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
     if (npQuote) setText(npQuote, `“${quote}”`);
-    const readPct = Math.min(100, Math.max(0, (player.pos - ch.start) / ch.dur * 100));
-    npPassageRead.style.setProperty("--read", readPct.toFixed(2) + "%");
-    npRange.max = String(Math.round(meta.total));
-    if (!scrubbing) npRange.value = String(Math.round(player.pos));
-    npRange.setAttribute("aria-valuetext", fmt(player.pos) + " of " + fmt(meta.total));
+    npPassageRead.style.setProperty("--read", pct.toFixed(2) + "%");
+    npRange.max = String(Math.max(1, Math.round(active.dur)));
+    if (!scrubbing) npRange.value = String(Math.round(elapsed));
+    npRange.setAttribute("aria-valuetext", `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${ch.no}`);
     npRange.style.setProperty("--fill", pct.toFixed(2) + "%");
-    npPos.textContent = fmt(player.pos);
-    npDur.textContent = fmt(meta.total);
+    npPos.textContent = fmt(elapsed);
+    npDur.textContent = fmt(active.dur);
     npSpeedVal.textContent = `${player.speed}×`;
     npTimerVal.textContent = timerEnd
       ? `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`
@@ -2605,8 +2794,7 @@ function paintPlayer(){
         </button>`).join("");
       npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
         const no = +row.dataset.ch;
-        seek(metaFor(player.slug).chapters[no - 1].start);
-        if (!player.playing) setPlaying(true);
+        goToChapter(no, meta.chapters[no - 1].start, true);
         animateClose(toc);
       }));
     }
@@ -2640,23 +2828,26 @@ function setBarProgress(p){
 function paintProgress(){
   if (!player) return;
   const meta = metaFor(player.slug);
-  const pct = meta.total ? player.pos / meta.total : 0;
+  const active = activeChapter(meta);
+  const elapsed = Math.min(active.dur, Math.max(0, player.pos - active.start));
+  const pct = active.dur ? elapsed / active.dur : 0;
   setBarProgress(pct);
   if (np.open){
     npRange.style.setProperty("--fill", (pct * 100).toFixed(2) + "%");
-    if (!scrubbing) npRange.value = String(Math.round(player.pos));
+    if (!scrubbing) npRange.value = String(Math.round(elapsed));
   }
 }
 function paintClock(){
   if (!player) return;
   const meta = metaFor(player.slug);
-  const ch = chapterAt(meta, player.pos);
-  pSub.textContent = `Chapter ${ch.no}, ${fmtLeft(meta.total - player.pos)}`;
+  const active = activeChapter(meta);
+  const elapsed = Math.min(active.dur, Math.max(0, player.pos - active.start));
+  pSub.textContent = `Chapter ${active.ch.no}, ${fmtLeft(active.dur - elapsed)}`;
   if (np.open){
-    npPos.textContent = fmt(player.pos);
+    npPos.textContent = fmt(elapsed);
+    npRange.setAttribute("aria-valuetext", `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${active.ch.no}`);
     if (pageIdx === 1){
-      const chNow = chapterAt(meta, player.pos);
-      const rp = Math.min(100, Math.max(0, (player.pos - chNow.start) / chNow.dur * 100));
+      const rp = active.dur ? Math.min(100, Math.max(0, elapsed / active.dur * 100)) : 0;
       npPassageRead.style.setProperty("--read", rp.toFixed(2) + "%");
     }
     npTimerVal.textContent = timerEnd
@@ -2679,7 +2870,7 @@ function enterBar(){
   np.classList.add("is-bar", "is-morph");
   np.classList.remove("is-morph-in", "is-morph-out", "is-npdrag", "is-artflying");
   npPlate.style.transition = "none";
-  applyPlate(r, b, 16, 1);
+  applyPlate(r, b, barRadius(), 1);
   // at rest the bar's copy is the only visible player
   npInner.style.transition = "none";
   npInner.style.opacity = "0";
@@ -2695,14 +2886,12 @@ function enterBar(){
   // gesture springs need the base transition back
   npBarClone.style.transition = "";
   npFly.hidden = true;
-  npFly.style.clipPath = "";
-  root.classList.remove("has-modal");
+  releaseScrollLock();
   root.classList.add("np-bar");
   npInner.inert = true;
   if (npInner.contains(document.activeElement)) document.querySelector(".dock-item.is-active")?.focus({ preventScroll: true });
   npScrim.style.transition = "";
   popNpEntry();
-  if (scrollLockY){ window.scrollTo(0, scrollLockY); scrollLockY = 0; }
   /* parked on the bar: the next grab reads its start from the plate's live box,
      so the progress bookkeeping has to agree with where the surface now is */
   plateP = 1;
@@ -2777,6 +2966,12 @@ function openNp(keepClone){
   npScrim.style.opacity = "";
   npInner.style.opacity = "";
   weldRelease();
+  /* the sheet opens at the whole screen: whatever box a trip left on the card
+     would otherwise be the box it opens in */
+  npPlate.style.transform = "";
+  npPlate.style.width = "";
+  npPlate.style.height = "";
+  npPlate.style.borderRadius = "";
   depthClear();
   npInner.style.clipPath = "";
   npInner.style.transition = "";
@@ -2792,6 +2987,7 @@ function openNp(keepClone){
   // poster off-screen and break the cover's flight out of the mini bar
   npInner.scrollTop = 0;
   npInner.focus({ preventScroll: true });
+  nativeQueue();
 }
 
 /* ---------- mini ⇄ full: the player expands out of the mini bar ---------- */
@@ -2803,7 +2999,6 @@ let flyLast = "";
 let plateP = 0;
 let innerLast = "";
 let dimLast = "";
-let flyClip = "";
 let depthLast = "";
 /* the room behind the sheet: the bar and the workspace are the two planes a
    presenting surface pushes back, and both scale about the same viewport point so
@@ -2813,9 +3008,17 @@ const DEPTH_Y = .42;
 let depthEls = null;
 let plateSpring = null;
 function cancelSpring(){
+  nativeStop(true);
   if (plateSpring){
-    plateSpring.stop = true;
-    cancelAnimationFrame(plateSpring.raf);
+    const sp = plateSpring;
+    sp.stop = true;
+    if (sp.animations){
+      sp.sample();
+      plateP = sp.x;
+      for (const anim of sp.animations) anim.cancel();
+      compositorClear();
+      dragPaint(sp.g, plateP);
+    } else cancelAnimationFrame(sp.raf);
     plateSpring = null;
     np.classList.remove("is-springing");
   }
@@ -2829,7 +3032,6 @@ function endMorph(keepDepth){
      with it or the next pull would start from a stale box */
   plateLast = "";
   flyLast = "";
-  flyClip = "";
   innerLast = "";
   dimLast = "";
   cloneLast = "";
@@ -2846,7 +3048,6 @@ function endMorph(keepDepth){
   npPlate.style.bottom = "";
   npPlate.style.width = "";
   npPlate.style.height = "";
-  npPlate.style.clipPath = "";
   npInner.style.transition = "";
   npInner.style.opacity = "";
   weldRelease();
@@ -2874,6 +3075,7 @@ function endMorph(keepDepth){
   playerEl.style.transform = "";
   np.classList.remove("is-npdrag", "is-springing");
   cloneEnd();
+  nativeQueue();
 }
 
 let cloneSlug = "";
@@ -2939,11 +3141,24 @@ function q1(v){ return Math.round(v * DPR) / DPR; }
 function weldPin(dR){
   npInner.style.width = q1(dR.width) + "px";
   npInner.style.height = q1(dR.height) + "px";
+  /* the block keeps the place it has on the screen: its own auto margins would
+     re-centre it inside a card that is folding under it */
+  npInner.style.marginInline = "0";
+  npInner.style.left = q1((dR.width - npInner.offsetWidth) / 2) + "px";
+  /* the material is pinned to the screen as well, so the card can fold without
+     the gradient being re-rastered at a new size */
+  npSurf.style.width = q1(dR.width) + "px";
+  npSurf.style.height = q1(dR.height) + "px";
 }
 function weldRelease(){
   npInner.style.width = "";
   npInner.style.height = "";
   npInner.style.transform = "";
+  npInner.style.left = "";
+  npInner.style.marginInline = "";
+  npSurf.style.width = "";
+  npSurf.style.height = "";
+  npSurf.style.transform = "";
 }
 
 function applyPlate(r, box, radius, opacity){
@@ -2955,25 +3170,30 @@ function applyPlate(r, box, radius, opacity){
   const key = [l, t, w, h, rad, Math.round(opacity * 100)].join('/');
   if (key === plateLast) return;
   plateLast = key;
-  /* The surface never changes size. It is the whole dialog, and its shape is a
-     clip in the layer's own coordinates: one composited property per frame, no
-     layout, no re-raster of the gradient or the shadow underneath. */
-  const right = q1(r.width - l - w);
-  const bottom = q1(r.height - t - h);
-  const clip = 'inset(' + t + 'px ' + right + 'px ' + bottom + 'px ' + l + 'px round ' + rad + 'px)';
-  if (npPlate.style.clipPath !== clip) npPlate.style.clipPath = clip;
-  /* the block is pinned to the viewport, so it rides the card by a translate —
-     the clip decides what of it shows */
+  /* The card is a box, not a clip. It travels by transform, so a frame that only
+     moves the sheet is work the compositor does on its own; a frame that folds it
+     lays out an empty box, because both the content and the material are pinned
+     to the screen size and ride the card. Nothing is masked and nothing behind
+     the card is re-rastered. */
   const tf = 'translate(' + l + 'px, ' + t + 'px)';
-  if (npInner.style.transform !== tf) npInner.style.transform = tf;
+  if (npPlate.style.transform !== tf) npPlate.style.transform = tf;
+  const ws = w + 'px', hs = h + 'px', rs = rad + 'px';
+  if (npPlate.style.width !== ws) npPlate.style.width = ws;
+  if (npPlate.style.height !== hs) npPlate.style.height = hs;
+  if (npPlate.style.borderRadius !== rs) npPlate.style.borderRadius = rs;
+  /* the material stays where the screen put it, pulled back by exactly the card's
+     own travel, so the gradient the card shows never slides under the finger */
+  const back = 'translate(' + (-l) + 'px, ' + (-t) + 'px)';
+  if (npSurf.style.transform !== back) npSurf.style.transform = back;
   npPlate.style.opacity = String(opacity);
 }
 
-function placeFlyer(r, box, radius){
+function placeFlyer(card, box, radius){
   /* the box is resized, never scaled: a non-uniform scale squashes the cover,
-     while object-fit only crops when the box itself changes */
-  const l = q1(box.left - r.left);
-  const t = q1(box.top - r.top);
+     while object-fit only crops when the box itself changes. The cover lives
+     inside the card, so the card's own edge is what cuts it */
+  const l = q1(box.left - card.left);
+  const t = q1(box.top - card.top);
   const w = q1(box.width);
   const h = q1(box.height);
   const rad = q1(radius);
@@ -3087,6 +3307,52 @@ function barThumb(){
   };
 }
 
+/* The card's shape as one continuous function of progress. The box contracts
+   and travels from the full player into the bar, corners round early, and past
+   the bar it keeps the bar's size and only dips into the dock (a receipt
+   spring, not a dead stop). Past the bar the content is gone and the plate and
+   bar copy land on the same pixels. */
+const DOCK_SETTLE = .5;
+function barRadius(){
+  const r = parseFloat(getComputedStyle(playerEl).borderTopLeftRadius);
+  return Number.isFinite(r) ? r : 20;
+}
+function shapeFrame(g, p){
+  const pc = Math.max(0, Math.min(1, p));
+  const drop = g.b.top - g.r.top;
+  const width = g.r.width + (g.b.width - g.r.width) * pc;
+  const height = g.r.height + (g.b.height - g.r.height) * pc;
+  /* the expanded chrome leaves before the shrinking edge reaches it: no line
+     of text is ever visibly cut by the card's bottom edge */
+  const fadeT = Math.min(1, pc / .15);
+  const contentOut = fadeT * fadeT * (3 - 2 * fadeT);
+  /* The cover is one shared element: horizontally it slides steadily toward
+     the thumb; vertically it settles into the card's middle early and then
+     rides that centre as the card contracts, landing in the thumb's centred
+     slot. Its direction never reverses, so there is no recentre-then-slide
+     kink, and it stays middle-left instead of hugging the top edge. */
+  const cw = g.art.width + (g.thumb.width - g.art.width) * pc;
+  const ch = g.art.height + (g.thumb.height - g.art.height) * pc;
+  const cardMid = g.r.top + drop * pc + height / 2;
+  const artMid = g.art.top + g.art.height / 2;
+  const centerY = cardMid - (g.r.top + g.r.height / 2 - artMid) * (1 - pc) ** 5;
+  return {
+    p: pc,
+    x: (g.b.left - g.r.left) * pc,
+    y: drop * pc + (p > 1 ? Math.min(.02, p - 1) * drop * DOCK_SETTLE : 0),
+    width, height,
+    radius: g.radius * (1 - (1 - pc) ** 2),
+    content: 1 - contentOut,
+    shift: (width - g.r.width) / 2,
+    fly: pc,
+    flyBox: {
+      left: g.art.left + (g.thumb.left - g.art.left) * pc,
+      top: Math.max(g.r.top + drop * pc, centerY - ch / 2),
+      width: cw, height: ch, radius: 10 * pc,
+    },
+  };
+}
+
 /* The geometry of a trip, measured once. The poster's rect is taken as its offset
    inside the content block rather than off the screen, so it stays the expanded
    slot wherever the card has got to: measured live, a sheet caught half way down
@@ -3103,18 +3369,20 @@ function morphGeo(){
   weldPin(r);
   const i = npInner.getBoundingClientRect();
   const a = npArt.getBoundingClientRect();
+  const pages = npPages.getBoundingClientRect(), poster = pagePoster.getBoundingClientRect();
   return {
     r,
     b: barBox(),
     /* the poster's offset inside the block, which is pinned to the card: the slot
        travels with the card and the flyer reads its place off this */
     art: {
-      left: r.left + (a.left - i.left),
+      left: r.left + (pages.left - i.left) + (a.left - poster.left),
       top: r.top + (a.top - i.top),
       width: a.width,
       height: a.height,
     },
     thumb: barThumb(),
+    radius: barRadius(),
     /* the cover only flies while the slot it leaves is on screen: a sheet scrolled
        past the poster has nowhere to fly from, and there the poster simply rides
        the card out */
@@ -3133,7 +3401,7 @@ function morphBegin(g){
   np.classList.remove("is-morph-in", "is-morph-out", "is-artflying", "is-npdrag");
   np.style.removeProperty("--npdrag");
   np.style.removeProperty("--npprog");
-  for (const el of [npPlate, npInner, npScrim, npBarClone, npFly]) el.style.transition = "none";
+  for (const el of [npPlate, npSurf, npInner, npScrim, npBarClone, npFly]) el.style.transition = "none";
   /* the page's own bar leaves before the first painted frame, not on the frame
      that happens to leave a parked p of 1: a trip that starts on the dock would
      otherwise show the page bar under the surface for one frame and blink it out */
@@ -3144,7 +3412,7 @@ function morphBegin(g){
   npInner.style.opacity = "1";
   depthStart(1 - Math.max(0, Math.min(1, plateP)));
   depthTiming(null);
-  plateLast = innerLast = dimLast = flyLast = flyClip = cloneLast = "";
+  plateLast = innerLast = dimLast = flyLast = cloneLast = "";
   cloneOx = cloneOy = null;
   /* the copy is re-laid out, not rebuilt: replacing its markup mid-trip reloads
      the thumbnail and rewrites the title, which shows up as the bar's book
@@ -3156,9 +3424,204 @@ function morphBegin(g){
     const fsrc = pArt.currentSrc || pArt.src;
     if (npFly.src !== fsrc) npFly.src = fsrc;
     npFly.style.opacity = "1";
-    npFly.style.clipPath = "";
   }
 }
+
+const npScroll = document.getElementById("npScroll");
+const npScrollTrack = document.getElementById("npScrollTrack");
+const npFlyCrop = document.getElementById("npFlyCrop");
+let nativeFlight = null;
+
+function compositorCapable(){
+  return !reduceMotion && innerWidth < 768 && typeof ScrollTimeline === "function" &&
+    CSS.supports("animation-timeline: scroll()") && CSS.supports("animation-range: 0% 100%");
+}
+
+function compositorFrames(g, samples, scrollDist = 0){
+  const { r, b, art, thumb } = g;
+  const tracks = [];
+  const add = (el, property, value) => tracks.push({ el, property, frames: samples.map(s => ({ offset: s.offset, [property]: value(s.p) })) });
+  const geometry = p => shapeFrame(g, p);
+  add(npPlate, "transform", p => { const f = geometry(p); return `translate(${f.x}px, ${f.y + scrollDist * (1 - f.p)}px)`; });
+  add(npPlate, "clipPath", p => { const f = geometry(p); return `inset(0px ${Math.max(0, r.width - f.width)}px ${Math.max(0, r.height - f.height)}px 0px round ${f.radius}px)`; });
+  add(npSurf, "transform", p => { const f = geometry(p); return `translate(${-f.x}px, ${-f.y}px)`; });
+  add(npInner, "opacity", p => String(geometry(p).content));
+  add(npInner, "transform", p => `translateX(${geometry(p).shift}px)`);
+  add(npScrim, "opacity", p => String(1 - geometry(p).p));
+  if (!FX.has("depth")) for (const el of depthEls || []) add(el, "transform", p => `scale(${1 - DEPTH * (1 - geometry(p).p)})`);
+  add(npBarClone, "opacity", p => String(Math.max(0, Math.min(1, (geometry(p).p - .98) / .02))));
+  add(npBarClone, "transform", p => { const f = geometry(p); return `translate(${r.left + f.x - b.left}px, ${r.top + f.y - b.top}px)`; });
+  if (g.fly && !FX.has("fly")){
+    const flyer = p => {
+      const f = geometry(p), box = f.flyBox;
+      const sx = box.width / art.width, sy = box.height / art.height;
+      const x = box.left - (r.left + f.x);
+      /* plate-local against the undipped travel, so the flyer rides the dock
+         dip with the card instead of staying pinned to the screen */
+      const y = box.top - (r.top + (b.top - r.top) * f.p);
+      return { x, y, sx, sy, radius: box.radius };
+    };
+    add(npFlyCrop, "transform", p => { const f = flyer(p); return `translate(${f.x}px, ${f.y}px) scale(${f.sx}, ${f.sy})`; });
+    add(npFlyCrop, "clipPath", p => { const f = flyer(p); return `inset(0px round ${f.radius / f.sx}px / ${f.radius / f.sy}px)`; });
+    add(npFly, "transform", p => { const f = flyer(p), scale = f.sx / f.sy; return `translateY(${art.height * (1 - scale) * .26}px) scaleY(${scale})`; });
+  }
+  return tracks;
+}
+
+function compositorSetup(g){
+  const mask = getComputedStyle(npFly).maskImage;
+  np.classList.add("is-compositor");
+  npPlate.style.width = g.r.width + "px";
+  npPlate.style.height = g.r.height + "px";
+  npPlate.style.borderRadius = "0px";
+  npBarClone.style.translate = "";
+  if (g.fly && !FX.has("fly")){
+    npFlyCrop.style.width = g.art.width + "px";
+    npFlyCrop.style.height = g.art.height + "px";
+    npFlyCrop.style.maskImage = mask;
+    npFly.style.inlineSize = g.art.width + "px";
+    npFly.style.blockSize = g.art.height + "px";
+    npFly.style.borderRadius = "0px";
+    npFly.hidden = false;
+    np.classList.add("is-artflying");
+  }
+}
+
+function compositorClear(){
+  np.classList.remove("is-compositor", "is-native");
+  npPlate.style.clipPath = "";
+  npPlate.style.left = "";
+  npPlate.style.top = "";
+  npFlyCrop.style.width = "";
+  npFlyCrop.style.height = "";
+  npFlyCrop.style.maskImage = "";
+  npBarClone.style.transform = "";
+  npScrollTrack.style.height = "";
+}
+
+function nativeStop(paint){
+  const d = nativeFlight;
+  if (!d) return;
+  const p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
+  nativeFlight = null;
+  for (const anim of d.animations) anim.cancel();
+  compositorClear();
+  plateP = p;
+  if (paint) dragPaint(d.g, p);
+}
+
+function nativeArm(){
+  if (!compositorCapable() || !np.open || np.classList.contains("is-bar") || plateSpring || npDrag || barMorph || pagerDrag?.locked || pagePoster.getAnimations().some(a => a.transitionProperty === "transform" && a.playState === "running") || nativeFlight) return;
+  const g = morphGeo();
+  morphG = g;
+  plateP = 0;
+  morphBegin(g);
+  dragPaint(g, 0);
+  compositorSetup(g);
+  np.classList.add("is-native");
+  npPlate.style.left = "0px";
+  npPlate.style.top = "0px";
+  const dist = Math.max(240, Math.round(g.b.top - g.r.top));
+  npScrollTrack.style.height = (npScroll.clientHeight + dist) + "px";
+  npScroll.scrollTop = dist;
+  const timeline = new ScrollTimeline({ source: npScroll, axis: "y" });
+  const samples = Array.from({ length: 201 }, (_, i) => ({ offset: i / 200, p: 1 - i / 200 }));
+  const animations = compositorFrames(g, samples, dist).map(t => t.el.animate(t.frames, { timeline, fill: "both" }));
+  nativeFlight = { g, dist, animations, p: 0, v: 0, lastT: performance.now(), touching: false };
+}
+
+function nativeQueue(){ requestAnimationFrame(nativeArm); }
+pagePoster.addEventListener("transitionend", e => { if (e.target === pagePoster && e.propertyName === "transform") nativeQueue(); });
+
+function compositorSpring(g, to, dur, bounce, v, end){
+  cancelSpring();
+  compositorSetup(g);
+  np.classList.add("is-springing");
+  const w = 2 * Math.PI / (dur * (MOTION_SLOW || 1)), k = w * w, c = 2 * (1 - bounce) * w;
+  const samples = [{ p: plateP, offset: 0 }];
+  let x = plateP, vel = v;
+  const h = 1 / 240;
+  for (let i = 1; i <= 2400; i++){
+    vel += (-k * (x - to) - c * vel) * h;
+    x += vel * h;
+    let done = false;
+    if (to === 1){
+      /* the dock receipt keeps its underdamped overshoot: the card dips a few
+         pixels past the bar and springs back instead of stopping dead on the
+         crossing frame. Its size stays the bar's (shapeFrame), so the plate and
+         the bar copy never disagree. */
+      if (i > 8 && Math.abs(x - to) < .0007 && Math.abs(vel) < .015){ x = to; done = true; }
+    } else {
+      const landed = x <= 0;
+      if (landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02)){ x = to; done = true; }
+    }
+    samples.push({ p: x, offset: i * h });
+    if (done) break;
+  }
+  const seconds = samples[samples.length - 1].offset;
+  for (const s of samples) s.offset /= seconds;
+  const animations = compositorFrames(g, samples).map(t => t.el.animate(t.frames, { duration: seconds * 1000, fill: "both", easing: "linear" }));
+  const sp = { g, to, v, x: plateP, stop: false, animations, samples };
+  sp.sample = () => {
+    const u = Math.max(0, Math.min(1, (animations[0].currentTime || 0) / (seconds * 1000)));
+    const j = Math.min(samples.length - 2, Math.floor(u * (samples.length - 1)));
+    const a = samples[j], b = samples[j + 1], f = (u - a.offset) / (b.offset - a.offset);
+    sp.x = a.p + (b.p - a.p) * f;
+    sp.v = (b.p - a.p) / h;
+  };
+  plateSpring = sp;
+  animations[0].onfinish = () => {
+    if (plateSpring !== sp) return;
+    plateP = to;
+    cancelSpring();
+    plateP = to;
+    end();
+  };
+}
+
+npScroll.addEventListener("scroll", () => {
+  const d = nativeFlight;
+  if (!d) return;
+  const p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
+  const now = performance.now(), dt = now - d.lastT;
+  if (dt > 0) d.v = d.v * .6 + ((p - d.p) * d.dist / dt) * .4;
+  d.p = p;
+  d.lastT = now;
+  plateP = p;
+}, { passive: true });
+
+npScroll.addEventListener("touchstart", () => {
+  if (nativeFlight) nativeFlight.touching = true;
+}, { passive: true });
+
+function nativeRelease(cancelled){
+  const d = nativeFlight;
+  if (!d || !d.touching) return;
+  d.touching = false;
+  const p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
+  if (p < .001) return;
+  const idle = performance.now() - d.lastT;
+  const vraw = idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v;
+  const to = !cancelled && (p > .32 || (p > .12 && vraw > .6)) ? 1 : 0;
+  pagerSwallowedAt = Date.now();
+  nativeStop(true);
+  np.classList.remove("is-npdrag");
+  const v = Math.max(-3.2, Math.min(3.2, vraw * 1000 / d.dist));
+  if (to) navigator.vibrate?.(10);
+  morphSpring(d.g, to, v);
+}
+npScroll.addEventListener("touchend", e => { if (!e.touches.length) nativeRelease(false); }, { passive: true });
+npScroll.addEventListener("touchcancel", () => nativeRelease(true), { passive: true });
+npScroll.addEventListener("scrollend", () => {
+  if (!nativeFlight || nativeFlight.touching || nativeFlight.p < .001) return;
+  nativeFlight.touching = true;
+  nativeRelease(false);
+});
+window.addEventListener("resize", () => {
+  if (!np.open || (!nativeFlight && !plateSpring)) return;
+  nativeStop(false);
+  endMorph(true);
+});
 
 /* the one spring: a flick and a tap are the same motion, the flick only starts
    with the speed the finger gave it */
@@ -3166,13 +3629,14 @@ function morphSpring(g, to, v){
   /* the open lands on a sheet that is still up: the room stays receded behind it,
      or the first frame of the next pull would push it back all at once and the
      whole page would jump before the surface had moved */
-  springSheet(g, to, to ? .44 : .4, to ? .1 : 0, v, to ? enterBar : () => endMorph(true));
+  springSheet(g, to, to ? .36 : .32, to ? .16 : 0, v, to ? enterBar : () => endMorph(true));
 }
 
 function morphTo(to){
   /* a trip caught in flight keeps the geometry it started with, so the cover stays
      on the path it is already on instead of jumping to a new one */
   const flying = !!plateSpring;
+  if (plateSpring?.sample) plateSpring.sample();
   const g = flying && morphG ? morphG : morphGeo();
   morphG = g;
   /* and it keeps the speed it already has: a reversal that starts from rest stops
@@ -3212,10 +3676,7 @@ np.addEventListener("close", () => {
   root.style.setProperty("--npdim", "0");
   np.style.removeProperty("--npdrag");
   np.style.removeProperty("--npprog");
-  if (!document.querySelector("dialog[open]")){
-    root.classList.remove("has-modal");
-    root.style.paddingInlineEnd = "";
-  }
+  releaseScrollLock();
   const op = np.__opener;
   np.__opener = null;
   if (op && op.isConnected && op.getClientRects().length) op.focus({ preventScroll: true });
@@ -3380,10 +3841,7 @@ np.addEventListener("cancel", e => { e.preventDefault(); closeNpToMini(); });
 toc.addEventListener("close", () => {
   tocPickerSlug = null;
   toc.classList.remove("is-picker");
-  if (!document.querySelector("dialog[open]")){
-    root.classList.remove("has-modal");
-    root.style.paddingInlineEnd = "";
-  }
+  releaseScrollLock();
 });
 toc.addEventListener("click", e => { if (e.target === toc) animateClose(toc); });
 toc.addEventListener("cancel", e => { e.preventDefault(); animateClose(toc); });
@@ -3506,6 +3964,10 @@ document.getElementById("npClose").addEventListener("click", () => closeNpToMini
 let npDrag = null;
 const npInner = np.querySelector(".np-inner");
 npInner.addEventListener("pointerdown", e => {
+  if (nativeFlight){
+    if (e.pointerType !== "mouse") return;
+    nativeStop(true);
+  }
   // the pages area is a pager/scroller now — pull-to-minimize starts from
   // the header strip and the title block only
   if (e.target.closest("button, input, label")) return;
@@ -3543,48 +4005,40 @@ const FX = new Set((new URLSearchParams(location.search).get("fx") || "").split(
 function dragPaint(g, p){
   plateP = Math.max(-.012, Math.min(1.06, p));
   const { r, b } = g;
-  /* the surface tracks the finger one for one: a pull that covers the distance in
-     four fifths of the travel has the sheet outrunning the hand, which reads as
-     floaty no matter how good the curve is */
-  const boxP = Math.min(1, plateP);
-  const m = (a, c) => a + (c - a) * boxP;
-  /* the pull moves the sheet as a rigid body. It travels toward the bar whole and
-     only takes the bar's shape over the last fifth of the distance: sized to the
-     bar from the first frame, a quarter of a pull had already put the heading, the
-     transport and the pills under the card's own edge, and a surface that eats its
-     own content reads as broken rather than as a sheet leaving. */
-  const fold = Math.max(0, (boxP - .8) / .2);
-  /* the close settles rather than snaps: squaring the window the other way made the
-     card accelerate into its last pixels, which is the frame the eye is watching */
-  const close = 1 - (1 - fold) * (1 - fold);
-  const cardTop = m(r.top, b.top);
-  const cardLeft = m(r.left, b.left);
-  const cardH = r.height - (r.height - b.height) * close;
+  const f = shapeFrame(g, plateP);
+  const cardLeft = r.left + f.x;
+  const cardTop = r.top + f.y;
+  /* the pull contracts and travels the sheet as one body toward the dock; the
+     plate carries and cuts its own poster, heading, transport and pills */
   applyPlate(r, {
     left: cardLeft,
     top: cardTop,
-    width: m(r.width, b.width),
-    height: cardH,
-  }, 16 * boxP, 1);
-  /* The block hangs inside the card, so the plate's box above is the only thing
-     that moves it — the heading, the poster, the dots and the pills travel with
-     the surface and are cut by its edges, exactly like the sheet they belong to.
-     Nothing inside the block is re-painted per frame: every alpha the trip used to
-     write here was a second thing moving on the same pixels, and a fading grabber
-     row read as the sheet's chrome reloading. The copy takes the box over at the
-     landing and covers it. */
+    width: f.width,
+    height: f.height,
+  }, f.radius, 1);
+  /* One alpha for the whole block while the card contracts: the content
+     condenses as one piece before the bar copy arrives, so no full-size chrome
+     shows through the glass bar and nothing reads as a per-row reload.
+     Centring the block keeps the clipping even on both sides. */
+  const innerA = f.content.toFixed(3);
+  if (innerA !== innerLast){
+    innerLast = innerA;
+    npInner.style.opacity = innerA;
+  }
+  const innerShift = Math.abs(f.shift) < .01 ? "" : `translateX(${q1(f.shift)}px)`;
+  if (npInner.style.transform !== innerShift) npInner.style.transform = innerShift;
   /* The dim goes straight onto the scrim rather than through a custom property on
      the dialog: a variable write invalidates the style of every descendant, so the
      plate, the block, the copy and the flyer were all being recalculated each
      frame of the trip for a value only the scrim reads. */
-  const dim = Math.max(0, 1 - plateP).toFixed(3);
+  const dim = Math.max(0, 1 - f.p).toFixed(3);
   if (dim !== dimLast){
     dimLast = dim;
     npScrim.style.opacity = dim;
   }
   /* the room opens as the sheet leaves: same progress, opposite direction, and it
      is the one thing behind the surface so it cannot fall out of step with it */
-  if (!FX.has("depth")) paintDepth(1 - boxP);
+  if (!FX.has("depth")) paintDepth(1 - f.p);
   /* The bar's copy is chrome of the surface, not of the room: until the card has
      actually arrived it stays out of the picture, and while it is there it rides
      the card instead of sitting at the bar's resting box. Fading it in under a
@@ -3594,7 +4048,7 @@ function dragPaint(g, p){
      fades in over the last two percent while riding the card's remaining offset,
      so the hand-off lands on identical pixels instead of three layers switching
      on one frame after the card has been creeping. */
-  const ca = Math.max(0, Math.min(1, (plateP - .98) / .02)).toFixed(2);
+  const ca = Math.max(0, Math.min(1, (f.p - .98) / .02)).toFixed(2);
   if (ca !== cloneLast){
     cloneLast = ca;
     npBarClone.style.transition = "none";
@@ -3622,35 +4076,10 @@ function dragPaint(g, p){
        around in flight leaves the poster painted under the cover that is still
        flying to the thumb */
     np.classList.toggle("is-artflying", !onBar);
-    const { art, thumb } = g;
-    /* The cover changes hands over the same window and the same easing as the
-       card's own height. Linear in the fold, its size ran at full speed into the
-       last frame — the thumb is forty pixels and the first frame of a trip put it
-       at eighty — which the eye reads as the cover flicking. Eased like the card,
-       it settles into the thumb with no velocity left. */
-    /* cubic, not squared: the spring's first frame jumps straight past the last
-       two percent, so the cover has to leave the thumb nearly flat or its first
-       painted frame is already several pixels bigger than the bar's thumbnail */
-    const w = 1 - (1 - fold) ** 3;
-    const sx = cardLeft + (art.left - r.left);
-    const sy = cardTop + (art.top - r.top);
-    const ft = sy + (thumb.top - sy) * w;
-    const fh = art.height + (thumb.height - art.height) * w;
-    /* the book lives outside the surface, so the card's edge has to be handed to it:
-       an uncut flyer paints cover below a sheet that is already gone, and the
-       hand-off reads as a copy of the book rather than the one you were looking at */
-    const cut = Math.max(0, cardTop - ft).toFixed(1) + "px 0px " +
-      Math.max(0, ft + fh - (cardTop + cardH)).toFixed(1) + "px 0px";
-    if (!FX.has("clip") && cut !== flyClip){
-      flyClip = cut;
-      npFly.style.clipPath = `inset(${cut})`;
-    }
-    placeFlyer(r, {
-      left: sx + (thumb.left - sx) * w,
-      top: ft,
-      width: art.width + (thumb.width - art.width) * w,
-      height: fh,
-    }, 10 * w);
+    /* the flyer box is composed in the same frame as the surface: centred
+       while it collapses, then tucked into the thumb slot near the end */
+    const fb = f.flyBox;
+    placeFlyer({ left: cardLeft, top: cardTop }, fb, fb.radius);
   } else if (!npFly.hidden || np.classList.contains("is-artflying")){
     /* a trip that does not fly the cover has no cover to show: a page turned in
        the middle of a flight would otherwise leave the last one painted on top of
@@ -3664,6 +4093,7 @@ function dragPaint(g, p){
    speed it was let go at, which is the whole difference between a native sheet
    and a CSS transition that starts from standing still every time */
 function springSheet(g, to, dur, bounce, v, end){
+  if (compositorCapable()){ compositorSpring(g, to, dur, bounce, v, end); return; }
   cancelSpring();
   if (reduceMotion){ plateP = to; end(); return; }
   np.classList.add("is-springing");
@@ -3677,22 +4107,23 @@ function springSheet(g, to, dur, bounce, v, end){
     if (sp.stop) return;
     let dt = Math.min(.064, (now - last) / 1000);
     last = now;
-    /* landing is one-way: a sheet thrown at its dock stops there instead of
-       sailing past it and spending half a second crawling back, which is what
-       made a hard flick feel slower than a soft one */
     let landed = false;
     while (dt > 0 && !landed){
       const h = Math.min(1 / 240, dt);
       dt -= h;
       vel += (-k * (x - to) - c * vel) * h;
       x += vel * h;
-      if (to === 1 ? x >= 1 : x <= 0) landed = true;
+      if (to === 0 && x <= 0) landed = true;
     }
-    if (landed) x = to;
+    if (to === 0 && landed) x = 0;
+    const done = to === 1
+      ? Math.abs(x - to) < .0007 && Math.abs(vel) < .015
+      : landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02);
+    if (done) x = to;
     sp.v = vel;
     sp.x = x;
     dragPaint(g, x);
-    if (landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02)){
+    if (done){
       plateSpring = null;
       np.classList.remove("is-springing");
       end();
@@ -3815,10 +4246,12 @@ function paintPages(){
   });
 }
 function setNpPage(name){
+  if (nativeFlight){ nativeStop(false); endMorph(true); }
   pageIdx = name === "text" ? 1 : 0;
   npPages.classList.remove("is-dragging");
   paintPages();
   if (pageIdx === 1) paintPlayer();
+  nativeQueue();
 }
 npDots.addEventListener("click", e => {
   const dot = e.target.closest(".np-dot");
@@ -3848,6 +4281,7 @@ npPages.addEventListener("pointermove", e => {
   if (d.locked === null){
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     if (Math.abs(dy) > Math.abs(dx)){ pagerDrag = null; return; }
+    if (nativeFlight){ nativeStop(false); endMorph(true); }
     d.locked = "x";
     npPages.classList.add("is-dragging");
     try { npPages.setPointerCapture(e.pointerId); } catch {}
@@ -3878,6 +4312,7 @@ function endPager(e){
   else if (pageIdx === 1 && (d.dx * w > threshold || flick > 0.35)) pageIdx = 0;
   paintPages();
   if (pageIdx === 1) paintPlayer();
+  nativeQueue();
 }
 npPages.addEventListener("pointerup", endPager);
 npPages.addEventListener("pointercancel", endPager);
@@ -3885,11 +4320,10 @@ npPages.addEventListener("pointercancel", endPager);
 function jumpChapter(dir){
   if (!player) return;
   const meta = metaFor(player.slug);
-  const ch = chapterAt(meta, player.pos);
-  const idx = Math.min(meta.chapters.length - 1, Math.max(0, ch.no - 1 + dir));
-  seek(meta.chapters[idx].start);
-  if (!player.playing) setPlaying(true);
+  const current = activeChapter(meta);
+  const idx = Math.min(meta.chapters.length - 1, Math.max(0, current.ch.no - 1 + dir));
   const next = meta.chapters[idx];
+  goToChapter(next.no, next.start, true);
   announce(`Chapter ${next.no} of ${meta.chapters.length}: ${next.t}`);
 }
 document.getElementById("npPrevCh").addEventListener("click", () => jumpChapter(-1));
@@ -3899,7 +4333,9 @@ document.getElementById("npFwd15").addEventListener("click", () => skip(15));
 
 npRange.addEventListener("input", () => {
   scrubbing = true;
-  seek(+npRange.value, true);
+  if (!player) return;
+  const active = activeChapter(metaFor(player.slug));
+  seek(active.start + (+npRange.value || 0), true);
 });
 npRange.addEventListener("change", () => {
   scrubbing = false;
@@ -3947,9 +4383,9 @@ function restorePlayer(){
 function resumeLine(slug){
   const saved = readProgress()[slug];
   if (!saved || !Number.isFinite(saved.pos)) return "Starts at Chapter 1";
-  const meta = metaFor(slug);
-  const ch = chapterAt(meta, saved.pos);
-  return "Resume at Chapter " + ch.no + ", " + fmt(saved.pos);
+  const pt = progressPoint(metaFor(slug), saved);
+  const elapsed = pt.pos - pt.ch.start;
+  return elapsed >= 1 ? "Resume at Chapter " + pt.ch.no + ", " + fmt(elapsed) : "Starts at Chapter " + pt.ch.no;
 }
 
 function relatedBooks(b){
@@ -4234,13 +4670,12 @@ function buildTocRows(slug, pickMode){
     const no = +row.dataset.ch;
     if (pickMode){
       tocPickerSlug = null;
-      startDemo(slug, no, true);
+      startDemo(slug, no, false);
       animateClose(toc);
       if (drawer.open) animateClose(drawer);
       openNpFromMini();
     } else {
-      seek(metaFor(player.slug).chapters[no - 1].start);
-      if (!player.playing) setPlaying(true);
+      goToChapter(no, meta.chapters[no - 1].start, true);
       animateClose(toc);
     }
   }));
@@ -4327,10 +4762,7 @@ drawer.addEventListener("cancel", e => {
 });
 
 drawer.addEventListener("close", () => {
-  if (!document.querySelector("dialog[open]")){
-    root.classList.remove("has-modal");
-    root.style.paddingInlineEnd = "";
-  }
+  releaseScrollLock();
   drawerReset();
   if (new URLSearchParams(location.search).has("book")){
     const u = new URL(location.href);
@@ -4971,8 +5403,9 @@ reader.addEventListener("click", e => { if (e.target === reader) animateClose(re
 document.getElementById("readerListen").addEventListener("click", () => {
   if (!readerBook) return;
   const b = bySlug[readerBook];
-  if (player && player.slug === b.slug) setPlaying(true);
-  else startDemo(b.slug, readerChNo, true);
+  if (player && player.slug === b.slug && player.ch === (readerChNo || 1)) setPlaying(true);
+  else if (player && player.slug === b.slug) goToChapter(readerChNo, metaFor(b.slug).chapters[(readerChNo || 1) - 1].start, true);
+  else startDemo(b.slug, readerChNo, false);
   animateClose(reader);
   openNpFromMini();
 });
@@ -5022,6 +5455,7 @@ motionRow.addEventListener("click", () => {
   try { localStorage.setItem(MOTION_KEY, readMotionPref() ? "full" : "reduce"); } catch {}
   reduceMotion = readMotionPref();
   paintMotion();
+  if (np.open && !np.classList.contains("is-bar")) endMorph(true);
   navigator.vibrate?.(6);
 });
 paintMotion();
@@ -5163,7 +5597,7 @@ if (new URLSearchParams(location.search).has("fps")){
     if (gap > gapMax) gapMax = gap;
     if (now - t0 >= 500){
       const fps = Math.round(n * 1000 / (now - t0));
-      badge.textContent = "v257 · " + fps + " fps · worst " + Math.round(gapMax) + "ms";
+      badge.textContent = APP_VERSION + " · " + fps + " fps · worst " + Math.round(gapMax) + "ms";
       n = 0; t0 = now; gapMax = 0;
     }
     requestAnimationFrame(loop);
