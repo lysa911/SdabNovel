@@ -1,4 +1,4 @@
-const APP_VERSION = "v279";
+const APP_VERSION = "v280";
 const C = "assets/covers/";
 
 const books = [
@@ -3690,7 +3690,7 @@ window.addEventListener("resize", () => {
 /* the one spring: a flick and a tap are the same motion, the flick only starts
    with the speed the finger gave it */
 function morphSpring(g, to, v){
-  springSheet(g, to, to ? .36 : .32, to ? .16 : 0, v, to ? enterBar : () => endMorph(true));
+  springSheet(g, to, to ? .46 : .42, to ? .16 : 0, v, to ? enterBar : () => endMorph(true));
 }
 
 function morphTo(to){
