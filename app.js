@@ -1,4 +1,4 @@
-const APP_VERSION = "v278";
+const APP_VERSION = "v279";
 const C = "assets/covers/";
 
 const books = [
@@ -3342,8 +3342,8 @@ function barThumb(){
 }
 
 /* One progress drives the whole trip. The card contracts toward the dock while
-   the poster settles into the card's middle, then the poster slides left into
-   the thumb slot near the end. */
+   the poster centre follows one quadratic path from the full-bleed cover to the
+   bar's thumb slot: it stays centred early, then arcs left into the dock. */
 const DOCK_SETTLE = .5;
 function barRadius(){
   const r = parseFloat(getComputedStyle(playerEl).borderTopLeftRadius);
@@ -3359,17 +3359,18 @@ function shapeFrame(g, p){
   const flyT = pc ** 1.2;
   const cw = g.art.width + (g.thumb.width - g.art.width) * flyT;
   const ch = g.art.height + (g.thumb.height - g.art.height) * flyT;
-  const cardCy = g.r.top + drop * pc + height / 2;
-  const settleT = Math.min(1, pc / .3);
-  const settle = settleT * settleT * (3 - 2 * settleT);
-  const artCy = g.art.top + g.art.height / 2;
-  const cy = artCy + (cardCy - artCy) * settle;
-  const slideT = Math.max(0, Math.min(1, (pc - .45) / .55));
-  const slide = slideT * slideT * (3 - 2 * slideT);
+  /* Both coordinates are smooth polynomials of the same progress; y passes
+     through the shrinking card's centre at half-way, so there is no bound
+     between a settle phase and a slide phase to stall or kink. */
   const artCx = g.art.left + g.art.width / 2;
+  const artCy = g.art.top + g.art.height / 2;
   const thumbCx = g.thumb.left + g.thumb.width / 2;
-  const cx = artCx + (thumbCx - artCx) * slide;
-  const flyTop = Math.max(g.r.top + drop * pc, cy - ch / 2);
+  const thumbCy = g.thumb.top + g.thumb.height / 2;
+  const midCy = g.r.top + drop * .5 + (g.r.height + (g.b.height - g.r.height) * .5) / 2;
+  const ctrlY = 2 * midCy - (artCy + thumbCy) / 2;
+  const inv = 1 - pc;
+  const cx = artCx + (thumbCx - artCx) * pc * pc;
+  const cy = inv * inv * artCy + 2 * inv * pc * ctrlY + pc * pc * thumbCy;
   return {
     p: pc,
     x: (g.b.left - g.r.left) * pc,
@@ -3380,7 +3381,7 @@ function shapeFrame(g, p){
     shift: (width - g.r.width) / 2,
     fly: flyT,
     flyBox: {
-      left: cx - cw / 2, top: flyTop,
+      left: cx - cw / 2, top: cy - ch / 2,
       width: cw, height: ch, radius: 10 * flyT,
     },
   };
