@@ -1,4 +1,4 @@
-const APP_VERSION = "v272";
+const APP_VERSION = "v273";
 const C = "assets/covers/";
 
 const books = [

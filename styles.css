@@ -7,6 +7,7 @@
   --gutter: 20px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --badge-lift: 0px;
   --dock-h: 60px;
   --glow: #e0aa26;
   --ease: cubic-bezier(.4,0,.2,1);
@@ -38,6 +39,12 @@
   --r-card: 14px;
   --r-sheet: 22px;
   --r-pill: 980px;
+}
+
+/* Qoder Sites injects a fixed watermark at the bottom-right of the viewport.
+   Reserve that strip whenever the host badge is present so app chrome clears it. */
+html:has(#qoder-sites-watermark){
+  --badge-lift: max(40px, calc(54px - var(--safe-bottom)));
 }
 
 .theme-light{
@@ -296,7 +303,7 @@ html:not(.title-inline) .bar-title{ opacity: 0; translate: 0 8px; filter: blur(2
   z-index: 1;
   max-inline-size: 1080px;
   margin-inline: auto;
-  padding-block-end: calc(96px + var(--safe-bottom));
+  padding-block-end: calc(96px + var(--safe-bottom) + var(--badge-lift));
   outline: none;
 }
 
@@ -389,7 +396,7 @@ html.boot:not(.boot-in) .genre-sec{
    property instead of a re-rasterised clip-path on every frame */
 .player-slot{
   position: fixed;
-  inset: auto 12px calc(70px + var(--safe-bottom));
+  inset: auto 12px calc(70px + var(--safe-bottom) + var(--badge-lift));
   z-index: 49;
   max-inline-size: 460px;
   margin-inline: auto;
@@ -501,7 +508,8 @@ html.boot:not(.boot-in) .genre-sec{
 .player.is-playing .i-play{ opacity: 0; scale: .7; }
 .player.is-playing .i-pause{ opacity: 1; scale: 1; }
 .shorts-open .player{ display: none; }
-body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom)); }
+.shorts-open .np.is-bar{ visibility: hidden; pointer-events: none; }
+body.has-player .workspace{ padding-block-end: calc(184px + var(--safe-bottom) + var(--badge-lift)); }
 
 /* full-screen player styles live after the sheet rules — see .np */
 
@@ -1396,7 +1404,7 @@ body.view-home .bar-title{ display: none; }
 /* ---------- dock: iOS floating glass tab bar ---------- */
 .dock{
   position: fixed;
-  inset: auto 12px calc(10px + var(--safe-bottom));
+  inset: auto 12px calc(10px + var(--safe-bottom) + var(--badge-lift));
   z-index: 50;
   max-inline-size: 460px;
   margin-inline: auto;
@@ -1574,7 +1582,7 @@ body.view-home .bar-title{ display: none; }
 .search-results{
   max-inline-size: 1080px;
   margin-inline: auto;
-  padding: 8px 12px calc(32px + var(--safe-bottom));
+  padding: 8px 12px calc(32px + var(--safe-bottom) + var(--badge-lift));
   overflow: auto;
   max-block-size: calc(100dvh - 90px - var(--kb, 0px));
 }
@@ -1756,7 +1764,7 @@ body.view-home .bar-title{ display: none; }
   max-block-size: 88dvh;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0 var(--gutter) calc(36px + var(--safe-bottom));
+  padding: 0 var(--gutter) calc(36px + var(--safe-bottom) + var(--badge-lift));
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;
   background: var(--bg-2);
   box-shadow: 0 -12px 60px rgba(0,0,0,.4);
@@ -1796,7 +1804,7 @@ body.view-home .bar-title{ display: none; }
   block-size: auto;
   max-block-size: none;
   margin: 0;
-  padding: 0 10px calc(10px + var(--safe-bottom));
+  padding: 0 10px calc(10px + var(--safe-bottom) + var(--badge-lift));
   border: 0;
   background: transparent;
   color: var(--ink);
@@ -2435,7 +2443,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   block-size: 100%;
   max-inline-size: 560px;
   margin-inline: auto;
-  padding: calc(10px + var(--safe-top)) var(--gutter) calc(14px + var(--safe-bottom));
+  padding: calc(10px + var(--safe-top)) var(--gutter) calc(14px + var(--safe-bottom) + var(--badge-lift));
   overflow: auto;
   /* a pull inside the player must never chain out to the page: that is what
      turns a downward swipe into the browser's pull-to-refresh reload */
@@ -2800,7 +2808,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
 /* chapters sheet (目录) */
 .toc-inner{
   max-block-size: 70dvh;
-  padding-block-end: calc(28px + var(--safe-bottom));
+  padding-block-end: calc(28px + var(--safe-bottom) + var(--badge-lift));
 }
 .toc-inner:focus,
 /* Chromium makes scroll containers keyboard-focusable; a ring around the
@@ -3029,14 +3037,14 @@ dialog:focus-visible{ outline: none; }
 }
 .short-copy{
   position: absolute;
-  inset: auto 0 calc(40px + var(--safe-bottom));
+  inset: auto 0 calc(40px + var(--safe-bottom) + var(--badge-lift));
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 0 96px 0 24px;
 }
 /* the dock stays over the feed, so the copy clears it */
-.shorts-open .short-copy{ inset: auto 0 calc(88px + var(--safe-bottom)); }
+.shorts-open .short-copy{ inset: auto 0 calc(88px + var(--safe-bottom) + var(--badge-lift)); }
 .short-kicker{
   display: flex;
   align-items: center;
@@ -3105,7 +3113,7 @@ dialog:focus-visible{ outline: none; }
 .short-actions{
   position: absolute;
   inset-inline-end: 16px;
-  bottom: calc(80px + var(--safe-bottom));
+  bottom: calc(80px + var(--safe-bottom) + var(--badge-lift));
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -3500,7 +3508,7 @@ html.theme-vt::view-transition-new(root){
 .toast{
   position: fixed;
   left: 50%;
-  bottom: calc(80px + var(--safe-bottom));
+  bottom: calc(80px + var(--safe-bottom) + var(--badge-lift));
   translate: -50% 0;
   z-index: 60;
   padding: 10px 16px;
@@ -3514,7 +3522,7 @@ html.theme-vt::view-transition-new(root){
   transition: opacity var(--d-2) var(--ease), translate var(--d-2) var(--ease);
 }
 .toast.show{ opacity: 1; translate: -50% -6px; }
-body.has-player .toast{ bottom: calc(152px + var(--safe-bottom)); }
+body.has-player .toast{ bottom: calc(152px + var(--safe-bottom) + var(--badge-lift)); }
 
 /* ---------- settings ---------- */
 .seg{
@@ -4058,7 +4066,7 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
 .dock-label{ font-size: 10.5px; font-weight: 600; letter-spacing: 0; color: inherit; }
 
 /* ---- mini player ---- */
-.player-slot{ inset: auto 12px calc(70px + var(--safe-bottom)); }
+.player-slot{ inset: auto 12px calc(70px + var(--safe-bottom) + var(--badge-lift)); }
 .theme-light .player{
   background: rgba(255,255,255,.90);
   color: var(--ink);
@@ -4081,7 +4089,7 @@ html.is-scrolled .app-bar::after{ opacity: 1; }
 body.view-home{ transition: --home-aura 720ms var(--ease); }
 html{
   scroll-padding-block-start: 56px;
-  scroll-padding-block-end: calc(70px + var(--safe-bottom) + 8px);
+  scroll-padding-block-end: calc(70px + var(--safe-bottom) + var(--badge-lift) + 8px);
 }
 /* the ground carries the featured book's cover colour from the top of Home
    into the page, and warms back up with the accent behind the final rows;
@@ -4576,7 +4584,7 @@ html.reduce-motion .trend-dot.is-on::after{ transform: none !important; }
 /* collection sheet */
 .collection-inner{
   max-block-size: 74dvh;
-  padding-block-end: calc(30px + var(--safe-bottom));
+  padding-block-end: calc(30px + var(--safe-bottom) + var(--badge-lift));
 }
 .collection-kicker{
   margin: 4px 0 4px;
@@ -4871,8 +4879,8 @@ body.view-home .home-search .search-full{ display: inline; }
   body.view-home #barSearch{ display: none; }
   body:not(.view-home) .home-search{ display: none; }
   .dock{ display: none; }
-  html{ scroll-padding-block-start: 72px; scroll-padding-block-end: 24px; }
-  .player-slot{ inset: auto 24px 20px auto; margin: 0; max-inline-size: 380px; block-size: 80px; }
+  html{ scroll-padding-block-start: 72px; scroll-padding-block-end: calc(24px + var(--badge-lift)); }
+  .player-slot{ inset: auto 24px calc(20px + var(--badge-lift)) auto; inline-size: min(380px, calc(100vw - 48px)); margin: 0; max-inline-size: 380px; block-size: 80px; }
   .player{ inset: auto 0 0 0; }
   .workspace{ max-inline-size: none; padding-block-end: 96px; }
 
@@ -5537,7 +5545,7 @@ html.is-standalone #installList{ display: none; }
   block-size: 100%;
   max-inline-size: 720px;
   margin-inline: auto;
-  padding-block: calc(var(--safe-top) + 10px) calc(var(--safe-bottom) + 8px);
+  padding-block: calc(var(--safe-top) + 10px) calc(var(--safe-bottom) + 8px + var(--badge-lift));
 }
 .reader-bar{
   display: flex;
@@ -8340,7 +8348,7 @@ body.view-home .home-search:hover{ background: transparent; }
 .theme-light .top4-pick:active::before{ background: #fff; }
 
 /* choose-book sheet */
-#top4Sheet .sheet-inner{ padding-block-end: 22px; }
+#top4Sheet .sheet-inner{ padding-block-end: calc(22px + var(--badge-lift)); }
 #top4Sheet .sheet-grab{ position: relative; background: none; }
 #top4Sheet .sheet-close{
   top: 10px;
@@ -8542,7 +8550,7 @@ body.view-home .home-search:hover{ background: transparent; }
 #profileSignin{
   display: grid;
   align-content: center;
-  min-block-size: calc(100dvh - 170px);
+  min-block-size: calc(100dvh - 170px - var(--badge-lift));
   padding: 24px 28px 40px;
 }
 .signin-inner{
@@ -8645,7 +8653,7 @@ body.view-home .home-search:hover{ background: transparent; }
 }
 .prof-signout:active{ background: color-mix(in oklab, var(--ink) 10%, transparent); transform: scale(.97); }
 @media (min-width: 760px){
-  #profileSignin{ min-block-size: calc(100dvh - 200px); padding: 36px var(--gutter) 48px; }
+  #profileSignin{ min-block-size: calc(100dvh - 200px - var(--badge-lift)); padding: 36px var(--gutter) 48px; }
   .signin-inner{ max-inline-size: 360px; }
   .prof-account{ max-inline-size: 640px; margin-inline: auto; }
 }
