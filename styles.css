@@ -1469,17 +1469,38 @@ body.view-home .bar-title{ display: none; }
   bottom: 7px;
   left: 0;
   border-radius: 20px;
-  background: color-mix(in oklab, var(--link) 12%, transparent);
+  transform-origin: center;
+  background: linear-gradient(180deg,
+    color-mix(in oklab, var(--link) 24%, transparent),
+    color-mix(in oklab, var(--link) 15%, transparent));
+  box-shadow:
+    inset 0 .5px 0 rgba(255,255,255,.2),
+    inset 0 0 0 .5px color-mix(in oklab, var(--link) 34%, transparent),
+    0 8px 18px -12px color-mix(in oklab, var(--link) 55%, transparent);
   pointer-events: none;
   /* every cell is the same width, so the capsule only translates: no
      per-frame layout while it travels */
   will-change: transform;
 }
 .dock-thumb.is-ready{
-  transition: transform var(--d-3) var(--spring);
+  transition: transform 420ms var(--spring), inline-size 420ms var(--spring);
 }
+.dock-thumb.has-waapi{ transition: none; }
 .dock-item[aria-current]{
   color: var(--link);
+}
+.dock-item[aria-current] .dock-ic{
+  animation: dock-ic-pop 420ms var(--spring);
+}
+@keyframes dock-ic-pop{
+  0%{ transform: scale(.84); }
+  55%{ transform: scale(1.1); }
+  100%{ transform: scale(1); }
+}
+html.reduce-motion .dock-item[aria-current] .dock-ic,
+html.reduce-motion .dock-thumb.is-ready{ animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce){
+  .dock-item[aria-current] .dock-ic{ animation: none; }
 }
 .dock-item .dock-ic{
   padding: 0;

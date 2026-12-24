@@ -486,15 +486,36 @@ document.getElementById("shortsBack").addEventListener("click", leaveShorts);
 const dockItemsEl = document.querySelector(".dock-items");
 const dockThumb = document.createElement("span");
 dockThumb.className = "dock-thumb";
+if (typeof dockThumb.animate === "function") dockThumb.classList.add("has-waapi");
 dockThumb.setAttribute("aria-hidden", "true");
 dockItemsEl.insertBefore(dockThumb, dockItemsEl.firstChild);
-function syncDockThumb(){
+function syncDockThumb(allowMotion = true){
   const on = dockItemsEl.querySelector('[aria-current="page"]');
   if (!on || !on.offsetWidth) return;
-  dockThumb.style.inlineSize = on.offsetWidth + "px";
-  dockThumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  const w = on.offsetWidth, x = on.offsetLeft;
+  const ready = dockThumb.classList.contains("is-ready");
+  const moving = ready && allowMotion && dockThumb.classList.contains("has-waapi") && !reduceMotion;
+  let fromX = x, fromW = w;
+  if (moving){
+    const cs = getComputedStyle(dockThumb);
+    try { const m = new DOMMatrixReadOnly(cs.transform); if (Number.isFinite(m.m41)) fromX = m.m41; } catch {}
+    fromW = parseFloat(cs.inlineSize) || w;
+  }
+  dockThumb.getAnimations?.().forEach(a => a.cancel());
+  dockThumb.style.inlineSize = w + "px";
+  dockThumb.style.transform = `translateX(${x}px)`;
+  if (moving && (Math.abs(fromX - x) > .5 || Math.abs(fromW - w) > .5)){
+    const dist = Math.abs(x - fromX);
+    const stretch = 1 + Math.min(.10, dist / 2800);
+    dockThumb.animate([
+      { transform: `translateX(${fromX}px) scaleX(${(fromW / w).toFixed(3)})` },
+      { offset: .45, transform: `translateX(${(fromX + (x - fromX) * .55).toFixed(1)}px) scaleX(${stretch.toFixed(3)})` },
+      { offset: .78, transform: `translateX(${(fromX + (x - fromX) * .92).toFixed(1)}px) scaleX(${(1 - (stretch - 1) * .35).toFixed(3)})` },
+      { transform: `translateX(${x}px) scaleX(1)` }
+    ], { duration: 460, easing: "cubic-bezier(.32,.72,0,1)" });
+  }
 }
-syncDockThumb();
+syncDockThumb(false);
 setTimeout(() => dockThumb.classList.add("is-ready"), 40);
 
 /* ---------- pull to refresh (home) ---------- */
@@ -606,7 +627,7 @@ window.addEventListener("scroll", () => {
 window.addEventListener("resize", () => {
   paintTitle();
   syncThumb();
-  syncDockThumb();
+  syncDockThumb(false);
   syncSegThumb(document.getElementById("libSeg"));
   syncSegThumb(document.getElementById("themeSeg"));
   updateRailFade();
@@ -4127,8 +4148,16 @@ function dragPaint(g, p){
   /* One alpha for the whole block while the card contracts: the content
      condenses as one piece before the bar copy arrives, so no full-size chrome
      shows through the glass bar and nothing reads as a per-row reload.
-     Centring the block keeps the clipping even on both sides. */
-  const innerA = f.content.toFixed(3);
+     Centring the block keeps the clipping even on both sides.
+     A trip without the flying cover (the Text page, or a scrolled-away poster)
+     keeps its content until late: fading it on the cover timeline left a huge
+     empty dark card, which read as a black screen when swiping repeatedly. */
+  let contentA = f.content;
+  if (!g.fly){
+    const keepT = Math.max(0, Math.min(1, (plateP - .55) / .40));
+    contentA = 1 - keepT * keepT * (3 - 2 * keepT);
+  }
+  const innerA = contentA.toFixed(3);
   if (innerA !== innerLast){
     innerLast = innerA;
     npInner.style.opacity = innerA;
