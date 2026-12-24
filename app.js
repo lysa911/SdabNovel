@@ -1,4 +1,4 @@
-const APP_VERSION = "v283";
+const APP_VERSION = "v284";
 const C = "assets/covers/";
 
 const books = [
@@ -3577,12 +3577,14 @@ npScroll.addEventListener("scroll", () => {
 npScroll.addEventListener("touchstart", e => {
   const d = nativeFlight;
   if (!d) return;
-  if (d.springing){ d.springing = false; cancelAnimationFrame(d.raf); d.raf = 0; }
+  if (d.springing){ d.caughtTarget = d.springTarget ?? null; d.springing = false; cancelAnimationFrame(d.raf); d.raf = 0; }
+  else d.caughtTarget = null;
   d.touching = true;
   d.touchActive = true;
   d.touchV = null;
   d.v = 0;
   d.p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
+  d.caughtP = d.p;
   const t = e.touches[0];
   if (t){ d.lastT = performance.now(); d.lastY = t.clientY; }
 }, { passive: true });
@@ -3610,6 +3612,7 @@ function nativeSpring(d, to, v){
   if (Math.abs(v) < .01 && ((to === 1 && p0 > .999) || (to === 0 && p0 < .001))) return false;
   if (d.springing){ cancelAnimationFrame(d.raf); d.springing = false; }
   d.springing = true;
+  d.springTarget = to;
   d.touching = true;
   d.touchActive = false;
   d.lastT = performance.now();
@@ -3662,8 +3665,15 @@ function nativeRelease(cancelled){
   const p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
   if (p < .001) return;
   const idle = performance.now() - d.lastT;
-  const vraw = idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v;
-  const to = !cancelled && (p > .32 || (p > .12 && vraw > .6)) ? 1 : 0;
+  const vraw = idle > 120 ? d.v * Math.max(0, 1 - (idle - 120) / 200) : d.v;
+  /* A deliberate downward swipe should commit without needing a long drag or a
+     hard flick; a tap that only catches a moving spring keeps that spring's
+     direction instead of reversing it. */
+  const caughtClose = d.caughtTarget === 1 && p >= (d.caughtP ?? 0) - .02 && vraw > -.15;
+  const caughtOpen = d.caughtTarget === 0 && p <= (d.caughtP ?? 1) + .02 && vraw < .15;
+  d.caughtTarget = null;
+  d.caughtP = null;
+  const to = !cancelled && !caughtOpen && (p > .20 || (p > .05 && vraw > .35) || caughtClose) ? 1 : 0;
   pagerSwallowedAt = Date.now();
   const v = Math.max(-3.2, Math.min(3.2, vraw * 1000 / d.dist));
   if (to) navigator.vibrate?.(10);
