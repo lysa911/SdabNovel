@@ -1,4 +1,4 @@
-const APP_VERSION = "v275";
+const APP_VERSION = "v276";
 const C = "assets/covers/";
 
 const books = [
@@ -179,6 +179,41 @@ const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 systemTheme.addEventListener("change", event => {
   if (!hasParamTheme && !localStorage.getItem("sdabnovel-theme")) setTheme(event.matches, false);
 });
+
+/* The Qoder Sites host injects a bottom-right watermark. Reserve its strip only
+   while the badge is actually visible: a dismissed badge stays in the DOM at
+   zero size, so matching its presence left the dock floating permanently high. */
+let hostBadge = null, hostBadgeRO = null;
+function hostBadgeShown(){
+  if (!hostBadge || !hostBadge.isConnected) return false;
+  const r = hostBadge.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  const cs = getComputedStyle(hostBadge);
+  return cs.display !== "none" && cs.visibility !== "hidden" && parseFloat(cs.opacity) > .05;
+}
+function syncHostBadge(){
+  themeRoot.classList.toggle("has-host-badge", hostBadgeShown());
+}
+function watchHostBadge(){
+  const el = document.getElementById("qoder-sites-watermark");
+  if (el !== hostBadge){
+    hostBadgeRO?.disconnect();
+    hostBadge = el;
+    if (el && typeof ResizeObserver === "function"){
+      hostBadgeRO = new ResizeObserver(syncHostBadge);
+      hostBadgeRO.observe(el);
+    }
+  }
+  syncHostBadge();
+}
+new MutationObserver(() => {
+  if (hostBadge && hostBadge.isConnected) return;
+  watchHostBadge();
+}).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener("click", e => {
+  if (hostBadge && (e.target === hostBadge || e.composedPath?.().includes(hostBadge))) requestAnimationFrame(syncHostBadge);
+}, true);
+watchHostBadge();
 
 function setTheme(dark, persist = true, origin){
   const apply = () => {

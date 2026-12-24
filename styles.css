@@ -42,9 +42,10 @@
 }
 
 /* Qoder Sites injects a fixed watermark at the bottom-right of the viewport.
-   Reserve that strip whenever the host badge is present so app chrome clears it. */
-html:has(#qoder-sites-watermark){
-  --badge-lift: max(40px, calc(54px - var(--safe-bottom)));
+   Reserve that strip only while the badge is actually visible; a dismissed
+   badge stays in the DOM at zero size, so presence alone kept the dock high. */
+html.has-host-badge{
+  --badge-lift: max(30px, calc(44px - var(--safe-bottom)));
 }
 
 .theme-light{
