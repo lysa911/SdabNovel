@@ -1,4 +1,4 @@
-const APP_VERSION = "v273";
+const APP_VERSION = "v274";
 const C = "assets/covers/";
 
 const books = [
@@ -4245,6 +4245,17 @@ function paintPages(){
     dot.setAttribute("aria-pressed", String(i === pageIdx));
   });
 }
+function paintPagerAt(p){
+  pagePoster.style.transform = `translateX(${(-p * 100).toFixed(3)}%)`;
+  pageText.style.transform = `translateX(${((1 - p) * 100).toFixed(3)}%)`;
+}
+function pagerProgress(){
+  const w = npPages.clientWidth || 1;
+  let tx = 0;
+  try { tx = new DOMMatrixReadOnly(getComputedStyle(pagePoster).transform).m41 || 0; }
+  catch { tx = pagePoster.getBoundingClientRect().left - npPages.getBoundingClientRect().left; }
+  return Math.max(0, Math.min(1, -tx / w));
+}
 function setNpPage(name){
   if (nativeFlight){ nativeStop(false); endMorph(true); }
   pageIdx = name === "text" ? 1 : 0;
@@ -4269,9 +4280,11 @@ npArt.addEventListener("click", () => {
 paintPages();
 
 npPages.addEventListener("pointerdown", e => {
+  if (pagerDrag) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
   if (e.target.closest("button, input")) return;
   // capture deferred to the horizontal lock so a tap can still become a click
-  pagerDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, locked: null, vx: 0, lastX: e.clientX, lastT: performance.now() };
+  pagerDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: 0, p: 0, locked: null, vx: 0, lastX: e.clientX, lastT: performance.now() };
 });
 npPages.addEventListener("pointermove", e => {
   const d = pagerDrag;
@@ -4282,6 +4295,7 @@ npPages.addEventListener("pointermove", e => {
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     if (Math.abs(dy) > Math.abs(dx)){ pagerDrag = null; return; }
     if (nativeFlight){ nativeStop(false); endMorph(true); }
+    d.start = pagerProgress();
     d.locked = "x";
     npPages.classList.add("is-dragging");
     try { npPages.setPointerCapture(e.pointerId); } catch {}
@@ -4291,12 +4305,11 @@ npPages.addEventListener("pointermove", e => {
   d.lastX = e.clientX;
   d.lastT = nowT;
   const w = npPages.clientWidth || 1;
-  let frac = dx / w;
-  if ((pageIdx === 0 && frac > 0) || (pageIdx === 1 && frac < 0)) frac *= .35;
-  frac = Math.max(-1, Math.min(1, frac));
-  d.dx = frac;
-  pagePoster.style.transform = `translateX(${(-pageIdx + frac) * 100}%)`;
-  pageText.style.transform = `translateX(${(1 - pageIdx + frac) * 100}%)`;
+  let p = d.start - dx / w;
+  if (p > 1) p = d.start >= 1 ? 1 + (p - 1) * .35 : 1;
+  else if (p < 0) p = d.start <= 0 ? p * .35 : 0;
+  d.p = p;
+  paintPagerAt(p);
 });
 function endPager(e){
   const d = pagerDrag;
@@ -4307,9 +4320,12 @@ function endPager(e){
   npPages.classList.remove("is-dragging");
   const w = npPages.clientWidth || 1;
   const threshold = Math.max(44, w * 0.22);
+  const moved = (d.p - d.start) * w;
   const flick = d.vx || 0;
-  if (pageIdx === 0 && (d.dx * w < -threshold || flick < -0.35)) pageIdx = 1;
-  else if (pageIdx === 1 && (d.dx * w > threshold || flick > 0.35)) pageIdx = 0;
+  let target = d.start >= .5 ? 1 : 0;
+  if (moved > threshold || flick < -0.35) target = 1;
+  else if (moved < -threshold || flick > 0.35) target = 0;
+  pageIdx = target;
   paintPages();
   if (pageIdx === 1) paintPlayer();
   nativeQueue();

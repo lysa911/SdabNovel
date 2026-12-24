@@ -151,7 +151,7 @@ body.has-modal{ overflow: hidden; }
 /* the shell must never hand a gesture to the browser's pull-to-refresh: a
    downward pull is the player's, all the way to the bottom of the page */
 html,
-body{ overscroll-behavior-y: none; }
+body{ overscroll-behavior-x: none; overscroll-behavior-y: none; }
 
 /* iOS ground: flat system background, no ambient washes or grain */
 
