@@ -1,4 +1,4 @@
-const APP_VERSION = "v290";
+const APP_VERSION = "v291";
 const C = "assets/covers/";
 
 const books = [
@@ -3842,6 +3842,7 @@ function barCloneSnapBack(){
   void npBarClone.offsetWidth;
   npBarClone.style.translate = "";
   npBarClone.style.transform = "";
+  npBarClone.style.borderRadius = "";
 }
 /* swipe the parked bar down, left or right to dismiss it; the bar leaves the
    screen in the swipe direction, then the mini player is cleaned up */
@@ -3852,12 +3853,16 @@ function dismissBarClone(mode, startDx, startDy, velocityX){
   clone.style.transition = "none";
   clone.style.translate = "";
   clone.style.transform = "";
+  clone.style.borderRadius = "";
   const w = window.innerWidth || 390, h = window.innerHeight || 844;
   const horizontal = mode === "left" || mode === "right";
   const toX = horizontal ? (mode === "left" ? -1 : 1) * (w * .7 + Math.abs(startDx)) : 0;
   const baseTop = clone.offsetTop || 0;
   const toY = horizontal ? 0 : Math.max(120, h - baseTop + 24);
   const dur = horizontal ? Math.max(170, Math.min(280, 260 - Math.abs(velocityX) * 60)) : 230;
+  const t0 = horizontal ? Math.min(1, Math.abs(startDx) / 150) : Math.min(1, Math.abs(startDy) / 110);
+  const s0 = horizontal ? `scale(${(1 - .24 * t0).toFixed(3)}, ${(1 - .16 * t0).toFixed(3)})` : `scale(${(1 - .16 * t0).toFixed(3)}, ${(1 - .24 * t0).toFixed(3)})`;
+  const r0 = horizontal ? 20 + 14 * t0 : 20 + 10 * t0;
   let anim = null;
   let done = false;
   const finish = () => {
@@ -3866,12 +3871,13 @@ function dismissBarClone(mode, startDx, startDy, velocityX){
     try { anim?.cancel(); } catch {}
     clone.classList.remove("is-leaving");
     clone.style.transition = "";
+    clone.style.borderRadius = "";
     dismissNp();
   };
   if (reduceMotion || typeof clone.animate !== "function"){ finish(); return; }
   anim = clone.animate([
-    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0)`, opacity: 1 },
-    { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0)`, opacity: 0 }
+    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0) ${s0}`, borderRadius: r0.toFixed(1) + "px", opacity: 1 },
+    { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0) scale(.72, .68)`, borderRadius: "32px", opacity: 0 }
   ], { duration: dur, easing: horizontal ? "cubic-bezier(.22,.72,.28,1)" : "cubic-bezier(.4,0,.7,1)", fill: "forwards" });
   anim.onfinish = finish;
   setTimeout(finish, dur + 150);
@@ -3970,12 +3976,23 @@ npBarClone.addEventListener("pointermove", e => {
       barDrag = d;
     }
     d.dy = dy < 0 ? Math.max(-18, dy * .5) : Math.min(130, dy);
-    npBarClone.style.translate = "0 " + d.dy.toFixed(1) + "px";
+    if (d.dy > 0){
+      const t = Math.min(1, d.dy / 110);
+      npBarClone.style.translate = "";
+      npBarClone.style.transform = `translate3d(0, ${d.dy.toFixed(1)}px, 0) scale(${(1 - .16 * t).toFixed(3)}, ${(1 - .24 * t).toFixed(3)})`;
+      npBarClone.style.borderRadius = (20 + 10 * t).toFixed(1) + "px";
+    } else {
+      npBarClone.style.transform = "";
+      npBarClone.style.borderRadius = "";
+      npBarClone.style.translate = "0 " + d.dy.toFixed(1) + "px";
+    }
   } else {
     const w = window.innerWidth || 390;
     d.dx = Math.max(-w, Math.min(w, dx));
-    const sc = 1 - Math.min(.035, Math.abs(d.dx) / w * .08);
-    npBarClone.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`;
+    const t = Math.min(1, Math.abs(d.dx) / 150);
+    npBarClone.style.translate = "";
+    npBarClone.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${(1 - .24 * t).toFixed(3)}, ${(1 - .16 * t).toFixed(3)})`;
+    npBarClone.style.borderRadius = (20 + 14 * t).toFixed(1) + "px";
   }
 });
 function endBarDrag(e){
@@ -4086,13 +4103,24 @@ playerEl.addEventListener("pointermove", e => {
     playerSwipe = d;
   }
   if (d.axis === "y"){
-    d.dy = dy < 0 ? Math.max(-22, dy * .5) : Math.min(96, dy);
-    playerEl.style.translate = `0 ${d.dy.toFixed(1)}px`;
+    d.dy = dy < 0 ? Math.max(-22, dy * .5) : Math.min(110, dy);
+    if (d.dy > 0){
+      const t = Math.min(1, d.dy / 110);
+      playerEl.style.translate = "";
+      playerEl.style.transform = `translate3d(0, ${d.dy.toFixed(1)}px, 0) scale(${(1 - .16 * t).toFixed(3)}, ${(1 - .24 * t).toFixed(3)})`;
+      playerEl.style.borderRadius = (20 + 10 * t).toFixed(1) + "px";
+    } else {
+      playerEl.style.transform = "";
+      playerEl.style.borderRadius = "";
+      playerEl.style.translate = `0 ${d.dy.toFixed(1)}px`;
+    }
   } else {
     const w = window.innerWidth || 390;
     d.dx = Math.max(-w, Math.min(w, dx));
-    const sc = 1 - Math.min(.035, Math.abs(d.dx) / w * .08);
-    playerEl.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`;
+    const t = Math.min(1, Math.abs(d.dx) / 150);
+    playerEl.style.translate = "";
+    playerEl.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${(1 - .24 * t).toFixed(3)}, ${(1 - .16 * t).toFixed(3)})`;
+    playerEl.style.borderRadius = (20 + 14 * t).toFixed(1) + "px";
   }
 });
 function endPlayerSwipe(e){
@@ -4108,6 +4136,7 @@ function endPlayerSwipe(e){
   if (!d.axis){
     playerEl.style.translate = "";
     playerEl.style.transform = "";
+    playerEl.style.borderRadius = "";
     return;
   }
   playerSwipeAt = Date.now();
@@ -4118,6 +4147,8 @@ function endPlayerSwipe(e){
     } else {
       // springs back through the base translate transition
       playerEl.style.translate = "";
+      playerEl.style.transform = "";
+      playerEl.style.borderRadius = "";
       if (d.dy <= -14){
         navigator.vibrate?.(6);
         openNpFromMini();
@@ -4130,6 +4161,7 @@ function endPlayerSwipe(e){
       dismissMiniPlayer(dir, d.dx, 0, d.vx);
     } else {
       playerEl.style.transform = "";
+      playerEl.style.borderRadius = "";
       playerSlideBackX();
     }
   }
@@ -4151,6 +4183,7 @@ function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 
     playerEl.classList.remove("is-dismissing", "is-pdrag");
     playerEl.style.translate = "";
     playerEl.style.transform = "";
+    playerEl.style.borderRadius = "";
     clearTimeout(playerXBackTimer);
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
     root.classList.remove("has-player");
@@ -4164,12 +4197,16 @@ function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 
   const toX = horizontal ? sign * (w * .7 + Math.abs(startDx)) : 0;
   const toY = horizontal ? 0 : 96;
   const dur = horizontal ? Math.max(170, Math.min(280, 260 - Math.abs(velocityX) * 60)) : 230;
+  const t0 = horizontal ? Math.min(1, Math.abs(startDx) / 150) : Math.min(1, Math.abs(startDy) / 110);
+  const s0 = horizontal ? `scale(${(1 - .24 * t0).toFixed(3)}, ${(1 - .16 * t0).toFixed(3)})` : `scale(${(1 - .16 * t0).toFixed(3)}, ${(1 - .24 * t0).toFixed(3)})`;
+  const r0 = horizontal ? 20 + 14 * t0 : 20 + 10 * t0;
   playerEl.classList.add("is-dismissing");
   playerEl.style.translate = "";
   playerEl.style.transform = "";
+  playerEl.style.borderRadius = "";
   const anim = playerEl.animate([
-    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0)` },
-    { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0)` }
+    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0) ${s0}`, borderRadius: r0.toFixed(1) + "px", opacity: 1 },
+    { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0) scale(.72, .68)`, borderRadius: "32px", opacity: 0 }
   ], { duration: dur, easing: horizontal ? "cubic-bezier(.22,.72,.28,1)" : "cubic-bezier(.4,0,.7,1)", fill: "forwards" });
   anim.onfinish = () => { try { anim.cancel(); } catch {} finish(); };
   setTimeout(finish, dur + 150);

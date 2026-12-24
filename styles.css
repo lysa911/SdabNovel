@@ -2190,7 +2190,7 @@ html.reduce-motion .dock-thumb.is-ready{ animation: none; transition: none; }
 .np .np-plate,
 .np .np-barclone,
 .np .np-inner{ pointer-events: auto; }
-.np.is-bar .np-barclone{ pointer-events: auto; cursor: pointer; transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-1) var(--ease); }
+.np.is-bar .np-barclone{ pointer-events: auto; cursor: pointer; transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-1) var(--ease), border-radius .26s var(--spring); }
 .np.is-bar .np-barclone:active{ scale: .985; }
 .np.is-bar .np-inner{ pointer-events: none; }
 /* at rest the copy is the bar, background and shadow included, so the surface
@@ -3929,7 +3929,7 @@ html.reduce-motion{ scroll-behavior: auto; }
 .player{
   touch-action: none;
   will-change: translate, transform;
-  transition: transform var(--d-2) var(--spring), translate .26s var(--spring), opacity calc(90ms * var(--mo, 1)) linear;
+  transition: transform var(--d-2) var(--spring), translate .26s var(--spring), border-radius .26s var(--spring), opacity calc(90ms * var(--mo, 1)) linear;
 }
 .player-slot.is-xdrag{ overflow: visible; }
 .player.is-pdrag{ transition: none; }
@@ -8581,7 +8581,7 @@ body.view-home .home-search:hover{ background: transparent; }
 .np-main svg{ transition: opacity var(--d-1) var(--ease), scale var(--d-3) var(--spring); }
 .player .player-btn svg{ transition: opacity var(--d-1) var(--ease), scale var(--d-3) var(--spring); }
 .np.is-bar .np-barclone{
-  transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-2) var(--spring);
+  transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-2) var(--spring), border-radius .26s var(--spring);
 }
 .np.is-bar .np-barclone:active{ scale: .975; }
 
