@@ -298,6 +298,11 @@
   <div class="np-scroll" id="npScroll">
   <div class="np-scroll-track" id="npScrollTrack" aria-hidden="true"></div>
   <div class="np-plate" id="npPlate">
+    <!-- transform-only card slices: a rounded face, a stretchable middle and a
+         rounded foot. They morph the surface without an animated clip-path. -->
+    <span class="np-card-top" aria-hidden="true"></span>
+    <span class="np-card-body" aria-hidden="true"></span>
+    <span class="np-card-bottom" aria-hidden="true"></span>
     <!-- the material is its own layer, pinned to the screen and pulled back by the
          card's travel: the card can then move and fold without the gradient being
          re-rastered or dragged along with it -->

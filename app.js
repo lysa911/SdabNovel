@@ -1,4 +1,4 @@
-const APP_VERSION = "v282";
+const APP_VERSION = "v283";
 const C = "assets/covers/";
 
 const books = [
@@ -2541,6 +2541,9 @@ const playerFill = document.getElementById("playerFill");
 let cloneLive = null;
 const np = document.getElementById("np");
 const npPlate = document.getElementById("npPlate");
+const npCardTop = np.querySelector(".np-card-top");
+const npCardBody = np.querySelector(".np-card-body");
+const npCardBottom = np.querySelector(".np-card-bottom");
 const npSurf = document.getElementById("npSurf");
 const npBg = document.getElementById("npBg");
 const npScrim = document.getElementById("npScrim");
@@ -3411,8 +3414,13 @@ function compositorFrames(g, samples, scrollDist = 0){
   const track = (el, build) => tracks.push({ el, frames: samples.map(s => ({ offset: s.offset, ...build(geometry(s.p)) })) });
   track(npPlate, f => ({
     transform: `translate(${f.x}px, ${f.y + scrollDist * (1 - f.p)}px)`,
-    clipPath: `inset(0px ${Math.max(0, r.width - f.width)}px ${Math.max(0, r.height - f.height)}px 0px round ${f.radius}px)`,
   }));
+  /* the card face is three transform-only slices, so the crop never falls back
+     to main-thread clip-path animation while the finger moves it */
+  const sx = f => (f.width / r.width).toFixed(5);
+  track(npCardTop, f => ({ transform: `scaleX(${sx(f)})` }));
+  track(npCardBody, f => ({ transform: `scale(${sx(f)}, ${(Math.max(0, f.height - 38) / 40).toFixed(5)})` }));
+  track(npCardBottom, f => ({ transform: `translateY(${(f.height - 20).toFixed(2)}px) scaleX(${sx(f)})` }));
   track(npInner, f => ({ opacity: String(f.content), transform: `translateX(${f.shift}px)` }));
   track(npScrim, f => ({ opacity: String(1 - f.p) }));
   track(npBarClone, f => ({
@@ -3425,15 +3433,12 @@ function compositorFrames(g, samples, scrollDist = 0){
       return {
         x: box.left - (r.left + f.x),
         y: box.top - (r.top + (b.top - r.top) * f.p),
-        sx: box.width / art.width, sy: box.height / art.height, radius: box.radius,
+        sx: box.width / art.width, sy: box.height / art.height,
       };
     };
     track(npFlyCrop, f => {
       const q = flyer(f);
-      return {
-        transform: `translate(${q.x}px, ${q.y}px) scale(${q.sx}, ${q.sy})`,
-        clipPath: `inset(0px round ${q.radius / q.sx}px / ${q.radius / q.sy}px)`,
-      };
+      return { transform: `translate(${q.x}px, ${q.y}px) scale(${q.sx}, ${q.sy})` };
     });
     track(npFly, f => {
       const q = flyer(f), scale = q.sx / q.sy;

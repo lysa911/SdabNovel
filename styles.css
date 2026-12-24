@@ -2229,7 +2229,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
 }
 .np.is-compositor .np-fly{
-  border-radius: 0 !important;
+  border-radius: 20px;
   mask-image: none;
   -webkit-mask-image: none;
   will-change: transform;
@@ -2239,18 +2239,53 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   inline-size: 100% !important;
   block-size: 100% !important;
   border-radius: 0 !important;
+  overflow: visible !important;
+  background: none !important;
+}
+.np-card-top,
+.np-card-body,
+.np-card-bottom{
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  inline-size: 100%;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.np-card-top{
+  z-index: 1;
+  block-size: 20px;
+  border-radius: 20px 20px 0 0;
+  background: color-mix(in oklab, var(--aura, #f5c84b) 50%, #050608);
+}
+.np-card-body{
+  top: 19px;
+  block-size: 40px;
   background: linear-gradient(180deg,
     color-mix(in oklab, var(--aura, #f5c84b) 50%, #050608) 0%,
     color-mix(in oklab, var(--aura, #f5c84b) 38%, #050608) 40%,
     color-mix(in oklab, var(--aura, #f5c84b) 27%, #050608) 72%,
-    color-mix(in oklab, var(--aura, #f5c84b) 14%, #050608) 100%) !important;
+    color-mix(in oklab, var(--aura, #f5c84b) 14%, #050608) 100%);
 }
-.theme-light .np.is-compositor .np-plate{
+.np-card-bottom{
+  z-index: 1;
+  block-size: 20px;
+  border-radius: 0 0 20px 20px;
+  background: color-mix(in oklab, var(--aura, #f5c84b) 14%, #050608);
+}
+.theme-light .np-card-top{ background: color-mix(in oklab, var(--aura, #e0aa26) 32%, #ffffff); }
+.theme-light .np-card-body{
   background: linear-gradient(180deg,
     color-mix(in oklab, var(--aura, #e0aa26) 32%, #ffffff) 0%,
     color-mix(in oklab, var(--aura, #e0aa26) 16%, #fbfaf8) 42%,
-    #f7f5f2 100%) !important;
+    #f7f5f2 100%);
 }
+.theme-light .np-card-bottom{ background: #f7f5f2; }
+.np.is-compositor .np-card-top,
+.np.is-compositor .np-card-body,
+.np.is-compositor .np-card-bottom{ display: block; }
 .np-plate{
   position: absolute;
   left: 0;
