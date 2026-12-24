@@ -1,4 +1,4 @@
-const APP_VERSION = "v291";
+const APP_VERSION = "v292";
 const C = "assets/covers/";
 
 const books = [
@@ -3967,6 +3967,21 @@ npBarClone.addEventListener("pointermove", e => {
   d.lastX = e.clientX;
   d.lastY = e.clientY;
   d.lastT = nowT;
+  d.lowY = d.lowY == null ? Math.max(d.y, e.clientY) : Math.max(d.lowY, e.clientY);
+  const rise = d.lowY - e.clientY;
+  /* same finger, new intent: turning upward mid side/down swipe hands the drag
+     over to the player morph instead of staying locked to the first axis */
+  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 16 && -d.vy > Math.abs(d.vx) * .8 && canMorph()){
+    barDrag = null;
+    npBarClone.style.transition = "";
+    npBarClone.style.translate = "";
+    npBarClone.style.transform = "";
+    npBarClone.style.borderRadius = "";
+    barMorph = barMorphStart(d.pid, d.lowY);
+    if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+    barDrag = d;
+    npBarClone.style.transition = "none";
+  }
   if (d.axis === "y"){
     /* up is the player coming out of the dock: take the trip over */
     if (dy < 0){
@@ -4091,6 +4106,22 @@ playerEl.addEventListener("pointermove", e => {
   d.lastX = e.clientX;
   d.lastY = e.clientY;
   d.lastT = nowT;
+  d.lowY = d.lowY == null ? Math.max(d.y, e.clientY) : Math.max(d.lowY, e.clientY);
+  const rise = d.lowY - e.clientY;
+  /* same finger, new intent: turning upward mid side/down swipe hands the drag
+     over to the player morph instead of staying locked to the first axis */
+  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 16 && -d.vy > Math.abs(d.vx) * .8 && canMorph()){
+    playerSwipe = null;
+    playerEl.classList.remove("is-pdrag");
+    playerEl.style.translate = "";
+    playerEl.style.transform = "";
+    playerEl.style.borderRadius = "";
+    if (playerSlot) playerSlot.classList.remove("is-xdrag");
+    barMorph = barMorphStart(d.pid, d.lowY);
+    if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+    playerEl.classList.add("is-pdrag");
+    playerSwipe = d;
+  }
   if (d.axis === "y" && dy < 0){
     /* the bar pulled up is the player coming out of the dock: the finger drives
        the reshape, and the page's own bar hands its box to the surface */
