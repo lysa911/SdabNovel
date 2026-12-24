@@ -1,4 +1,4 @@
-const APP_VERSION = "v292";
+const APP_VERSION = "v293";
 const C = "assets/covers/";
 
 const books = [
@@ -1576,6 +1576,38 @@ setNameInput.addEventListener("input", () => {
 const ACCOUNT_KEY = "sdabnovel-account";
 const SESSION_KEY = "sdabnovel-session";
 const profileSignin = document.getElementById("profileSignin");
+const signinPosters = document.getElementById("signinPosters");
+function buildSigninPosters(){
+  if (!signinPosters || !books.length) return;
+  let seed = 20261225;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const order = [];
+  while (order.length < 240){
+    const deck = books.map((_, i) => i);
+    for (let i = deck.length - 1; i > 0; i--){
+      const j = Math.floor(rnd() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    order.push(...deck);
+  }
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < 240; i++){
+    const tile = document.createElement("span");
+    tile.className = "signin-poster";
+    tile.style.backgroundImage = `url("${C}${books[order[i]].slug}.webp")`;
+    tile.style.setProperty("--rot", (rnd() * 11 - 5.5).toFixed(2) + "deg");
+    tile.style.setProperty("--dx", (rnd() * 8 - 4).toFixed(1) + "px");
+    tile.style.setProperty("--dy", (rnd() * 8 - 4).toFixed(1) + "px");
+    const shape = i % 7;
+    tile.style.setProperty("--rad", shape === 0 ? "16px" : (shape < 3 ? "5px" : "10px"));
+    frag.appendChild(tile);
+  }
+  signinPosters.appendChild(frag);
+}
+buildSigninPosters();
 const profileAccount = document.getElementById("profileAccount");
 const signinForm = document.getElementById("signinForm");
 const signinError = document.getElementById("signinError");
@@ -3888,7 +3920,19 @@ function dismissBarClone(mode, startDx, startDy, velocityX){
    as it travels, instead of rubber-banding and then playing a canned trip. */
 let barMorph = null;
 
-function barMorphStart(pid, y){
+/* the bar's live on-screen box while a finger is dragging it, so a turn from a
+   side/down swipe into the upward morph starts from that exact displaced,
+   scaled and rounded frame instead of snapping back to the dock first */
+function dragOriginFor(el, art){
+  const b = el.getBoundingClientRect();
+  const t = art ? art.getBoundingClientRect() : null;
+  return {
+    box: { left: b.left, top: b.top, width: b.width, height: b.height },
+    thumb: t ? { left: t.left, top: t.top, width: t.width, height: t.height } : null,
+    radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20,
+  };
+}
+function barMorphStart(pid, y, origin){
   if (barMorph || !canMorph()) return null;
   /* the dialog is the surface, so it has to exist to be measured: on the very
      first pull the page's own bar stands in for the parked one */
@@ -3902,10 +3946,16 @@ function barMorphStart(pid, y){
     if (!refuseNpEntry()){ npHistory = true; history.pushState({ sdabModal: 1 }, ""); }
   }
   const g = morphGeo();
+  if (origin && origin.box){
+    g.b = origin.box;
+    if (origin.thumb) g.thumb = origin.thumb;
+    g.radius = origin.radius || g.radius;
+  }
   morphG = g;
   morphBegin(g);
   npBarClone.style.translate = "";
   npBarClone.style.transform = "";
+  npBarClone.style.borderRadius = "";
   dragPaint(g, 1);
   return {
     g, pid, startY: y, lastY: y, lastT: performance.now(), v: null, p: 1,
@@ -3972,12 +4022,13 @@ npBarClone.addEventListener("pointermove", e => {
   /* same finger, new intent: turning upward mid side/down swipe hands the drag
      over to the player morph instead of staying locked to the first axis */
   if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 16 && -d.vy > Math.abs(d.vx) * .8 && canMorph()){
+    const origin = dragOriginFor(npBarClone, npBarClone.querySelector(".player-art"));
     barDrag = null;
     npBarClone.style.transition = "";
     npBarClone.style.translate = "";
     npBarClone.style.transform = "";
     npBarClone.style.borderRadius = "";
-    barMorph = barMorphStart(d.pid, d.lowY);
+    barMorph = barMorphStart(d.pid, e.clientY, origin);
     if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
     barDrag = d;
     npBarClone.style.transition = "none";
@@ -4111,13 +4162,14 @@ playerEl.addEventListener("pointermove", e => {
   /* same finger, new intent: turning upward mid side/down swipe hands the drag
      over to the player morph instead of staying locked to the first axis */
   if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 16 && -d.vy > Math.abs(d.vx) * .8 && canMorph()){
+    const origin = dragOriginFor(playerEl, pArt);
     playerSwipe = null;
     playerEl.classList.remove("is-pdrag");
     playerEl.style.translate = "";
     playerEl.style.transform = "";
     playerEl.style.borderRadius = "";
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
-    barMorph = barMorphStart(d.pid, d.lowY);
+    barMorph = barMorphStart(d.pid, e.clientY, origin);
     if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
     playerEl.classList.add("is-pdrag");
     playerSwipe = d;
