@@ -500,42 +500,73 @@ setTimeout(() => dockThumb.classList.add("is-ready"), 40);
 /* ---------- pull to refresh (home) ---------- */
 const workspace = document.querySelector(".workspace");
 const ptrEl = document.getElementById("ptr");
-const PTR_MAX = 96;
-const PTR_TRIGGER = 68;
+const ptrLabel = document.getElementById("ptrLabel");
+const PTR_MAX = 104;
+const PTR_START = 18;
+const PTR_TRIGGER = 150;
+const PTR_SPAN = 280;
 let ptrPull = null;
 
+function ptrPaintVisual(o, r){
+  ptrEl.style.setProperty("--ptr-o", o);
+  ptrEl.style.setProperty("--ptr-r", r);
+}
 function ptrClear(){
   ptrPull = null;
   workspace.classList.remove("is-pulling");
   workspace.style.transform = "";
-  ptrEl.style.removeProperty("--ptr-o");
-  ptrEl.style.removeProperty("--ptr-r");
-  ptrEl.classList.remove("is-refreshing");
+  ptrPaintVisual("0", "0");
+  ptrEl.classList.remove("is-refreshing", "is-armed");
+  if (ptrLabel) ptrLabel.textContent = "Pull to refresh";
 }
 document.getElementById("mainContent").addEventListener("touchstart", e => {
   if (currentView !== "home" || window.scrollY > 0 || e.touches.length !== 1) return;
   if (document.querySelector("dialog[open]")) return;
-  ptrPull = { y: e.touches[0].clientY, dy: 0 };
+  ptrPull = { y: e.touches[0].clientY, dy: 0, armed: false };
 }, { passive: true });
 window.addEventListener("touchmove", e => {
   if (!ptrPull) return;
   const dy = e.touches[0].clientY - ptrPull.y;
-  if (dy <= 0){ if (!ptrPull.dy) ptrPull = null; return; }
+  if (dy <= 0){
+    if (!ptrPull.dy) ptrPull = null;
+    else {
+      ptrPull.dy = 0;
+      ptrPull.armed = false;
+      workspace.classList.remove("is-pulling");
+      workspace.style.transform = "";
+      ptrEl.classList.remove("is-armed");
+      ptrPaintVisual("0", "0");
+      if (ptrLabel) ptrLabel.textContent = "Pull to refresh";
+    }
+    return;
+  }
+  if (dy < PTR_START) return;
+  const travel = dy - PTR_START;
+  const progress = Math.min(1, travel / PTR_SPAN);
+  const eased = 1 - (1 - progress) * (1 - progress);
+  const pull = PTR_MAX * eased;
   ptrPull.dy = dy;
-  const pull = Math.min(PTR_MAX, dy * .55);
   workspace.classList.add("is-pulling");
   workspace.style.transform = `translateY(${pull.toFixed(1)}px)`;
-  ptrEl.style.setProperty("--ptr-o", Math.min(1, dy / 70).toFixed(2));
-  ptrEl.style.setProperty("--ptr-r", Math.min(180, dy * 2.4).toFixed(0));
+  const ready = dy >= PTR_TRIGGER;
+  if (ready !== ptrPull.armed){
+    ptrPull.armed = ready;
+    ptrEl.classList.toggle("is-armed", ready);
+    if (ptrLabel) ptrLabel.textContent = ready ? "Release to refresh" : "Pull to refresh";
+    if (ready) navigator.vibrate?.(8);
+  }
+  ptrPaintVisual(Math.min(1, travel / 90).toFixed(2), Math.min(180, (pull / PTR_MAX) * 180).toFixed(0));
 }, { passive: true });
 window.addEventListener("touchend", () => {
   if (!ptrPull) return;
   const dy = ptrPull.dy;
   ptrPull = null;
   workspace.classList.remove("is-pulling");
+  ptrEl.classList.remove("is-armed");
   if (dy >= PTR_TRIGGER){
     ptrEl.classList.add("is-refreshing");
-    workspace.style.transform = "translateY(58px)";
+    if (ptrLabel) ptrLabel.textContent = "Refreshing";
+    workspace.style.transform = "translateY(60px)";
     const wait = reduceMotion ? 80 : 650;
     setTimeout(() => {
       buildDiscovery();
@@ -545,8 +576,8 @@ window.addEventListener("touchend", () => {
       workspace.style.transform = "";
       setTimeout(() => {
         ptrEl.classList.remove("is-refreshing");
-        ptrEl.style.removeProperty("--ptr-o");
-        ptrEl.style.removeProperty("--ptr-r");
+        ptrPaintVisual("0", "0");
+        if (ptrLabel) ptrLabel.textContent = "Pull to refresh";
       }, 380);
     }, wait);
   } else {

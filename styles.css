@@ -321,9 +321,12 @@ html.is-switching .bar-title{ transition: none; }
 .ptr{
   position: absolute;
   inset-inline: 0;
-  top: -46px;
-  display: grid;
-  place-items: center;
+  top: -52px;
+  block-size: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   pointer-events: none;
 }
 .ptr span{
@@ -334,7 +337,24 @@ html.is-switching .bar-title{ transition: none; }
   border-top-color: var(--link);
   opacity: var(--ptr-o, 0);
   rotate: calc(var(--ptr-r, 0) * 1deg);
+  transition: border-color .2s var(--ease-out), scale .24s var(--spring);
 }
+.ptr.is-armed span{
+  border-color: color-mix(in oklab, var(--link) 42%, transparent);
+  border-top-color: var(--link);
+  scale: 1.08;
+}
+.ptr-label{
+  font-style: normal;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  color: var(--muted);
+  opacity: var(--ptr-o, 0);
+  transition: color .18s var(--ease-out);
+}
+.ptr.is-armed .ptr-label{ color: var(--ink); }
+.ptr.is-refreshing .ptr-label{ color: var(--ink); }
 .ptr.is-refreshing span{ animation: ptrSpin .7s linear infinite; opacity: 1; }
 @keyframes ptrSpin{ to{ rotate: 360deg; } }
 .workspace.is-pulling{ transition: none; }
@@ -6730,21 +6750,12 @@ body.view-home{
 .theme-light #viewHome .trend-dot.is-on{ background: color-mix(in oklab, var(--ink) 14%, transparent); }
 .theme-light #viewHome .trend-dot.is-on::after{ background: var(--link); }
 
-/* the stage drifts slowly like a held shot; the lockup rises per slide */
-@keyframes c2-drift{
-  from{ transform: scale(1.07) translate3d(0, -.6%, 0); }
-  to{ transform: scale(1) translate3d(0, 0, 0); }
-}
-#viewHome .trend-panel.is-current .trend-bg{ animation: c2-drift 7s var(--ease-out) both; }
+/* the stage holds still; only the lockup rises per slide */
 #viewHome .trend-panel.is-current .trend-kicker{ animation-delay: 40ms; }
 #viewHome .trend-panel.is-current .trend-title{ animation-delay: 80ms; }
 #viewHome .trend-panel.is-current .trend-byline{ animation-delay: 110ms; }
 #viewHome .trend-panel.is-current .trend-meta{ animation-delay: 140ms; }
 #viewHome .trend-panel.is-current .trend-cta{ animation-delay: 170ms; }
-html.reduce-motion #viewHome .trend-bg{ animation: none !important; }
-@media (prefers-reduced-motion: reduce){
-  #viewHome .trend-bg{ animation: none !important; }
-}
 
 /* tablet and up: the poster becomes a framed stage card with a typed lockup */
 @media (min-width: 760px){
