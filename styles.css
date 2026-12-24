@@ -2450,6 +2450,10 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   transform: none;
   transition: none;
 }
+/* simple sheet player: the inner scroller owns vertical panning, the sheet drag
+   claims downward pulls at the top before the browser starts scrolling */
+.np[open] .np-inner{ touch-action: pan-y; overscroll-behavior: contain; }
+.np.is-npdrag ~ .np-scrim{ transition: none !important; }
 /* The content is a child of the surface, so the card's own box is what moves it:
    no per-element transform, no lift of its own, nothing that can fall out of step
    with the thing it sits on. Its alpha is one value for the whole block and the
