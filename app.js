@@ -1,4 +1,4 @@
-const APP_VERSION = "v281";
+const APP_VERSION = "v282";
 const C = "assets/covers/";
 
 const books = [
@@ -2909,7 +2909,6 @@ function enterBar(){
   npInner.style.transition = "none";
   npInner.style.opacity = "0";
   weldRelease();
-  depthClear();
   root.style.setProperty("--npdim", "0");
   npScrim.style.opacity = "";
   npBarClone.style.transition = "none";
@@ -3006,7 +3005,6 @@ function openNp(keepClone){
   npPlate.style.width = "";
   npPlate.style.height = "";
   npPlate.style.borderRadius = "";
-  depthClear();
   npInner.style.clipPath = "";
   npInner.style.transition = "";
   np.classList.remove("is-artflying");
@@ -3033,13 +3031,6 @@ let flyLast = "";
 let plateP = 0;
 let innerLast = "";
 let dimLast = "";
-let depthLast = "";
-/* the room behind the sheet: the bar and the workspace are the two planes a
-   presenting surface pushes back, and both scale about the same viewport point so
-   they recede as one plane instead of parting company */
-const DEPTH = .042;
-const DEPTH_Y = .42;
-let depthEls = null;
 let plateSpring = null;
 function cancelSpring(){
   nativeStop(true);
@@ -3058,7 +3049,7 @@ function cancelSpring(){
   }
 }
 
-function endMorph(keepDepth){
+function endMorph(){
   cancelSpring();
   plateP = 0;
   morphG = null;
@@ -3085,10 +3076,6 @@ function endMorph(keepDepth){
   npInner.style.transition = "";
   npInner.style.opacity = "";
   weldRelease();
-  /* an open that landed leaves the room exactly where the painter put it: a full
-     sheet always has the page recessed behind it, and holding that value is what
-     makes the next pull start from the state the eye is already looking at */
-  if (!keepDepth) depthClear();
   npInner.style.clipPath = "";
   /* the sheet is the whole screen here, so the dim behind it stays where the
      painter left it: taking the property away would hand the scrim to its own
@@ -3240,64 +3227,6 @@ function placeFlyer(card, box, radius){
   npFly.style.borderRadius = rad + "px";
 }
 
-/* Depth is the one motion the surface cannot make for itself. A sheet that only
-   translates is a sticker on glass: nothing states that it sits above a room. The
-   page behind therefore recedes while the sheet is up and returns on a span a beat
-   longer than the plate's, so the two never share a graph and the trip reads as
-   foreground leaving background. u = 1 parked on the bar, 0 fully expanded. */
-function depthPrepare(){
-  if (!depthEls) depthEls = [appBar, workspace].filter(el => el && !el.hidden);
-  const y = innerHeight * DEPTH_Y;
-  for (const el of depthEls){
-    const r = el.getBoundingClientRect();
-    el.style.transformOrigin = "50% " + (y - r.top).toFixed(1) + "px";
-    el.style.willChange = "transform";
-  }
-}
-function depthTiming(ms){
-  if (!depthEls) return;
-  for (const el of depthEls){
-    el.style.transition = ms == null ? "none"
-      : `transform ${ms}ms var(--ease-drawer)`;
-  }
-}
-function paintDepth(up){
-  if (!depthEls) return;
-  const s = (1 - DEPTH * Math.max(0, Math.min(1, up))).toFixed(4);
-  if (s === depthLast) return;
-  depthLast = s;
-  for (const el of depthEls) el.style.transform = "scale(" + s + ")";
-}
-/* a trip that reverses while its own transition is still running has to turn around
-   from the scale on screen, not from the value the last target asked for: killing the
-   transition first snaps the page to that target and the reversal reads as a jump */
-function depthStart(from){
-  depthPrepare();
-  if (!depthEls) return;
-  let held = false;
-  for (const el of depthEls){
-    el.style.transition = "none";
-    const t = getComputedStyle(el).transform;
-    if (!t || t === "none") continue;
-    const a = new DOMMatrixReadOnly(t).a;
-    if (!a) continue;
-    el.style.transform = "scale(" + a.toFixed(4) + ")";
-    held = true;
-  }
-  if (!held) paintDepth(from);
-  depthLast = "";
-}
-function depthClear(){
-  if (!depthEls) return;
-  for (const el of depthEls){
-    el.style.transition = "";
-    el.style.transform = "";
-    el.style.transformOrigin = "";
-    el.style.willChange = "";
-  }
-  depthLast = "";
-}
-
 function canMorph(){  return !reduceMotion && !!player && !playerEl.hidden &&
     !playerEl.classList.contains("is-dismissing");
 }
@@ -3444,8 +3373,6 @@ function morphBegin(g){
   /* the block is solid for the whole trip — only the chrome row fades — and a
      trip that starts on the dock finds it parked at zero */
   npInner.style.opacity = "1";
-  depthStart(1 - Math.max(0, Math.min(1, plateP)));
-  depthTiming(null);
   plateLast = innerLast = dimLast = flyLast = cloneLast = "";
   cloneOx = cloneOy = null;
   /* the copy is re-laid out, not rebuilt: replacing its markup mid-trip reloads
@@ -3471,60 +3398,59 @@ function compositorCapable(){
     CSS.supports("animation-timeline: scroll()") && CSS.supports("animation-range: 0% 100%");
 }
 
+/* Keyframes are sampled where the arc bends instead of at fixed 1/200 steps,
+   and each element gets one track carrying all of its properties. That keeps
+   nativeArm and every spring release to a few hundred keyframes instead of
+   rebuilding thousands on the main thread. */
+const NATIVE_P = [0, .01, .02, .035, .055, .08, .105, .13, .15, .175, .205, .24, .28, .325, .375, .43, .485, .54, .595, .65, .705, .76, .81, .855, .895, .925, .95, .968, .98, .988, .994, 1];
+
 function compositorFrames(g, samples, scrollDist = 0){
-  const { r, b, art, thumb } = g;
-  const tracks = [];
-  const add = (el, property, value) => tracks.push({ el, property, frames: samples.map(s => ({ offset: s.offset, [property]: value(s.p) })) });
+  const { r, b, art } = g;
   const geometry = p => shapeFrame(g, p);
-  tracks.push({ el: npPlate, frames: samples.map(s => {
-    const f = geometry(s.p);
-    return {
-      offset: s.offset,
-      transform: `translate(${f.x}px, ${f.y + scrollDist * (1 - f.p)}px)`,
-      clipPath: `inset(0px ${Math.max(0, r.width - f.width)}px ${Math.max(0, r.height - f.height)}px 0px round ${f.radius}px)`,
-    };
-  }) });
-  tracks.push({ el: npSurf, frames: samples.map(s => {
-    const f = geometry(s.p);
-    return { offset: s.offset, transform: `translate(${-f.x}px, ${-f.y}px)` };
-  }) });
-  tracks.push({ el: npInner, frames: samples.map(s => {
-    const f = geometry(s.p);
-    return { offset: s.offset, opacity: String(f.content), transform: `translateX(${f.shift}px)` };
-  }) });
-  add(npScrim, "opacity", p => String(1 - geometry(p).p));
-  if (!FX.has("depth")) for (const el of depthEls || []) add(el, "transform", p => `scale(${1 - DEPTH * (1 - geometry(p).p)})`);
-  add(npBarClone, "opacity", p => String(Math.max(0, Math.min(1, (geometry(p).p - .98) / .02))));
-  add(npBarClone, "transform", p => { const f = geometry(p); return `translate(${r.left + f.x - b.left}px, ${r.top + f.y - b.top}px)`; });
+  const tracks = [];
+  const track = (el, build) => tracks.push({ el, frames: samples.map(s => ({ offset: s.offset, ...build(geometry(s.p)) })) });
+  track(npPlate, f => ({
+    transform: `translate(${f.x}px, ${f.y + scrollDist * (1 - f.p)}px)`,
+    clipPath: `inset(0px ${Math.max(0, r.width - f.width)}px ${Math.max(0, r.height - f.height)}px 0px round ${f.radius}px)`,
+  }));
+  track(npInner, f => ({ opacity: String(f.content), transform: `translateX(${f.shift}px)` }));
+  track(npScrim, f => ({ opacity: String(1 - f.p) }));
+  track(npBarClone, f => ({
+    opacity: String(Math.max(0, Math.min(1, (f.p - .98) / .02))),
+    transform: `translate(${r.left + f.x - b.left}px, ${r.top + f.y - b.top}px)`,
+  }));
   if (g.fly && !FX.has("fly")){
-    const flyer = p => {
-      const f = geometry(p), box = f.flyBox;
-      const sx = box.width / art.width, sy = box.height / art.height;
-      const x = box.left - (r.left + f.x);
-      const y = box.top - (r.top + (b.top - r.top) * f.p);
-      return { x, y, sx, sy, radius: box.radius };
+    const flyer = f => {
+      const box = f.flyBox;
+      return {
+        x: box.left - (r.left + f.x),
+        y: box.top - (r.top + (b.top - r.top) * f.p),
+        sx: box.width / art.width, sy: box.height / art.height, radius: box.radius,
+      };
     };
-    add(npFlyCrop, "transform", p => { const f = flyer(p); return `translate(${f.x}px, ${f.y}px) scale(${f.sx}, ${f.sy})`; });
-    add(npFlyCrop, "clipPath", p => { const f = flyer(p); return `inset(0px round ${f.radius / f.sx}px / ${f.radius / f.sy}px)`; });
-    add(npFly, "transform", p => { const f = flyer(p), scale = f.sx / f.sy; return `translateY(${art.height * (1 - scale) * .26}px) scaleY(${scale})`; });
+    track(npFlyCrop, f => {
+      const q = flyer(f);
+      return {
+        transform: `translate(${q.x}px, ${q.y}px) scale(${q.sx}, ${q.sy})`,
+        clipPath: `inset(0px round ${q.radius / q.sx}px / ${q.radius / q.sy}px)`,
+      };
+    });
+    track(npFly, f => {
+      const q = flyer(f), scale = q.sx / q.sy;
+      return { transform: `translateY(${art.height * (1 - scale) * .26}px) scaleY(${scale})` };
+    });
   }
   return tracks;
 }
 
 function compositorSetup(g){
-  const mask = getComputedStyle(npFly).maskImage;
   np.classList.add("is-compositor");
-  npPlate.style.width = g.r.width + "px";
-  npPlate.style.height = g.r.height + "px";
-  npPlate.style.borderRadius = "0px";
   npBarClone.style.translate = "";
   if (g.fly && !FX.has("fly")){
     npFlyCrop.style.width = g.art.width + "px";
     npFlyCrop.style.height = g.art.height + "px";
-    npFlyCrop.style.maskImage = mask;
     npFly.style.inlineSize = g.art.width + "px";
     npFly.style.blockSize = g.art.height + "px";
-    npFly.style.borderRadius = "0px";
     npFly.hidden = false;
     np.classList.add("is-artflying");
   }
@@ -3537,7 +3463,6 @@ function compositorClear(){
   npPlate.style.top = "";
   npFlyCrop.style.width = "";
   npFlyCrop.style.height = "";
-  npFlyCrop.style.maskImage = "";
   npBarClone.style.transform = "";
   npScrollTrack.style.height = "";
 }
@@ -3545,6 +3470,7 @@ function compositorClear(){
 function nativeStop(paint){
   const d = nativeFlight;
   if (!d) return;
+  if (d.springing){ d.springing = false; cancelAnimationFrame(d.raf); d.raf = 0; }
   const p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
   nativeFlight = null;
   for (const anim of d.animations) anim.cancel();
@@ -3568,7 +3494,7 @@ function nativeArm(){
   npScrollTrack.style.height = (npScroll.clientHeight + dist) + "px";
   npScroll.scrollTop = dist;
   const timeline = new ScrollTimeline({ source: npScroll, axis: "y" });
-  const samples = Array.from({ length: 201 }, (_, i) => ({ offset: i / 200, p: 1 - i / 200 }));
+  const samples = NATIVE_P.map(p => ({ offset: 1 - p, p })).sort((a, b) => a.offset - b.offset);
   const animations = compositorFrames(g, samples, dist).map(t => t.el.animate(t.frames, { timeline, fill: "both" }));
   nativeFlight = { g, dist, animations, p: 0, v: 0, lastT: performance.now(), touching: false, touchActive: false, touchV: null, lastY: 0 };
 }
@@ -3603,7 +3529,17 @@ function compositorSpring(g, to, dur, bounce, v, end){
   }
   const seconds = samples[samples.length - 1].offset;
   for (const s of samples) s.offset /= seconds;
-  const animations = compositorFrames(g, samples).map(t => t.el.animate(t.frames, { duration: seconds * 1000, fill: "both", easing: "linear" }));
+  /* 60 Hz keyframes are enough for a sub-second spring; the compositor
+     interpolates them at display rate without rebuilding 150 frames per track */
+  const keys = [];
+  let lastKey = -1;
+  for (const s of samples){
+    if (lastKey < 0 || s.offset - lastKey >= 1 / 60 - 1e-6 || s === samples[samples.length - 1]){
+      keys.push(s);
+      lastKey = s.offset;
+    }
+  }
+  const animations = compositorFrames(g, keys).map(t => t.el.animate(t.frames, { duration: seconds * 1000, fill: "both", easing: "linear" }));
   const sp = { g, to, v, x: plateP, stop: false, animations, samples };
   sp.sample = () => {
     const u = Math.max(0, Math.min(1, (animations[0].currentTime || 0) / (seconds * 1000)));
@@ -3627,7 +3563,7 @@ npScroll.addEventListener("scroll", () => {
   if (!d) return;
   const p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
   const now = performance.now(), dt = now - d.lastT;
-  if (!d.touchActive && dt > 0) d.v = d.v * .6 + ((p - d.p) * d.dist / dt) * .4;
+  if (!d.touchActive && !d.springing && dt > 0) d.v = d.v * .6 + ((p - d.p) * d.dist / dt) * .4;
   d.p = p;
   d.lastT = now;
   plateP = p;
@@ -3636,9 +3572,12 @@ npScroll.addEventListener("scroll", () => {
 npScroll.addEventListener("touchstart", e => {
   const d = nativeFlight;
   if (!d) return;
+  if (d.springing){ d.springing = false; cancelAnimationFrame(d.raf); d.raf = 0; }
   d.touching = true;
   d.touchActive = true;
   d.touchV = null;
+  d.v = 0;
+  d.p = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
   const t = e.touches[0];
   if (t){ d.lastT = performance.now(); d.lastY = t.clientY; }
 }, { passive: true });
@@ -3657,6 +3596,59 @@ npScroll.addEventListener("touchmove", e => {
   d.lastT = now;
 }, { passive: true });
 
+/* The release stays on the scroller the finger was moving: spring the scroll
+   offset itself, so the existing ScrollTimeline animations keep running with no
+   teardown or keyframe rebuild on the main thread. */
+function nativeSpring(d, to, v){
+  if (!d || !d.dist) return false;
+  const p0 = Math.max(0, Math.min(1, 1 - npScroll.scrollTop / d.dist));
+  if (Math.abs(v) < .01 && ((to === 1 && p0 > .999) || (to === 0 && p0 < .001))) return false;
+  if (d.springing){ cancelAnimationFrame(d.raf); d.springing = false; }
+  d.springing = true;
+  d.touching = true;
+  d.touchActive = false;
+  d.lastT = performance.now();
+  const dur = to ? .46 : .42;
+  const w = 2 * Math.PI / (dur * (MOTION_SLOW || 1));
+  const k = w * w, c = 2 * w;
+  let x = p0, vel = v, last = performance.now();
+  const step = now => {
+    if (nativeFlight !== d || !d.springing) return;
+    let dt = Math.min(.064, (now - last) / 1000);
+    last = now;
+    let landed = false;
+    while (dt > 0 && !landed){
+      const h = Math.min(1 / 240, dt);
+      dt -= h;
+      vel += (-k * (x - to) - c * vel) * h;
+      x += vel * h;
+      if (to === 0 && x <= 0) landed = true;
+    }
+    if (to === 0 && landed) x = 0;
+    const done = to === 1
+      ? Math.abs(x - to) < .0007 && Math.abs(vel) < .015
+      : landed || (Math.abs(x - to) < .0015 && Math.abs(vel) < .02);
+    if (done) x = to;
+    x = Math.max(0, Math.min(1, x));
+    npScroll.scrollTop = (1 - x) * d.dist;
+    plateP = x;
+    d.p = x;
+    if (done){
+      d.springing = false;
+      d.raf = 0;
+      d.touching = false;
+      nativeStop(true);
+      np.classList.remove("is-npdrag");
+      if (to) enterBar();
+      else endMorph();
+      return;
+    }
+    d.raf = requestAnimationFrame(step);
+  };
+  d.raf = requestAnimationFrame(step);
+  return true;
+}
+
 function nativeRelease(cancelled){
   const d = nativeFlight;
   if (!d || !d.touching) return;
@@ -3668,16 +3660,17 @@ function nativeRelease(cancelled){
   const vraw = idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v;
   const to = !cancelled && (p > .32 || (p > .12 && vraw > .6)) ? 1 : 0;
   pagerSwallowedAt = Date.now();
-  nativeStop(true);
-  np.classList.remove("is-npdrag");
   const v = Math.max(-3.2, Math.min(3.2, vraw * 1000 / d.dist));
   if (to) navigator.vibrate?.(10);
+  if (nativeSpring(d, to, v)) return;
+  nativeStop(true);
+  np.classList.remove("is-npdrag");
   morphSpring(d.g, to, v);
 }
 npScroll.addEventListener("touchend", e => { if (!e.touches.length) nativeRelease(false); }, { passive: true });
 npScroll.addEventListener("touchcancel", () => nativeRelease(true), { passive: true });
 npScroll.addEventListener("scrollend", () => {
-  if (!nativeFlight || nativeFlight.touching || nativeFlight.p < .001) return;
+  if (!nativeFlight || nativeFlight.touching || nativeFlight.springing || nativeFlight.p < .001) return;
   nativeFlight.touching = true;
   nativeRelease(false);
 });
@@ -3725,6 +3718,10 @@ function openNpFromMini(){
 function closeNpToMini(){
   if (!np.open) return;
   if (!canMorph()){ animateClose(np); return; }
+  if (nativeFlight && !nativeFlight.touching && !nativeFlight.springing && nativeSpring(nativeFlight, 1, 0)){
+    pagerSwallowedAt = Date.now();
+    return;
+  }
   morphTo(1);
 }
 
@@ -4097,10 +4094,7 @@ function dragPaint(g, p){
     dimLast = dim;
     npScrim.style.opacity = dim;
   }
-  /* the room opens as the sheet leaves: same progress, opposite direction, and it
-     is the one thing behind the surface so it cannot fall out of step with it */
-  if (!FX.has("depth")) paintDepth(1 - f.p);
-  /* the bar copy fades in only as the card becomes the bar, while riding the
+  /* The bar copy fades in only as the card becomes the bar, while riding the
      card's remaining offset so the hand-off lands on identical pixels */
   const ca = Math.max(0, Math.min(1, (f.p - .98) / .02)).toFixed(2);
   if (ca !== cloneLast){

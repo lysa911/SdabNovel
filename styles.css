@@ -2225,12 +2225,31 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   transform-origin: 0 0;
   pointer-events: none;
   will-change: transform;
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 44%, rgba(0,0,0,.78) 64%, rgba(0,0,0,.34) 82%, transparent 100%);
 }
 .np.is-compositor .np-fly{
   border-radius: 0 !important;
   mask-image: none;
   -webkit-mask-image: none;
   will-change: transform;
+}
+.np.is-compositor .np-surf{ display: none; }
+.np.is-compositor .np-plate{
+  inline-size: 100% !important;
+  block-size: 100% !important;
+  border-radius: 0 !important;
+  background: linear-gradient(180deg,
+    color-mix(in oklab, var(--aura, #f5c84b) 50%, #050608) 0%,
+    color-mix(in oklab, var(--aura, #f5c84b) 38%, #050608) 40%,
+    color-mix(in oklab, var(--aura, #f5c84b) 27%, #050608) 72%,
+    color-mix(in oklab, var(--aura, #f5c84b) 14%, #050608) 100%) !important;
+}
+.theme-light .np.is-compositor .np-plate{
+  background: linear-gradient(180deg,
+    color-mix(in oklab, var(--aura, #e0aa26) 32%, #ffffff) 0%,
+    color-mix(in oklab, var(--aura, #e0aa26) 16%, #fbfaf8) 42%,
+    #f7f5f2 100%) !important;
 }
 .np-plate{
   position: absolute;
@@ -7119,11 +7138,9 @@ body.view-home{
 .np-main{
   inline-size: 84px;
   block-size: 84px;
-  background: color-mix(in srgb, var(--np-ink) 16%, transparent);
+  background: color-mix(in srgb, var(--np-ink) 22%, transparent);
   color: var(--np-ink);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--np-ink) 36%, transparent), 0 20px 42px -18px rgba(0,0,0,.7);
-  -webkit-backdrop-filter: blur(22px) saturate(1.6);
-  backdrop-filter: blur(22px) saturate(1.6);
 }
 .np-main svg{ inline-size: 30px; block-size: 30px; }
 .theme-light .np-main{
