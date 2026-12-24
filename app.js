@@ -1,4 +1,4 @@
-const APP_VERSION = "v274";
+const APP_VERSION = "v275";
 const C = "assets/covers/";
 
 const books = [
@@ -3313,6 +3313,7 @@ function barThumb(){
    spring, not a dead stop). Past the bar the content is gone and the plate and
    bar copy land on the same pixels. */
 const DOCK_SETTLE = .5;
+const FOLD_START = .72;
 function barRadius(){
   const r = parseFloat(getComputedStyle(playerEl).borderTopLeftRadius);
   return Number.isFinite(r) ? r : 20;
@@ -3320,35 +3321,41 @@ function barRadius(){
 function shapeFrame(g, p){
   const pc = Math.max(0, Math.min(1, p));
   const drop = g.b.top - g.r.top;
-  const width = g.r.width + (g.b.width - g.r.width) * pc;
-  const height = g.r.height + (g.b.height - g.r.height) * pc;
-  /* the expanded chrome leaves before the shrinking edge reaches it: no line
-     of text is ever visibly cut by the card's bottom edge */
-  const fadeT = Math.min(1, pc / .15);
+  /* the sheet slides as one intact card first and only folds into the mini bar
+     over the last stretch: a fast flick moved p across the whole range in a
+     couple of frames, so shrinking from the first pixel blanked the player */
+  const fold = Math.max(0, Math.min(1, (pc - FOLD_START) / (1 - FOLD_START)));
+  const close = fold;
+  const width = g.r.width + (g.b.width - g.r.width) * close;
+  const height = g.r.height + (g.b.height - g.r.height) * close;
+  /* chrome hands over to the bar copy inside the folding sheet: the card never
+     sits as a large empty block waiting for the mini bar to fade in at the end */
+  const fadeT = Math.max(0, Math.min(1, (fold - .25) / .55));
   const contentOut = fadeT * fadeT * (3 - 2 * fadeT);
-  /* The cover is one shared element: horizontally it slides steadily toward
-     the thumb; vertically it settles into the card's middle early and then
-     rides that centre as the card contracts, landing in the thumb's centred
-     slot. Its direction never reverses, so there is no recentre-then-slide
-     kink, and it stays middle-left instead of hugging the top edge. */
-  const cw = g.art.width + (g.thumb.width - g.art.width) * pc;
-  const ch = g.art.height + (g.thumb.height - g.art.height) * pc;
-  const cardMid = g.r.top + drop * pc + height / 2;
-  const artMid = g.art.top + g.art.height / 2;
-  const centerY = cardMid - (g.r.top + g.r.height / 2 - artMid) * (1 - pc) ** 5;
+  const copyT = Math.max(0, Math.min(1, (fold - .55) / .38));
+  const copyOut = copyT * copyT * (3 - 2 * copyT);
+  const fp = 1 - (1 - fold) ** 3;
+  const x = (g.b.left - g.r.left) * close;
+  const y = drop * pc + (p > 1 ? Math.min(.02, p - 1) * drop * DOCK_SETTLE : 0);
+  const shift = (width - g.r.width) / 2;
+  const artLeft = g.art.left + x + shift;
+  const artTop = g.art.top + y;
   return {
     p: pc,
-    x: (g.b.left - g.r.left) * pc,
-    y: drop * pc + (p > 1 ? Math.min(.02, p - 1) * drop * DOCK_SETTLE : 0),
+    x, y,
     width, height,
     radius: g.radius * (1 - (1 - pc) ** 2),
     content: 1 - contentOut,
-    shift: (width - g.r.width) / 2,
+    copy: copyOut,
+    fold,
+    shift,
     fly: pc,
     flyBox: {
-      left: g.art.left + (g.thumb.left - g.art.left) * pc,
-      top: Math.max(g.r.top + drop * pc, centerY - ch / 2),
-      width: cw, height: ch, radius: 10 * pc,
+      left: artLeft + (g.thumb.left - artLeft) * fp,
+      top: artTop + (g.thumb.top - artTop) * fp,
+      width: g.art.width + (g.thumb.width - g.art.width) * fp,
+      height: g.art.height + (g.thumb.height - g.art.height) * fp,
+      radius: 10 * fp,
     },
   };
 }
@@ -3449,8 +3456,7 @@ function compositorFrames(g, samples, scrollDist = 0){
   add(npInner, "transform", p => `translateX(${geometry(p).shift}px)`);
   add(npScrim, "opacity", p => String(1 - geometry(p).p));
   if (!FX.has("depth")) for (const el of depthEls || []) add(el, "transform", p => `scale(${1 - DEPTH * (1 - geometry(p).p)})`);
-  add(npBarClone, "opacity", p => String(Math.max(0, Math.min(1, (geometry(p).p - .98) / .02))));
-  add(npBarClone, "transform", p => { const f = geometry(p); return `translate(${r.left + f.x - b.left}px, ${r.top + f.y - b.top}px)`; });
+  add(npBarClone, "opacity", p => String(geometry(p).copy));
   if (g.fly && !FX.has("fly")){
     const flyer = p => {
       const f = geometry(p), box = f.flyBox;
@@ -4039,27 +4045,16 @@ function dragPaint(g, p){
   /* the room opens as the sheet leaves: same progress, opposite direction, and it
      is the one thing behind the surface so it cannot fall out of step with it */
   if (!FX.has("depth")) paintDepth(1 - f.p);
-  /* The bar's copy is chrome of the surface, not of the room: until the card has
-     actually arrived it stays out of the picture, and while it is there it rides
-     the card instead of sitting at the bar's resting box. Fading it in under a
-     card that is still twenty pixels short shows the mini player before the trip
-     has landed, which reads as a cross-fade rather than a reshape. */
-  /* The copy is the bar and the card is one pixel away from being the bar: it
-     fades in over the last two percent while riding the card's remaining offset,
-     so the hand-off lands on identical pixels instead of three layers switching
-     on one frame after the card has been creeping. */
-  const ca = Math.max(0, Math.min(1, (f.p - .98) / .02)).toFixed(2);
+  /* The bar copy sits at its resting box and fades in while the sheet folds
+     around it, so the card reads as becoming the bar instead of going empty
+     first and swapping contents on the last frame. */
+  const ca = f.copy.toFixed(2);
   if (ca !== cloneLast){
     cloneLast = ca;
     npBarClone.style.transition = "none";
     npBarClone.style.opacity = ca;
-  }
-  const ox = q1(cardLeft - b.left), oy = q1(cardTop - b.top);
-  if (ca !== "0.00" && (ox !== cloneOx || oy !== cloneOy)){
-    cloneOx = ox;
-    cloneOy = oy;
-    npBarClone.style.transition = "none";
-    npBarClone.style.translate = ox + "px " + oy + "px";
+    npBarClone.style.translate = "";
+    cloneOx = cloneOy = null;
   }
   /* the surface carries the bar's own gradient, rim and shadow for the whole
      trip: the page's bar is stood down in morphBegin and only returns in
