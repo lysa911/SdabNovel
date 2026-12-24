@@ -3924,19 +3924,17 @@ html.reduce-motion{ scroll-behavior: auto; }
 }
 
 /* ---------- direct-manipulation pass ---------- */
-/* the mini player is an object: pull it up to open, flick it sideways to
-   skip, swipe it down to sink into the dock's upper lip and disappear there */
+/* the mini player is an object: pull it up to open, swipe it down, left or
+   right to dismiss it off the screen */
 .player{
   touch-action: none;
   will-change: translate, transform;
   transition: transform var(--d-2) var(--spring), translate .26s var(--spring), opacity calc(90ms * var(--mo, 1)) linear;
 }
+.player-slot.is-xdrag{ overflow: visible; }
 .player.is-pdrag{ transition: none; }
-.player.is-dismissing{
-  translate: 0 78px;
-  transition: translate 300ms var(--spring);
-  pointer-events: none;
-}
+.player.is-dismissing{ pointer-events: none; }
+.np .np-barclone.is-leaving{ pointer-events: none; }
 /* the bar leaves entirely the moment its cover lifts off: YouTube never shows
    the mini player and the growing player at the same time, and leaving the
    empty pill behind reads as the artwork being duplicated */
@@ -7062,20 +7060,21 @@ body.view-home{
     background: transparent;
   }
   #viewHome .trend-panel::after{
-    background: linear-gradient(180deg, color-mix(in oklab, var(--home-aura, #f5c84b) 58%, #000) 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 34%, transparent) 44%, transparent 100%);
+    block-size: 42px;
+    background: linear-gradient(180deg, color-mix(in oklab, var(--home-aura, #f5c84b) 48%, #000) 0%, color-mix(in oklab, var(--home-aura, #f5c84b) 22%, transparent) 40%, transparent 100%);
   }
   .theme-light #viewHome .trend-panel::after{
-    background: linear-gradient(180deg, color-mix(in oklab, var(--home-aura, #e0aa26) 26%, var(--c2-paper)) 0%, color-mix(in oklab, var(--c2-paper) 55%, transparent) 46%, transparent 100%);
+    background: linear-gradient(180deg, color-mix(in oklab, var(--home-aura, #e0aa26) 20%, var(--c2-paper)) 0%, color-mix(in oklab, var(--c2-paper) 34%, transparent) 40%, transparent 100%);
   }
   #viewHome .trend-shade{
     background:
-      linear-gradient(180deg, rgba(6,6,8,.30) 0%, rgba(6,6,8,0) 16%),
+      linear-gradient(180deg, rgba(6,6,8,.18) 0%, rgba(6,6,8,0) 12%),
       linear-gradient(0deg, rgba(5,5,7,.70) 0%, rgba(5,5,7,.60) 22%, rgba(5,5,7,.44) 42%, rgba(5,5,7,.20) 64%, rgba(5,5,7,0) 84%),
       radial-gradient(95% 55% at 0% 100%, color-mix(in oklab, var(--aura, #f5c84b) 26%, transparent) 0%, transparent 72%);
   }
   .theme-light #viewHome .trend-shade{
     background:
-      linear-gradient(180deg, color-mix(in oklab, var(--c2-paper) 50%, transparent) 0%, transparent 15%),
+      linear-gradient(180deg, color-mix(in oklab, var(--c2-paper) 30%, transparent) 0%, transparent 12%),
       linear-gradient(0deg, color-mix(in oklab, var(--c2-paper) 95%, transparent) 0%, color-mix(in oklab, var(--c2-paper) 88%, transparent) 26%, color-mix(in oklab, var(--c2-paper) 66%, transparent) 48%, color-mix(in oklab, var(--c2-paper) 32%, transparent) 68%, transparent 86%);
   }
 }
@@ -8621,30 +8620,71 @@ body.view-home .home-search:hover{ background: transparent; }
 #profileSignin{
   display: grid;
   align-content: center;
+  justify-items: center;
   min-block-size: calc(100dvh - 170px - var(--badge-lift));
-  padding: 24px 28px 40px;
+  padding: 24px 20px 32px;
+  text-align: center;
 }
+#profileSignin::before{
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: .035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+}
+.theme-light #profileSignin::before{ opacity: .02; }
 .signin-inner{
+  position: relative;
+  z-index: 1;
   inline-size: 100%;
-  max-inline-size: 340px;
+  max-inline-size: 360px;
   margin-inline: auto;
+  padding: 0;
+}
+.signin-inner::before{
+  content: "";
+  display: block;
+  inline-size: 84px;
+  block-size: 84px;
+  margin: 0 auto 22px;
+  border-radius: 24px;
+  background:
+    url("assets/icons/sdab-mark.svg") center / 58px 58px no-repeat,
+    linear-gradient(160deg, #1C1913 0%, #0C0B09 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.10),
+    inset 0 0 0 1px rgba(245,200,75,.20),
+    0 1px 2px rgba(0,0,0,.5),
+    0 22px 44px -20px rgba(0,0,0,.95);
+}
+.theme-light .signin-inner::before{
+  background:
+    url("assets/icons/sdab-mark.svg") center / 58px 58px no-repeat,
+    linear-gradient(160deg, #ffffff 0%, #f7f7fa 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 0 0 1px rgba(60,60,67,.08),
+    0 2px 4px rgba(60,60,67,.08),
+    0 18px 36px -18px rgba(60,60,67,.28);
 }
 .signin-title{
   margin: 0;
-  font-size: 34px;
+  font-size: 36px;
   line-height: 1.05;
   font-weight: 800;
-  letter-spacing: -.04em;
+  letter-spacing: -.035em;
   color: var(--ink);
 }
 .signin-title:focus{ outline: none; }
 .signin-lede{
-  margin: 10px 0 0;
-  max-inline-size: 32ch;
+  margin: 10px auto 0;
+  max-inline-size: 27ch;
   font-size: 15px;
   line-height: 1.5;
   font-weight: 500;
-  color: var(--muted);
+  color: color-mix(in oklab, var(--ink) 56%, var(--bg));
 }
 .signin-form{ margin-block-start: 28px; }
 .signin-error{
@@ -8655,31 +8695,72 @@ body.view-home .home-search:hover{ background: transparent; }
   color: var(--link);
 }
 .signin-submit{
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 10px;
   inline-size: 100%;
-  min-block-size: 56px;
+  min-block-size: 58px;
   padding: 0 24px;
-  border-radius: var(--r-pill);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 86%, #fff) 0%, var(--accent) 100%);
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, #fff) 0%, var(--accent) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.42),
-    inset 0 0 0 .5px rgba(92,64,6,.18),
-    0 16px 28px -18px rgba(173,126,18,.7);
+    inset 0 1px 0 rgba(255,255,255,.48),
+    inset 0 -1px 0 rgba(110,80,5,.24),
+    0 2px 4px rgba(0,0,0,.30),
+    0 18px 34px -18px rgba(173,126,18,.75);
   color: #1a1407;
   font-size: 16.5px;
   line-height: 1;
   font-weight: 700;
   letter-spacing: -.015em;
-  transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease);
+  cursor: pointer;
+  transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease), box-shadow var(--d-2) var(--ease);
 }
-.signin-submit:active{ transform: scale(.98); filter: brightness(.95); }
+.signin-submit::after{
+  content: "";
+  flex: 0 0 auto;
+  inline-size: 18px;
+  block-size: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231A1407' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13M12 5l7 7-7 7'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
+  transition: transform var(--d-3) var(--spring);
+}
+.signin-submit:hover{ filter: brightness(1.03); }
+.signin-submit:hover::after{ transform: translateX(3px); }
+.signin-submit:active{ transform: scale(.98); filter: brightness(.97); }
+.signin-submit:active::after{ transform: translateX(2px); }
+.signin-submit:focus-visible{ outline: 2px solid var(--ink); outline-offset: 3px; }
 .signin-note{
-  margin: 13px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-inline-size: 100%;
+  margin: 18px auto 0;
+  padding: 8px 14px 8px 12px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.055);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.085);
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--ink) 55%, var(--bg));
+}
+.theme-light .signin-note{
+  background: rgba(118,118,128,.07);
+  box-shadow: inset 0 0 0 1px rgba(60,60,67,.05);
+  color: color-mix(in oklab, var(--ink) 58%, var(--bg));
+}
+.signin-note::before{
+  content: "";
+  flex: 0 0 auto;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
 }
 .prof-account{
   display: flex;
@@ -8860,10 +8941,10 @@ body.view-home .home-search:hover{ background: transparent; }
     padding: 24px 0 40px;
   }
   #profileSignin .signin-inner{ max-inline-size: 360px; }
-  .signin-title{ font-size: 38px; }
-  .signin-lede{ margin-block-start: 11px; font-size: 15.5px; }
+  .signin-title{ font-size: 40px; }
+  .signin-lede{ margin-block-start: 12px; font-size: 15.5px; }
   .signin-form{ margin-block-start: 30px; }
-  .signin-submit{ min-block-size: 58px; }
+  .signin-submit{ min-block-size: 60px; }
 }
 @media (min-width: 1200px){
   #viewLibrary .grid{ grid-template-columns: repeat(6, minmax(0, 1fr)); }

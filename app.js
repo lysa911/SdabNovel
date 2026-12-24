@@ -1,4 +1,4 @@
-const APP_VERSION = "v288";
+const APP_VERSION = "v290";
 const C = "assets/covers/";
 
 const books = [
@@ -3820,8 +3820,8 @@ npScrim.addEventListener("click", () => {
   closeNpToMini();
 });
 /* resting as the bar: a tap reopens the player, a pull down puts it away */
-/* the resting bar is an object again: flick it sideways to skip a chapter,
-   pull it up to reopen, pull it down to put the player away */
+/* the resting bar is an object again: swipe it down, left or right to dismiss,
+   or pull it up to reopen the full player */
 let barDrag = null;
 let barDragAt = 0;
 npBarClone.addEventListener("click", e => {
@@ -3835,8 +3835,47 @@ npBarClone.addEventListener("click", e => {
 npBarClone.addEventListener("pointerdown", e => {
   if (e.target.closest(".player-btn")) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
-  barDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0 };
+  barDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis: null, dx: 0, dy: 0, vx: 0, vy: 0 };
 });
+function barCloneSnapBack(){
+  npBarClone.style.transition = "";
+  void npBarClone.offsetWidth;
+  npBarClone.style.translate = "";
+  npBarClone.style.transform = "";
+}
+/* swipe the parked bar down, left or right to dismiss it; the bar leaves the
+   screen in the swipe direction, then the mini player is cleaned up */
+function dismissBarClone(mode, startDx, startDy, velocityX){
+  barDragAt = Date.now();
+  const clone = npBarClone;
+  clone.classList.add("is-leaving");
+  clone.style.transition = "none";
+  clone.style.translate = "";
+  clone.style.transform = "";
+  const w = window.innerWidth || 390, h = window.innerHeight || 844;
+  const horizontal = mode === "left" || mode === "right";
+  const toX = horizontal ? (mode === "left" ? -1 : 1) * (w * .7 + Math.abs(startDx)) : 0;
+  const baseTop = clone.offsetTop || 0;
+  const toY = horizontal ? 0 : Math.max(120, h - baseTop + 24);
+  const dur = horizontal ? Math.max(170, Math.min(280, 260 - Math.abs(velocityX) * 60)) : 230;
+  let anim = null;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    try { anim?.cancel(); } catch {}
+    clone.classList.remove("is-leaving");
+    clone.style.transition = "";
+    dismissNp();
+  };
+  if (reduceMotion || typeof clone.animate !== "function"){ finish(); return; }
+  anim = clone.animate([
+    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0)`, opacity: 1 },
+    { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0)`, opacity: 0 }
+  ], { duration: dur, easing: horizontal ? "cubic-bezier(.22,.72,.28,1)" : "cubic-bezier(.4,0,.7,1)", fill: "forwards" });
+  anim.onfinish = finish;
+  setTimeout(finish, dur + 150);
+}
 /* ---------- the bar pulled up is the morph under the finger ----------
    Same painter, same progress, same spring as the sheet's own pull-down, run
    from the dock: the finger writes plateP and the bar reshapes into the player
@@ -3893,7 +3932,9 @@ function barMorphEnd(d){
   /* the finger's speed is screen px/s, up negative here; the spring wants
      progress per second, where up is toward zero */
   const v = Math.max(-3.2, Math.min(3.2, (vraw * 1000) / d.dist));
-  if (d.p < .68 || (d.p < .88 && vraw < -.6)){
+  /* a short deliberate pull up or an upward flick opens; only a barely moved
+     finger falls back to the bar */
+  if (d.p < .88 || (d.p < .97 && vraw < -.35)){
     navigator.vibrate?.(6);
     morphSpring(d.g, 0, v);
   } else {
@@ -3909,22 +3950,32 @@ npBarClone.addEventListener("pointermove", e => {
   if (!d.axis){
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
+    npBarClone.style.transition = "none";
     try { npBarClone.setPointerCapture(e.pointerId); } catch (err) {}
   }
   e.preventDefault();
+  const nowT = performance.now();
+  const dt = Math.max(16, nowT - d.lastT);
+  d.vx = (e.clientX - d.lastX) / dt;
+  d.vy = (e.clientY - d.lastY) / dt;
+  d.lastX = e.clientX;
+  d.lastY = e.clientY;
+  d.lastT = nowT;
   if (d.axis === "y"){
     /* up is the player coming out of the dock: take the trip over */
     if (dy < 0){
       barDrag = null;
       barMorph = barMorphStart(d.pid, d.y);
-      if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+      if (barMorph){ npBarClone.style.transition = ""; barMorphMove(barMorph, e.clientY); return; }
       barDrag = d;
     }
-    d.dy = dy < 0 ? Math.max(-18, dy * .5) : Math.min(46, dy * .5);
+    d.dy = dy < 0 ? Math.max(-18, dy * .5) : Math.min(130, dy);
     npBarClone.style.translate = "0 " + d.dy.toFixed(1) + "px";
   } else {
-    d.dx = Math.max(-28, Math.min(28, dx * .6));
-    npBarClone.style.transform = "translateX(" + d.dx.toFixed(1) + "px)";
+    const w = window.innerWidth || 390;
+    d.dx = Math.max(-w, Math.min(w, dx));
+    const sc = 1 - Math.min(.035, Math.abs(d.dx) / w * .08);
+    npBarClone.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`;
   }
 });
 function endBarDrag(e){
@@ -3936,16 +3987,27 @@ function endBarDrag(e){
   const d = barDrag;
   if (!d || e.pointerId !== d.pid) return;
   barDrag = null;
-  npBarClone.style.translate = "";
-  npBarClone.style.transform = "";
-  if (!d.axis) return;
+  if (!d.axis){ barCloneSnapBack(); return; }
   barDragAt = Date.now();
   if (d.axis === "y"){
-    if (d.dy >= 30){ navigator.vibrate?.(8); dismissNp(); }
-    else if (d.dy <= -12){ navigator.vibrate?.(6); expandFromBar(); }
-  } else if (Math.abs(d.dx) >= 16){
-    navigator.vibrate?.(8);
-    jumpChapter(d.dx < 0 ? 1 : -1);
+    if (d.dy >= 36 || (d.dy >= 14 && d.vy > .5)){
+      navigator.vibrate?.(8);
+      dismissBarClone("down", 0, Math.max(0, d.dy), 0);
+    } else if (d.dy <= -12){
+      navigator.vibrate?.(6);
+      barCloneSnapBack();
+      expandFromBar();
+    } else {
+      barCloneSnapBack();
+    }
+  } else {
+    const dir = d.dx < 0 ? "left" : "right";
+    if (Math.abs(d.dx) >= 44 || (Math.abs(d.dx) >= 16 && Math.abs(d.vx) > .38)){
+      navigator.vibrate?.(8);
+      dismissBarClone(dir, d.dx, 0, d.vx);
+    } else {
+      barCloneSnapBack();
+    }
   }
 }
 npBarClone.addEventListener("pointerup", endBarDrag);
@@ -3974,15 +4036,22 @@ toc.addEventListener("click", e => { if (e.target === toc) animateClose(toc); })
 toc.addEventListener("cancel", e => { e.preventDefault(); animateClose(toc); });
 document.getElementById("tocClose").addEventListener("click", () => animateClose(toc));
 
-/* mini player as a direct-manipulation object: pull up to open the player,
-   flick left for the next chapter, right for the previous one */
+/* mini player as a direct-manipulation object: pull up to open; swipe down,
+   left or right to dismiss it off-screen */
 let playerSwipeAt = 0;
 let playerSwipe = null;
+const playerSlot = playerEl.parentElement;
+let playerXBackTimer = 0;
+function playerSlideBackX(){
+  if (!playerSlot) return;
+  clearTimeout(playerXBackTimer);
+  playerXBackTimer = setTimeout(() => playerSlot.classList.remove("is-xdrag"), 360);
+}
 playerEl.addEventListener("pointerdown", e => {
   if (e.target.closest(".player-btn")) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
   // no capture yet: a plain tap must still reach the track button as a click
-  playerSwipe = { pid: e.pointerId, x: e.clientX, y: e.clientY, axis: null, dx: 0, dy: 0, lastY: e.clientY, lastT: performance.now(), vy: 0 };
+  playerSwipe = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis: null, dx: 0, dy: 0, vx: 0, vy: 0 };
 });
 playerEl.addEventListener("pointermove", e => {
   if (barMorph && e.pointerId === barMorph.pid){ e.preventDefault(); barMorphMove(barMorph, e.clientY); return; }
@@ -3994,31 +4063,36 @@ playerEl.addEventListener("pointermove", e => {
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
     playerEl.classList.add("is-pdrag");
+    if (d.axis === "x" && playerSlot){ clearTimeout(playerXBackTimer); playerSlot.classList.add("is-xdrag"); }
     try { playerEl.setPointerCapture(e.pointerId); } catch {}
   }
   e.preventDefault();
+  const nowT = performance.now();
+  const dt = Math.max(16, nowT - d.lastT);
+  d.vx = (e.clientX - d.lastX) / dt;
+  d.vy = (e.clientY - d.lastY) / dt;
+  d.lastX = e.clientX;
+  d.lastY = e.clientY;
+  d.lastT = nowT;
   if (d.axis === "y" && dy < 0){
     /* the bar pulled up is the player coming out of the dock: the finger drives
        the reshape, and the page's own bar hands its box to the surface */
     playerSwipe = null;
+    playerEl.classList.remove("is-pdrag");
+    if (playerSlot) playerSlot.classList.remove("is-xdrag");
     barMorph = barMorphStart(d.pid, d.y);
-    if (barMorph){ barMorphMove(barMorph, e.clientY); playerEl.classList.remove("is-pdrag"); return; }
+    if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+    playerEl.classList.add("is-pdrag");
     playerSwipe = d;
   }
   if (d.axis === "y"){
-    // up = hint toward the full player (clamped); down = sink toward the
-    // dock's top edge — the slot's clip keeps it from ever entering the dock
-    d.dy = dy < 0
-      ? Math.max(-22, dy * .5)
-      : Math.min(78, dy * .5);
+    d.dy = dy < 0 ? Math.max(-22, dy * .5) : Math.min(96, dy);
     playerEl.style.translate = `0 ${d.dy.toFixed(1)}px`;
-    const nowT = performance.now();
-    d.vy = (e.clientY - d.lastY) / Math.max(16, nowT - d.lastT);
-    d.lastY = e.clientY;
-    d.lastT = nowT;
   } else {
-    d.dx = Math.max(-30, Math.min(30, dx * .65));
-    playerEl.style.transform = `translateX(${d.dx.toFixed(1)}px)`;
+    const w = window.innerWidth || 390;
+    d.dx = Math.max(-w, Math.min(w, dx));
+    const sc = 1 - Math.min(.035, Math.abs(d.dx) / w * .08);
+    playerEl.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`;
   }
 });
 function endPlayerSwipe(e){
@@ -4038,11 +4112,9 @@ function endPlayerSwipe(e){
   }
   playerSwipeAt = Date.now();
   if (d.axis === "y"){
-    // a committed pull or a quick downward flick sinks into the dock
-    if (d.dy >= 30 || (d.dy > 12 && d.vy > .6)){
-      playerEl.style.translate = "";
+    if (d.dy >= 36 || (d.dy >= 14 && d.vy > .5)){
       navigator.vibrate?.(8);
-      dismissMiniPlayer();
+      dismissMiniPlayer("down", 0, Math.max(0, d.dy), 0);
     } else {
       // springs back through the base translate transition
       playerEl.style.translate = "";
@@ -4052,30 +4124,55 @@ function endPlayerSwipe(e){
       }
     }
   } else {
-    playerEl.style.transform = "";
-    if (Math.abs(d.dx) >= 16){
+    const dir = d.dx < 0 ? "left" : "right";
+    if (Math.abs(d.dx) >= 44 || (Math.abs(d.dx) >= 16 && Math.abs(d.vx) > .38)){
       navigator.vibrate?.(8);
-      jumpChapter(d.dx < 0 ? 1 : -1);
+      dismissMiniPlayer(dir, d.dx, 0, d.vx);
+    } else {
+      playerEl.style.transform = "";
+      playerSlideBackX();
     }
   }
 }
-/* swipe the bar down to dismiss it: it sinks into the dock's upper lip and
-   vanishes there; playback stops and the book keeps its resume position */
-function dismissMiniPlayer(){
-  playerEl.classList.add("is-dismissing");
+/* swipe the bar down, left or right to dismiss it; the card follows the finger
+   and leaves the screen in that direction, then playback state is cleared */
+function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 0){
+  const wasHidden = playerEl.hidden;
   setPlaying(false);
   try { localStorage.removeItem(PLAYER_KEY); } catch {}
   player = null;
   paintedSlug = "";
   npShownCh = 0;
-  setTimeout(() => {
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
     playerEl.hidden = true;
-    playerEl.classList.remove("is-dismissing");
+    playerEl.classList.remove("is-dismissing", "is-pdrag");
     playerEl.style.translate = "";
     playerEl.style.transform = "";
+    clearTimeout(playerXBackTimer);
+    if (playerSlot) playerSlot.classList.remove("is-xdrag");
     root.classList.remove("has-player");
     announce("Player closed");
-  }, reduceMotion ? 0 : 330);
+  };
+  if (reduceMotion || wasHidden || typeof playerEl.animate !== "function"){ finish(); return; }
+  const w = window.innerWidth || 390;
+  const horizontal = mode === "left" || mode === "right";
+  if (horizontal && playerSlot) playerSlot.classList.add("is-xdrag");
+  const sign = mode === "left" ? -1 : 1;
+  const toX = horizontal ? sign * (w * .7 + Math.abs(startDx)) : 0;
+  const toY = horizontal ? 0 : 96;
+  const dur = horizontal ? Math.max(170, Math.min(280, 260 - Math.abs(velocityX) * 60)) : 230;
+  playerEl.classList.add("is-dismissing");
+  playerEl.style.translate = "";
+  playerEl.style.transform = "";
+  const anim = playerEl.animate([
+    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0)` },
+    { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0)` }
+  ], { duration: dur, easing: horizontal ? "cubic-bezier(.22,.72,.28,1)" : "cubic-bezier(.4,0,.7,1)", fill: "forwards" });
+  anim.onfinish = () => { try { anim.cancel(); } catch {} finish(); };
+  setTimeout(finish, dur + 150);
 }
 playerEl.addEventListener("pointerup", endPlayerSwipe);
 playerEl.addEventListener("pointercancel", endPlayerSwipe);
