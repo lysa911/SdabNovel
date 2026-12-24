@@ -1,4 +1,4 @@
-const APP_VERSION = "v294";
+const APP_VERSION = "v295";
 const C = "assets/covers/";
 
 const books = [
@@ -2146,19 +2146,25 @@ function renderSearch(){
   const rowsHTML = searchHits.map((b, i) => `
     <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 8)}">
       <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
-      <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a}, ${b.tags.join(", ")}</small></span>
+      <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(" · ")}</small></span>
+      <svg class="search-row-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>`).join("");
   searchResults.classList.toggle("is-entering", searchEnter);
   searchEnter = false;
   if (searchHits.length){
-    searchResults.innerHTML = sugHTML + rowsHTML;
+    searchResults.innerHTML = `${sugHTML}<p class="search-meta"><span>${searchHits.length} ${searchHits.length === 1 ? "title" : "titles"}</span><span class="search-meta-q"></span></p><div class="search-list">${rowsHTML}</div>`;
+    searchResults.querySelector(".search-meta-q").textContent = `for “${query}”`;
   } else {
     searchResults.innerHTML = sugHTML;
     // the query is user input: it never travels through innerHTML
-    const empty = document.createElement("p");
+    const empty = document.createElement("div");
     empty.className = "search-empty";
     empty.setAttribute("role", "status");
-    empty.textContent = `No books match “${query}”.`;
+    const title = document.createElement("strong");
+    title.textContent = `Nothing for “${query}” yet.`;
+    const sub = document.createElement("span");
+    sub.textContent = "Try an author, a genre or a shorter title.";
+    empty.append(title, sub);
     searchResults.appendChild(empty);
   }
   searchResults.querySelectorAll("[data-search]").forEach(row => {
@@ -2225,12 +2231,40 @@ function searchChipRow(title, items, onPick, tail){
   return wrap;
 }
 
+function searchGenreIndex(onPick){
+  const wrap = document.createElement("div");
+  wrap.className = "recent search-genres";
+  const head = document.createElement("div");
+  head.className = "recent-head";
+  const label = document.createElement("span");
+  label.textContent = "Browse genres";
+  head.append(label);
+  const grid = document.createElement("div");
+  grid.className = "genre-index";
+  tagCounts().slice(0, 8).forEach(([name, count]) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "genre-row";
+    const t = document.createElement("span");
+    t.className = "genre-name";
+    t.textContent = name;
+    const n = document.createElement("span");
+    n.className = "genre-count";
+    n.textContent = count;
+    row.append(t, n);
+    row.addEventListener("click", () => onPick(name));
+    grid.appendChild(row);
+  });
+  wrap.append(head, grid);
+  return wrap;
+}
+
 function renderSearchEmpty(){
   searchResults.innerHTML = "";
-  const hint = document.createElement("div");
-  hint.className = "search-hint";
-  hint.innerHTML = `<span class="search-hint-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span><span>Search by title, author or genre.</span>`;
-  searchResults.appendChild(hint);
+  const intro = document.createElement("div");
+  intro.className = "search-intro";
+  intro.innerHTML = `<h2 class="search-intro-title">Search the <em>shelves</em>.</h2><p class="search-intro-sub">${books.length} titles. Find them by name, author, genre or opening line.</p>`;
+  searchResults.appendChild(intro);
   const pick = q => {
     searchInput.value = q;
     renderSearch();
@@ -2251,8 +2285,7 @@ function renderSearchEmpty(){
   }
   /* a first-open search has nothing to show without history, so the catalogue
      itself becomes the starting point */
-  searchResults.appendChild(searchChipRow(
-    "Browse genres", tagCounts().slice(0, 8).map(([t]) => t), pick));
+  searchResults.appendChild(searchGenreIndex(pick));
 }
 
 function highlightSearch(i){
@@ -2988,6 +3021,9 @@ function enterBar(){
   const r = np.getBoundingClientRect();
   const b = barBox();
   if (!npBarClone.innerHTML || cloneSlug !== (player && player.slug)) cloneSetup(b, r);
+  else clonePlace(b, r);
+  npBarClone.style.borderRadius = "";
+  resetPlayerContent(npBarClone);
   np.classList.add("is-bar", "is-morph");
   np.classList.remove("is-morph-in", "is-morph-out", "is-npdrag", "is-artflying");
   npPlate.style.transition = "none";
@@ -3975,6 +4011,23 @@ function resetPlayerContent(el){
     c.style.transform = "";
   }
 }
+/* one 2D drag painter for the mini bar: horizontal and vertical travel both
+   feed the same box, scale, radius and content so the bar follows the finger
+   along any path without an axis lock */
+function paintBarDrag(el, dx, dy){
+  const tx = Math.min(1, Math.abs(dx) / 150);
+  const ddy = Math.max(0, dy);
+  const ty = Math.min(1, ddy / 110);
+  const sx = Math.max(.62, 1 - .24 * tx - .16 * ty);
+  const sy = Math.max(.60, 1 - .16 * tx - .24 * ty);
+  const rad = Math.min(34, 20 + 14 * tx + 10 * ty);
+  el.style.translate = "";
+  el.style.transform = `translate3d(${dx.toFixed(1)}px, ${ddy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+  el.style.borderRadius = rad.toFixed(1) + "px";
+  if (tx >= ty && tx > .001) paintPlayerContent(el, "x", dx, 0, Math.min(1, tx + ty * .5));
+  else if (ty > .001) paintPlayerContent(el, "y", 0, ddy, Math.min(1, ty + tx * .5));
+  else resetPlayerContent(el);
+}
 function barMorphStart(pid, y, origin){
   if (barMorph || !canMorph()) return null;
   /* the dialog is the surface, so it has to exist to be measured: on the very
@@ -4042,8 +4095,56 @@ function barMorphEnd(d){
   }
 }
 
+/* pulling back down through the bar end exits the morph into a live bar drag
+   at the same visual box, so the same finger can turn sideways or push back
+   down again — the bar and the full player are one reversible gesture */
+function reverseBarMorph(e, source){
+  const d = barMorph;
+  if (!d) return;
+  barMorph = null;
+  const g = d.g;
+  const rest = barBox();
+  const sx = rest.width ? g.b.width / rest.width : 1;
+  const sy = rest.height ? g.b.height / rest.height : 1;
+  const tx = g.b.left - rest.left - rest.width * (1 - sx) / 2;
+  const ty = g.b.top - rest.top - rest.height * (1 - sy) / 2;
+  const rad = g.radius || 20;
+  if (source === "parked"){
+    endMorph();
+    enterBar();
+    clonePlace(rest, np.getBoundingClientRect());
+  } else {
+    endMorph();
+    closeSheet(np);
+    root.classList.remove("has-modal");
+    root.style.setProperty("--npdim", "0");
+    npBarClone.style.transform = "";
+    npBarClone.style.borderRadius = "";
+    npBarClone.style.opacity = "";
+  }
+  const el = source === "parked" ? npBarClone : playerEl;
+  const ddy = Math.max(0, ty);
+  const axis = (Math.abs(tx) > 1 || sx < .999) || (Math.abs(tx) >= ddy && Math.abs(tx) > 1) ? "x" : (ddy > 1 || sy < .999) ? "y" : null;
+  const drag = { pid: d.pid, x: e.clientX - tx, y: e.clientY - ddy, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis, dx: tx, dy: ddy, vx: 0, vy: 0, lowY: e.clientY };
+  if (source === "parked"){
+    barDrag = drag;
+    npBarClone.style.transition = "none";
+    npBarClone.classList.add("is-pdrag");
+  } else {
+    playerSwipe = drag;
+    playerEl.classList.add("is-pdrag");
+    if (playerSlot){ clearTimeout(playerXBackTimer); playerSlot.classList.add("is-xdrag"); }
+  }
+  paintBarDrag(el, tx, ddy);
+}
+
 npBarClone.addEventListener("pointermove", e => {
-  if (barMorph && e.pointerId === barMorph.pid){ e.preventDefault(); barMorphMove(barMorph, e.clientY); return; }
+  if (barMorph && e.pointerId === barMorph.pid){
+    e.preventDefault();
+    if (e.clientY >= barMorph.startY){ reverseBarMorph(e, "parked"); return; }
+    barMorphMove(barMorph, e.clientY);
+    return;
+  }
   const d = barDrag;
   if (!d || e.pointerId !== d.pid) return;
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -4064,9 +4165,9 @@ npBarClone.addEventListener("pointermove", e => {
   d.lastT = nowT;
   d.lowY = d.lowY == null ? Math.max(d.y, e.clientY) : Math.max(d.lowY, e.clientY);
   const rise = d.lowY - e.clientY;
-  /* same finger, new intent: turning upward mid side/down swipe hands the drag
-     over to the player morph instead of staying locked to the first axis */
-  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 9 && (-d.vy > Math.abs(d.vx) * .55 || rise >= 24) && canMorph()){
+  /* same finger, new intent: turning upward hands the drag over to the player
+     morph from wherever the bar currently is — reversible from any direction */
+  if (rise >= 9 && (-d.vy > Math.abs(d.vx) * 1.1 || (rise >= 24 && -d.vy > Math.abs(d.vx) * .9)) && canMorph()){
     const origin = dragOriginFor(npBarClone, npBarClone.querySelector(".player-art"));
     barDrag = null;
     npBarClone.classList.remove("is-pdrag");
@@ -4081,35 +4182,11 @@ npBarClone.addEventListener("pointermove", e => {
     npBarClone.style.transition = "none";
     npBarClone.classList.add("is-pdrag");
   }
-  if (d.axis === "y"){
-    /* up is the player coming out of the dock: take the trip over */
-    if (dy < 0){
-      barDrag = null;
-      barMorph = barMorphStart(d.pid, d.y);
-      if (barMorph){ npBarClone.style.transition = ""; npBarClone.classList.remove("is-pdrag"); barMorphMove(barMorph, e.clientY); return; }
-      barDrag = d;
-    }
-    d.dy = dy < 0 ? Math.max(-18, dy * .5) : Math.min(130, dy);
-    if (d.dy > 0){
-      const t = Math.min(1, d.dy / 110);
-      npBarClone.style.translate = "";
-      npBarClone.style.transform = `translate3d(0, ${d.dy.toFixed(1)}px, 0) scale(${(1 - .16 * t).toFixed(3)}, ${(1 - .24 * t).toFixed(3)})`;
-      npBarClone.style.borderRadius = (20 + 10 * t).toFixed(1) + "px";
-      paintPlayerContent(npBarClone, "y", 0, d.dy, t);
-    } else {
-      npBarClone.style.transform = "";
-      npBarClone.style.borderRadius = "";
-      npBarClone.style.translate = "0 " + d.dy.toFixed(1) + "px";
-    }
-  } else {
-    const w = window.innerWidth || 390;
-    d.dx = Math.max(-w, Math.min(w, dx));
-    const t = Math.min(1, Math.abs(d.dx) / 150);
-    npBarClone.style.translate = "";
-    npBarClone.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${(1 - .24 * t).toFixed(3)}, ${(1 - .16 * t).toFixed(3)})`;
-    npBarClone.style.borderRadius = (20 + 14 * t).toFixed(1) + "px";
-    paintPlayerContent(npBarClone, "x", d.dx, 0, t);
-  }
+  const w = window.innerWidth || 390;
+  d.dx = Math.max(-w, Math.min(w, dx));
+  d.dy = Math.min(130, Math.max(0, dy));
+  d.axis = Math.abs(dx) >= d.dy ? "x" : "y";
+  paintBarDrag(npBarClone, d.dx, d.dy);
 });
 function endBarDrag(e){
   if (barMorph && e.pointerId === barMorph.pid){
@@ -4188,7 +4265,12 @@ playerEl.addEventListener("pointerdown", e => {
   playerSwipe = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis: null, dx: 0, dy: 0, vx: 0, vy: 0 };
 });
 playerEl.addEventListener("pointermove", e => {
-  if (barMorph && e.pointerId === barMorph.pid){ e.preventDefault(); barMorphMove(barMorph, e.clientY); return; }
+  if (barMorph && e.pointerId === barMorph.pid){
+    e.preventDefault();
+    if (e.clientY >= barMorph.startY){ reverseBarMorph(e, "page"); return; }
+    barMorphMove(barMorph, e.clientY);
+    return;
+  }
   const d = playerSwipe;
   if (!d || e.pointerId !== d.pid) return;
   const dx = e.clientX - d.x;
@@ -4210,9 +4292,9 @@ playerEl.addEventListener("pointermove", e => {
   d.lastT = nowT;
   d.lowY = d.lowY == null ? Math.max(d.y, e.clientY) : Math.max(d.lowY, e.clientY);
   const rise = d.lowY - e.clientY;
-  /* same finger, new intent: turning upward mid side/down swipe hands the drag
-     over to the player morph instead of staying locked to the first axis */
-  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 9 && (-d.vy > Math.abs(d.vx) * .55 || rise >= 24) && canMorph()){
+  /* same finger, new intent: turning upward hands the drag over to the player
+     morph from wherever the bar currently is — reversible from any direction */
+  if (rise >= 9 && (-d.vy > Math.abs(d.vx) * 1.1 || (rise >= 24 && -d.vy > Math.abs(d.vx) * .9)) && canMorph()){
     const origin = dragOriginFor(playerEl, pArt);
     playerSwipe = null;
     playerEl.classList.remove("is-pdrag");
@@ -4226,40 +4308,11 @@ playerEl.addEventListener("pointermove", e => {
     playerEl.classList.add("is-pdrag");
     playerSwipe = d;
   }
-  if (d.axis === "y" && dy < 0){
-    /* the bar pulled up is the player coming out of the dock: the finger drives
-       the reshape, and the page's own bar hands its box to the surface */
-    playerSwipe = null;
-    playerEl.classList.remove("is-pdrag");
-    resetPlayerContent(playerEl);
-    if (playerSlot) playerSlot.classList.remove("is-xdrag");
-    barMorph = barMorphStart(d.pid, d.y);
-    if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
-    playerEl.classList.add("is-pdrag");
-    playerSwipe = d;
-  }
-  if (d.axis === "y"){
-    d.dy = dy < 0 ? Math.max(-22, dy * .5) : Math.min(110, dy);
-    if (d.dy > 0){
-      const t = Math.min(1, d.dy / 110);
-      playerEl.style.translate = "";
-      playerEl.style.transform = `translate3d(0, ${d.dy.toFixed(1)}px, 0) scale(${(1 - .16 * t).toFixed(3)}, ${(1 - .24 * t).toFixed(3)})`;
-      playerEl.style.borderRadius = (20 + 10 * t).toFixed(1) + "px";
-      paintPlayerContent(playerEl, "y", 0, d.dy, t);
-    } else {
-      playerEl.style.transform = "";
-      playerEl.style.borderRadius = "";
-      playerEl.style.translate = `0 ${d.dy.toFixed(1)}px`;
-    }
-  } else {
-    const w = window.innerWidth || 390;
-    d.dx = Math.max(-w, Math.min(w, dx));
-    const t = Math.min(1, Math.abs(d.dx) / 150);
-    playerEl.style.translate = "";
-    playerEl.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${(1 - .24 * t).toFixed(3)}, ${(1 - .16 * t).toFixed(3)})`;
-    playerEl.style.borderRadius = (20 + 14 * t).toFixed(1) + "px";
-    paintPlayerContent(playerEl, "x", d.dx, 0, t);
-  }
+  const w = window.innerWidth || 390;
+  d.dx = Math.max(-w, Math.min(w, dx));
+  d.dy = Math.min(130, Math.max(0, dy));
+  d.axis = Math.abs(dx) >= d.dy ? "x" : "y";
+  paintBarDrag(playerEl, d.dx, d.dy);
 });
 function endPlayerSwipe(e){
   if (barMorph && e.pointerId === barMorph.pid){
