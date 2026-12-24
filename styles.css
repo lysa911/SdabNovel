@@ -3933,6 +3933,17 @@ html.reduce-motion{ scroll-behavior: auto; }
 }
 .player-slot.is-xdrag{ overflow: visible; }
 .player.is-pdrag{ transition: none; }
+/* bar contents travel with the reshape: they fade and lean as the bar is
+   swiped, then spring home with the box when the drag is released short */
+.player .player-art,
+.player .player-meta,
+.player .player-btn{
+  will-change: opacity, transform;
+  transition: opacity .22s var(--ease-out), transform .32s var(--spring);
+}
+.player.is-pdrag .player-art,
+.player.is-pdrag .player-meta,
+.player.is-pdrag .player-btn{ transition: none; }
 .player.is-dismissing{ pointer-events: none; }
 .np .np-barclone.is-leaving{ pointer-events: none; }
 /* the bar leaves entirely the moment its cover lifts off: YouTube never shows
@@ -8617,76 +8628,91 @@ body.view-home .home-search:hover{ background: transparent; }
 #profileAccount[hidden],
 .signin-error[hidden]{ display: none; }
 #viewProfile:has(#profileSignin:not([hidden]))::before{ display: none; }
+.signin-posters{
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.signin-posters-grid{
+  position: absolute;
+  inset: -16%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(96px, 10vw, 150px), 1fr));
+  gap: 10px;
+  align-content: start;
+  transform: rotate(-2.2deg);
+  transform-origin: center;
+  opacity: .32;
+  filter: saturate(.86);
+}
+.signin-poster{
+  aspect-ratio: 3 / 4;
+  border-radius: var(--rad, 10px);
+  background-size: cover;
+  background-position: center;
+  transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--rot, 0deg));
+}
+.signin-posters::after{
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0,0,0,.82) 0%, rgba(0,0,0,.32) 11%, rgba(0,0,0,0) 23%, rgba(0,0,0,0) 72%, rgba(0,0,0,.58) 100%),
+    radial-gradient(120% 90% at 50% 46%, rgba(0,0,0,.54) 0%, rgba(0,0,0,.32) 55%, rgba(0,0,0,.58) 100%);
+}
+.theme-light .signin-posters-grid{ opacity: .23; filter: saturate(.82); }
+.theme-light .signin-posters::after{
+  background:
+    linear-gradient(180deg, rgba(242,242,247,.84) 0%, rgba(242,242,247,.38) 11%, rgba(242,242,247,0) 23%, rgba(242,242,247,0) 72%, rgba(242,242,247,.66) 100%),
+    radial-gradient(120% 90% at 50% 46%, rgba(242,242,247,.68) 0%, rgba(242,242,247,.52) 55%, rgba(242,242,247,.74) 100%);
+}
 #profileSignin{
   display: grid;
   align-content: center;
   justify-items: center;
   min-block-size: calc(100dvh - 170px - var(--badge-lift));
-  padding: 24px 20px 32px;
-  text-align: center;
+  padding: 24px;
+  text-align: left;
 }
-#profileSignin::before{
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: .035;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 140px 140px;
-}
-.theme-light #profileSignin::before{ opacity: .02; }
 .signin-inner{
   position: relative;
   z-index: 1;
   inline-size: 100%;
-  max-inline-size: 360px;
+  max-inline-size: 352px;
   margin-inline: auto;
   padding: 0;
+  text-align: left;
 }
 .signin-inner::before{
   content: "";
   display: block;
-  inline-size: 84px;
-  block-size: 84px;
-  margin: 0 auto 22px;
-  border-radius: 24px;
-  background:
-    url("assets/icons/sdab-mark.svg") center / 58px 58px no-repeat,
-    linear-gradient(160deg, #1C1913 0%, #0C0B09 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.10),
-    inset 0 0 0 1px rgba(245,200,75,.20),
-    0 1px 2px rgba(0,0,0,.5),
-    0 22px 44px -20px rgba(0,0,0,.95);
-}
-.theme-light .signin-inner::before{
-  background:
-    url("assets/icons/sdab-mark.svg") center / 58px 58px no-repeat,
-    linear-gradient(160deg, #ffffff 0%, #f7f7fa 100%);
-  box-shadow:
-    inset 0 1px 0 #fff,
-    inset 0 0 0 1px rgba(60,60,67,.08),
-    0 2px 4px rgba(60,60,67,.08),
-    0 18px 36px -18px rgba(60,60,67,.28);
+  inline-size: 38px;
+  block-size: 38px;
+  margin: 0 0 32px;
+  background: var(--accent);
+  -webkit-mask: url("assets/icons/sdab-mark.svg") left center / contain no-repeat;
+  mask: url("assets/icons/sdab-mark.svg") left center / contain no-repeat;
 }
 .signin-title{
   margin: 0;
-  font-size: 36px;
-  line-height: 1.05;
-  font-weight: 800;
-  letter-spacing: -.035em;
+  font-size: 40px;
+  line-height: 1.1;
+  font-weight: 500;
+  letter-spacing: -.025em;
   color: var(--ink);
 }
 .signin-title:focus{ outline: none; }
 .signin-lede{
-  margin: 10px auto 0;
-  max-inline-size: 27ch;
-  font-size: 15px;
+  margin: 14px 0 0;
+  max-inline-size: 30ch;
+  font-size: 15.5px;
   line-height: 1.5;
-  font-weight: 500;
-  color: color-mix(in oklab, var(--ink) 56%, var(--bg));
+  font-weight: 400;
+  color: var(--ink-2);
 }
-.signin-form{ margin-block-start: 28px; }
+.signin-form{ margin-block-start: 34px; }
 .signin-error{
   margin: 0 0 10px;
   font-size: 13px;
@@ -8699,68 +8725,28 @@ body.view-home .home-search:hover{ background: transparent; }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
   inline-size: 100%;
-  min-block-size: 58px;
+  min-block-size: 56px;
   padding: 0 24px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 88%, #fff) 0%, var(--accent) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.48),
-    inset 0 -1px 0 rgba(110,80,5,.24),
-    0 2px 4px rgba(0,0,0,.30),
-    0 18px 34px -18px rgba(173,126,18,.75);
-  color: #1a1407;
-  font-size: 16.5px;
+  background: var(--accent);
+  color: #171106;
+  font-size: 15.5px;
   line-height: 1;
-  font-weight: 700;
-  letter-spacing: -.015em;
+  font-weight: 600;
+  letter-spacing: -.005em;
   cursor: pointer;
-  transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease), box-shadow var(--d-2) var(--ease);
+  transition: transform var(--d-2) var(--spring), filter var(--d-1) var(--ease);
 }
-.signin-submit::after{
-  content: "";
-  flex: 0 0 auto;
-  inline-size: 18px;
-  block-size: 18px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231A1407' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13M12 5l7 7-7 7'/%3E%3C/svg%3E") center / 18px 18px no-repeat;
-  transition: transform var(--d-3) var(--spring);
-}
-.signin-submit:hover{ filter: brightness(1.03); }
-.signin-submit:hover::after{ transform: translateX(3px); }
-.signin-submit:active{ transform: scale(.98); filter: brightness(.97); }
-.signin-submit:active::after{ transform: translateX(2px); }
+.signin-submit:hover{ filter: brightness(1.05); }
+.signin-submit:active{ transform: scale(.985); filter: brightness(.95); }
 .signin-submit:focus-visible{ outline: 2px solid var(--ink); outline-offset: 3px; }
 .signin-note{
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  max-inline-size: 100%;
-  margin: 18px auto 0;
-  padding: 8px 14px 8px 12px;
-  border-radius: 999px;
-  background: rgba(255,255,255,.055);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.085);
+  margin: 18px 0 0;
   font-size: 12.5px;
-  line-height: 1.35;
-  font-weight: 500;
-  color: color-mix(in oklab, var(--ink) 55%, var(--bg));
-}
-.theme-light .signin-note{
-  background: rgba(118,118,128,.07);
-  box-shadow: inset 0 0 0 1px rgba(60,60,67,.05);
-  color: color-mix(in oklab, var(--ink) 58%, var(--bg));
-}
-.signin-note::before{
-  content: "";
-  flex: 0 0 auto;
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+  line-height: 1.45;
+  color: var(--muted);
 }
 .prof-account{
   display: flex;
@@ -8806,7 +8792,7 @@ body.view-home .home-search:hover{ background: transparent; }
 .prof-signout:active{ background: color-mix(in oklab, var(--ink) 10%, transparent); transform: scale(.97); }
 @media (min-width: 760px){
   #profileSignin{ min-block-size: calc(100dvh - 200px - var(--badge-lift)); padding: 36px var(--gutter) 48px; }
-  .signin-inner{ max-inline-size: 360px; }
+  .signin-inner{ max-inline-size: 352px; }
   .prof-account{ max-inline-size: 640px; margin-inline: auto; }
 }
 
@@ -8940,11 +8926,7 @@ body.view-home .home-search:hover{ background: transparent; }
     margin-inline: auto;
     padding: 24px 0 40px;
   }
-  #profileSignin .signin-inner{ max-inline-size: 360px; }
-  .signin-title{ font-size: 40px; }
-  .signin-lede{ margin-block-start: 12px; font-size: 15.5px; }
-  .signin-form{ margin-block-start: 30px; }
-  .signin-submit{ min-block-size: 60px; }
+  #profileSignin .signin-inner{ max-inline-size: 352px; }
 }
 @media (min-width: 1200px){
   #viewLibrary .grid{ grid-template-columns: repeat(6, minmax(0, 1fr)); }

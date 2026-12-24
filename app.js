@@ -1,4 +1,4 @@
-const APP_VERSION = "v293";
+const APP_VERSION = "v294";
 const C = "assets/covers/";
 
 const books = [
@@ -3870,11 +3870,13 @@ npBarClone.addEventListener("pointerdown", e => {
   barDrag = { pid: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis: null, dx: 0, dy: 0, vx: 0, vy: 0 };
 });
 function barCloneSnapBack(){
+  npBarClone.classList.remove("is-pdrag");
   npBarClone.style.transition = "";
   void npBarClone.offsetWidth;
   npBarClone.style.translate = "";
   npBarClone.style.transform = "";
   npBarClone.style.borderRadius = "";
+  resetPlayerContent(npBarClone);
 }
 /* swipe the parked bar down, left or right to dismiss it; the bar leaves the
    screen in the swipe direction, then the mini player is cleaned up */
@@ -3904,6 +3906,7 @@ function dismissBarClone(mode, startDx, startDy, velocityX){
     clone.classList.remove("is-leaving");
     clone.style.transition = "";
     clone.style.borderRadius = "";
+    resetPlayerContent(clone);
     dismissNp();
   };
   if (reduceMotion || typeof clone.animate !== "function"){ finish(); return; }
@@ -3932,6 +3935,46 @@ function dragOriginFor(el, art){
     radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20,
   };
 }
+function paintPlayerContent(el, axis, dx, dy, t){
+  const meta = el.querySelector(".player-meta");
+  const art = el.querySelector(".player-art");
+  const btn = el.querySelector(".player-btn");
+  if (axis === "x"){
+    const dir = dx < 0 ? -1 : 1;
+    if (meta){
+      meta.style.opacity = Math.max(.08, 1 - .86 * t).toFixed(3);
+      meta.style.transform = `translate3d(${(-dir * 16 * t).toFixed(1)}px, ${(-4 * t).toFixed(1)}px, 0)`;
+    }
+    if (art){
+      art.style.opacity = Math.max(.35, 1 - .5 * t).toFixed(3);
+      art.style.transform = `translate3d(${(dir * 5 * t).toFixed(1)}px, 0, 0) scale(${(1 - .1 * t).toFixed(3)})`;
+    }
+    if (btn){
+      btn.style.opacity = Math.max(.15, 1 - .8 * t).toFixed(3);
+      btn.style.transform = `translate3d(${(dir * 9 * t).toFixed(1)}px, 0, 0) scale(${(1 - .14 * t).toFixed(3)})`;
+    }
+  } else if (axis === "y" && dy > 0){
+    if (meta){
+      meta.style.opacity = Math.max(.25, 1 - .62 * t).toFixed(3);
+      meta.style.transform = `translate3d(0, ${(7 * t).toFixed(1)}px, 0)`;
+    }
+    if (art){
+      art.style.opacity = Math.max(.4, 1 - .45 * t).toFixed(3);
+      art.style.transform = `scale(${(1 - .1 * t).toFixed(3)})`;
+    }
+    if (btn){
+      btn.style.opacity = Math.max(.2, 1 - .6 * t).toFixed(3);
+      btn.style.transform = `scale(${(1 - .1 * t).toFixed(3)})`;
+    }
+  }
+}
+function resetPlayerContent(el){
+  if (!el) return;
+  for (const c of el.querySelectorAll(".player-art, .player-meta, .player-btn")){
+    c.style.opacity = "";
+    c.style.transform = "";
+  }
+}
 function barMorphStart(pid, y, origin){
   if (barMorph || !canMorph()) return null;
   /* the dialog is the surface, so it has to exist to be measured: on the very
@@ -3956,6 +3999,7 @@ function barMorphStart(pid, y, origin){
   npBarClone.style.translate = "";
   npBarClone.style.transform = "";
   npBarClone.style.borderRadius = "";
+  resetPlayerContent(npBarClone);
   dragPaint(g, 1);
   return {
     g, pid, startY: y, lastY: y, lastT: performance.now(), v: null, p: 1,
@@ -4007,6 +4051,7 @@ npBarClone.addEventListener("pointermove", e => {
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     d.axis = Math.abs(dy) >= Math.abs(dx) ? "y" : "x";
     npBarClone.style.transition = "none";
+    npBarClone.classList.add("is-pdrag");
     try { npBarClone.setPointerCapture(e.pointerId); } catch (err) {}
   }
   e.preventDefault();
@@ -4021,24 +4066,27 @@ npBarClone.addEventListener("pointermove", e => {
   const rise = d.lowY - e.clientY;
   /* same finger, new intent: turning upward mid side/down swipe hands the drag
      over to the player morph instead of staying locked to the first axis */
-  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 16 && -d.vy > Math.abs(d.vx) * .8 && canMorph()){
+  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 9 && (-d.vy > Math.abs(d.vx) * .55 || rise >= 24) && canMorph()){
     const origin = dragOriginFor(npBarClone, npBarClone.querySelector(".player-art"));
     barDrag = null;
+    npBarClone.classList.remove("is-pdrag");
     npBarClone.style.transition = "";
     npBarClone.style.translate = "";
     npBarClone.style.transform = "";
     npBarClone.style.borderRadius = "";
+    resetPlayerContent(npBarClone);
     barMorph = barMorphStart(d.pid, e.clientY, origin);
     if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
     barDrag = d;
     npBarClone.style.transition = "none";
+    npBarClone.classList.add("is-pdrag");
   }
   if (d.axis === "y"){
     /* up is the player coming out of the dock: take the trip over */
     if (dy < 0){
       barDrag = null;
       barMorph = barMorphStart(d.pid, d.y);
-      if (barMorph){ npBarClone.style.transition = ""; barMorphMove(barMorph, e.clientY); return; }
+      if (barMorph){ npBarClone.style.transition = ""; npBarClone.classList.remove("is-pdrag"); barMorphMove(barMorph, e.clientY); return; }
       barDrag = d;
     }
     d.dy = dy < 0 ? Math.max(-18, dy * .5) : Math.min(130, dy);
@@ -4047,6 +4095,7 @@ npBarClone.addEventListener("pointermove", e => {
       npBarClone.style.translate = "";
       npBarClone.style.transform = `translate3d(0, ${d.dy.toFixed(1)}px, 0) scale(${(1 - .16 * t).toFixed(3)}, ${(1 - .24 * t).toFixed(3)})`;
       npBarClone.style.borderRadius = (20 + 10 * t).toFixed(1) + "px";
+      paintPlayerContent(npBarClone, "y", 0, d.dy, t);
     } else {
       npBarClone.style.transform = "";
       npBarClone.style.borderRadius = "";
@@ -4059,6 +4108,7 @@ npBarClone.addEventListener("pointermove", e => {
     npBarClone.style.translate = "";
     npBarClone.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${(1 - .24 * t).toFixed(3)}, ${(1 - .16 * t).toFixed(3)})`;
     npBarClone.style.borderRadius = (20 + 14 * t).toFixed(1) + "px";
+    paintPlayerContent(npBarClone, "x", d.dx, 0, t);
   }
 });
 function endBarDrag(e){
@@ -4070,6 +4120,7 @@ function endBarDrag(e){
   const d = barDrag;
   if (!d || e.pointerId !== d.pid) return;
   barDrag = null;
+  npBarClone.classList.remove("is-pdrag");
   if (!d.axis){ barCloneSnapBack(); return; }
   barDragAt = Date.now();
   if (d.axis === "y"){
@@ -4161,13 +4212,14 @@ playerEl.addEventListener("pointermove", e => {
   const rise = d.lowY - e.clientY;
   /* same finger, new intent: turning upward mid side/down swipe hands the drag
      over to the player morph instead of staying locked to the first axis */
-  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 16 && -d.vy > Math.abs(d.vx) * .8 && canMorph()){
+  if ((d.axis === "x" || (d.axis === "y" && dy >= 0)) && rise >= 9 && (-d.vy > Math.abs(d.vx) * .55 || rise >= 24) && canMorph()){
     const origin = dragOriginFor(playerEl, pArt);
     playerSwipe = null;
     playerEl.classList.remove("is-pdrag");
     playerEl.style.translate = "";
     playerEl.style.transform = "";
     playerEl.style.borderRadius = "";
+    resetPlayerContent(playerEl);
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
     barMorph = barMorphStart(d.pid, e.clientY, origin);
     if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
@@ -4179,6 +4231,7 @@ playerEl.addEventListener("pointermove", e => {
        the reshape, and the page's own bar hands its box to the surface */
     playerSwipe = null;
     playerEl.classList.remove("is-pdrag");
+    resetPlayerContent(playerEl);
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
     barMorph = barMorphStart(d.pid, d.y);
     if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
@@ -4192,6 +4245,7 @@ playerEl.addEventListener("pointermove", e => {
       playerEl.style.translate = "";
       playerEl.style.transform = `translate3d(0, ${d.dy.toFixed(1)}px, 0) scale(${(1 - .16 * t).toFixed(3)}, ${(1 - .24 * t).toFixed(3)})`;
       playerEl.style.borderRadius = (20 + 10 * t).toFixed(1) + "px";
+      paintPlayerContent(playerEl, "y", 0, d.dy, t);
     } else {
       playerEl.style.transform = "";
       playerEl.style.borderRadius = "";
@@ -4204,6 +4258,7 @@ playerEl.addEventListener("pointermove", e => {
     playerEl.style.translate = "";
     playerEl.style.transform = `translate3d(${d.dx.toFixed(1)}px, 0, 0) scale(${(1 - .24 * t).toFixed(3)}, ${(1 - .16 * t).toFixed(3)})`;
     playerEl.style.borderRadius = (20 + 14 * t).toFixed(1) + "px";
+    paintPlayerContent(playerEl, "x", d.dx, 0, t);
   }
 });
 function endPlayerSwipe(e){
@@ -4220,6 +4275,7 @@ function endPlayerSwipe(e){
     playerEl.style.translate = "";
     playerEl.style.transform = "";
     playerEl.style.borderRadius = "";
+    resetPlayerContent(playerEl);
     return;
   }
   playerSwipeAt = Date.now();
@@ -4232,6 +4288,7 @@ function endPlayerSwipe(e){
       playerEl.style.translate = "";
       playerEl.style.transform = "";
       playerEl.style.borderRadius = "";
+      resetPlayerContent(playerEl);
       if (d.dy <= -14){
         navigator.vibrate?.(6);
         openNpFromMini();
@@ -4245,6 +4302,7 @@ function endPlayerSwipe(e){
     } else {
       playerEl.style.transform = "";
       playerEl.style.borderRadius = "";
+      resetPlayerContent(playerEl);
       playerSlideBackX();
     }
   }
@@ -4267,6 +4325,7 @@ function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 
     playerEl.style.translate = "";
     playerEl.style.transform = "";
     playerEl.style.borderRadius = "";
+    resetPlayerContent(playerEl);
     clearTimeout(playerXBackTimer);
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
     root.classList.remove("has-player");
