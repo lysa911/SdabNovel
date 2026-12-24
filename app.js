@@ -1,4 +1,4 @@
-const APP_VERSION = "v286";
+const APP_VERSION = "v287";
 const C = "assets/covers/";
 
 const books = [
@@ -3230,9 +3230,7 @@ function placeFlyer(card, box, radius){
   npFly.style.borderRadius = rad + "px";
 }
 
-/* The player uses the same simple bottom-sheet slide as the details page. */
-const SHEET_PLAYER = true;
-function canMorph(){  return !SHEET_PLAYER && !reduceMotion && !!player && !playerEl.hidden &&
+function canMorph(){  return !reduceMotion && !!player && !playerEl.hidden &&
     !playerEl.classList.contains("is-dismissing");
 }
 
@@ -3399,8 +3397,10 @@ const npFlyCrop = document.getElementById("npFlyCrop");
 let nativeFlight = null;
 
 function compositorCapable(){
-  return !SHEET_PLAYER && !reduceMotion && innerWidth < 768 && typeof ScrollTimeline === "function" &&
-    CSS.supports("animation-timeline: scroll()") && CSS.supports("animation-range: 0% 100%");
+  /* One morph path for every device. The phone-only ScrollTimeline/WAAPI path
+     diverged from the desktop painter and broke on Android; the JS painter
+     every desktop browser already runs is the source of truth now. */
+  return false;
 }
 
 /* Keyframes are sampled where the arc bends instead of at fixed 1/200 steps,
@@ -3734,7 +3734,7 @@ function openNpFromMini(){
 /* and the mirror: the surface is sprung onto the bar and parks there */
 function closeNpToMini(){
   if (!np.open) return;
-  if (!canMorph()){ npSheetClose(); return; }
+  if (!canMorph()){ animateClose(np); return; }
   if (nativeFlight && !nativeFlight.touching && !nativeFlight.springing && nativeSpring(nativeFlight, 1, 0)){
     pagerSwallowedAt = Date.now();
     return;
@@ -4039,14 +4039,13 @@ document.getElementById("npClose").addEventListener("click", () => closeNpToMini
 let npDrag = null;
 const npInner = np.querySelector(".np-inner");
 npInner.addEventListener("pointerdown", e => {
-  if (SHEET_PLAYER) return;
   if (nativeFlight){
     if (e.pointerType !== "mouse") return;
     nativeStop(true);
   }
   // the pages area is a pager/scroller now — pull-to-minimize starts from
   // the header strip and the title block only
-  if (e.target.closest("button, input, label")) return;
+  if (e.target.closest("button, input, label, .np-passage")) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
   /* one sheet, one finger: a second pointer down takes over the drag would make
      the surface jump to the new hand, so it is ignored until the first is up */
@@ -4062,7 +4061,9 @@ npInner.addEventListener("pointerdown", e => {
   /* iOS refreshes the page on a downward pull and decides at touch-down, so
      the touch stream has to be claimed before the drag even locks */
   d.block = ev => { if (ev.cancelable) ev.preventDefault(); };
-  document.addEventListener("touchmove", d.block, { passive: false });
+  /* the pager owns horizontal pointer gestures inside np-pages: claiming the
+     touch stream there swallowed those swipes on touchscreens */
+  if (!e.target.closest(".np-pages")) document.addEventListener("touchmove", d.block, { passive: false });
   /* the drag has to end wherever the finger comes up: without capture a release
      outside the sheet never reaches it, and the stale drag then swallows every
      later touch on the surface */
@@ -4204,7 +4205,10 @@ npInner.addEventListener("pointermove", e => {
   if (!d || e.pointerId !== d.pid) return;
   const travel = e.clientY - d.y;
   if (!d.active){
-    if (travel < 6 || travel <= Math.abs(e.clientX - d.x)) return;
+    if (Math.abs(travel) < 6 || Math.abs(travel) <= Math.abs(e.clientX - d.x)) return;
+    /* upward drags only grab a sheet that is already moving (a closing spring);
+       at rest there is nowhere above the full player to pull it */
+    if (travel < 0 && plateP < .01 && !plateSpring) return;
     d.active = true;
     cancelSpring();
     np.classList.remove("is-npdrag");
@@ -4255,6 +4259,7 @@ function endNpDrag(e){
   const d = npDrag;
   if (!d || e.pointerId !== d.pid) return;
   npDrag = null;
+  if (pagerDrag && pagerDrag.id === e.pointerId && !pagerDrag.locked) pagerDrag = null;
   document.removeEventListener("touchmove", d.block);
   window.removeEventListener("pointerup", d.end);
   window.removeEventListener("pointercancel", d.end);
@@ -4271,9 +4276,9 @@ function endNpDrag(e){
      the last sample was taken a while ago, and throwing it forward is what made a
      parked release lurch */
   const idle = performance.now() - d.lastT;
-  const vraw = d.v == null ? 0 : (idle > 90 ? d.v * Math.max(0, 1 - (idle - 90) / 150) : d.v);
+  const vraw = d.v == null ? 0 : (idle > 180 ? d.v * Math.max(0, 1 - (idle - 180) / 300) : d.v);
   // a flick dismisses as surely as a distance does
-  const dismiss = p > .32 || (p > .12 && vraw > .6);
+  const dismiss = p > .14 || (p > .05 && vraw > .35);
   np.classList.remove("is-npdrag");
   /* a hard flick tops out near two thousand px/s; past that a bigger number only
      inflates the overshoot, it cannot read as faster */
@@ -4346,7 +4351,12 @@ npArt.addEventListener("click", () => {
 paintPages();
 
 npPages.addEventListener("pointerdown", e => {
-  if (pagerDrag) return;
+  if (pagerDrag){
+    /* a press that never committed (a vertical drag took the pointer) must not
+       block every later swipe */
+    if (pagerDrag.locked === null) pagerDrag = null;
+    else return;
+  }
   if (e.pointerType === "mouse" && e.button !== 0) return;
   if (e.target.closest("button, input")) return;
   // capture deferred to the horizontal lock so a tap can still become a click
@@ -5092,228 +5102,6 @@ function endPointerDrag(e){
 }
 inner.addEventListener("pointerup", endPointerDrag);
 inner.addEventListener("pointercancel", endPointerDrag);
-
-/* ---------- audiobook player: simple sheet slide, same motion as details ----------
-   No card morph, no cover flight. The player dialog slides down on its own
-   transform (compositor) and its dim fades on the shared scrim; a downward pull
-   drags the dialog, and the release either completes the slide or glides back. */
-let npSheetDrag = null;
-let npSheetP = 1;
-let npSheetTravel = 0;
-let npSheetCloseTimer = 0;
-let npSheetSettleTimer = 0;
-let npSheetLastY = "";
-let npSheetLastBd = "";
-function npSheetMeasure(){
-  npSheetTravel = Math.max(1, np.offsetHeight || innerHeight);
-}
-function npSheetNoTransition(){
-  np.style.transition = "none";
-  npScrim.style.transition = "none";
-}
-function npSheetPaint(q){
-  q = Math.max(0, Math.min(1, q));
-  const y = Math.round((1 - q) * npSheetTravel * 100) / 100;
-  if (y !== npSheetLastY){
-    npSheetLastY = y;
-    np.style.transition = "none";
-    np.style.transform = `translate3d(0, ${y}px, 0)`;
-  }
-  const o = q.toFixed(3);
-  if (o !== npSheetLastBd){
-    npSheetLastBd = o;
-    np.style.transition = "none";
-    npScrim.style.transition = "none";
-    npScrim.style.opacity = o;
-  }
-}
-function npSheetCurrentY(){
-  const t = getComputedStyle(np).transform;
-  if (!t || t === "none") return 0;
-  try { const y = new DOMMatrixReadOnly(t).m42; return isFinite(y) ? Math.max(0, y) : 0; }
-  catch (e) { return 0; }
-}
-function npSheetTransition(q, dur, ease, scrimEase){
-  q = Math.max(0, Math.min(1, q));
-  const y = Math.round((1 - q) * npSheetTravel * 100) / 100;
-  np.style.transition = `transform ${dur}ms ${ease}`;
-  np.style.transform = `translate3d(0, ${y}px, 0)`;
-  npScrim.style.transition = `opacity ${dur}ms ${scrimEase || ease}`;
-  npScrim.style.opacity = q.toFixed(3);
-  npSheetLastY = "";
-  npSheetLastBd = "";
-  npSheetP = q;
-}
-function npSheetReset(){
-  clearTimeout(npSheetCloseTimer);
-  clearTimeout(npSheetSettleTimer);
-  npSheetCloseTimer = 0;
-  npSheetSettleTimer = 0;
-  npSheetDrag = null;
-  npSheetP = 1;
-  np.classList.remove("is-npdrag", "is-closing");
-  np.style.removeProperty("transform");
-  np.style.removeProperty("transition");
-  npScrim.style.opacity = "";
-  npScrim.style.transition = "";
-  npSheetLastY = "";
-  npSheetLastBd = "";
-}
-np.addEventListener("close", npSheetReset);
-function npSheetClose(){
-  if (!np.open) return;
-  if (reduceMotion){ closeSheet(np); return; }
-  clearTimeout(npSheetCloseTimer);
-  clearTimeout(npSheetSettleTimer);
-  npSheetMeasure();
-  const curY = npSheetCurrentY();
-  npSheetNoTransition();
-  npSheetP = Math.max(0, Math.min(1, 1 - curY / npSheetTravel));
-  npSheetLastY = "";
-  npSheetLastBd = "";
-  npSheetPaint(npSheetP);
-  void np.offsetHeight;
-  const dur = drawerMs(300);
-  npSheetTransition(0, dur, DR_OUT, DR_FADE);
-  npSheetCloseTimer = setTimeout(() => { if (np.open) closeSheet(np); }, dur + 90);
-}
-function npSheetLock(d, y){
-  d.active = true;
-  npSheetMeasure();
-  const curY = npSheetCurrentY();
-  clearTimeout(npSheetCloseTimer);
-  clearTimeout(npSheetSettleTimer);
-  npSheetCloseTimer = 0;
-  npSheetSettleTimer = 0;
-  np.classList.remove("is-closing");
-  npSheetNoTransition();
-  npSheetP = Math.max(0, Math.min(1, 1 - curY / npSheetTravel));
-  npSheetLastY = "";
-  npSheetLastBd = "";
-  npSheetPaint(npSheetP);
-  d.y = y;
-  d.lastY = y;
-  d.lastT = performance.now();
-  d.v = null;
-  d.base = npSheetP;
-  np.classList.add("is-npdrag");
-  pagerSwallowedAt = Date.now();
-}
-function npSheetMove(d, y){
-  const now = performance.now();
-  const inst = (y - d.lastY) / Math.max(16, now - d.lastT);
-  d.v = d.v == null ? inst : d.v * .6 + inst * .4;
-  d.lastY = y;
-  d.lastT = now;
-  const H = npSheetTravel;
-  const raw = Math.max(0, y - d.y);
-  const eff = raw < H ? raw : H + (raw - H) * .25;
-  d.dy = eff;
-  d.p = Math.max(0, d.base - eff / H);
-  npSheetP = d.p;
-  npSheetPaint(d.p);
-}
-function npSheetEnd(d){
-  if (!d.active) return;
-  np.classList.remove("is-npdrag");
-  npSheetP = d.p;
-  npSheetLastY = "";
-  npSheetLastBd = "";
-  npSheetNoTransition();
-  npSheetPaint(d.p);
-  const H = npSheetTravel || 1;
-  const idle = performance.now() - d.lastT;
-  const vraw = d.v == null ? 0 : (idle > 180 ? d.v * Math.max(0, 1 - (idle - 180) / 300) : d.v);
-  const q = 1 - npSheetP;
-  const dismiss = q > .10 || (q > .04 && vraw > .30);
-  pagerSwallowedAt = Date.now();
-  if (dismiss){
-    navigator.vibrate?.(10);
-    if (reduceMotion){ closeSheet(np); return; }
-    const dur = drawerMs(Math.max(220, Math.min(320, 320 - vraw * 80)));
-    void np.offsetHeight;
-    npSheetTransition(0, dur, DR_OUT, DR_FADE);
-    npSheetCloseTimer = setTimeout(() => { if (np.open) closeSheet(np); }, dur + 90);
-  } else {
-    const dur = drawerMs(vraw < -.5 ? 260 : DR_SPRING_MS);
-    void np.offsetHeight;
-    npSheetTransition(1, dur, DR_SPRING, DR_FADE);
-    npSheetSettleTimer = setTimeout(() => {
-      if (!npSheetDrag){
-        np.style.removeProperty("transition");
-        np.style.removeProperty("transform");
-        npScrim.style.removeProperty("transition");
-        npScrim.style.removeProperty("opacity");
-        npSheetLastY = "";
-        npSheetLastBd = "";
-        npSheetP = 1;
-      }
-    }, dur + 60);
-  }
-}
-const NP_SHEET_SKIP = "button, a, input, textarea, select, label, .np-range";
-function npSheetStart(src, id, x, y, target){
-  if (npSheetDrag) return;
-  if (!target || target.closest(NP_SHEET_SKIP)) return;
-  npSheetDrag = { src, id, x, y, lastY: y, lastT: performance.now(), v: null, active: false, base: npSheetP, dy: 0, p: npSheetP };
-}
-npInner.addEventListener("touchstart", e => {
-  if (e.touches.length !== 1){ npSheetDrag = null; return; }
-  const t = e.touches[0];
-  npSheetStart("touch", t.identifier, t.clientX, t.clientY, e.target);
-}, { passive: true });
-npInner.addEventListener("touchmove", e => {
-  const d = npSheetDrag;
-  if (!d || d.src !== "touch") return;
-  if (e.touches.length > 1){ npSheetDrag = null; return; }
-  const t = touchById(e.changedTouches, d.id) || touchById(e.touches, d.id);
-  if (!t) return;
-  if (!d.active){
-    const dx = t.clientX - d.x, dy = t.clientY - d.y;
-    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)){ npSheetDrag = null; return; }
-    if (dy <= 6 || dy <= Math.abs(dx)) return;
-    if (npInner.scrollTop > 0) return;
-    if (e.cancelable) e.preventDefault();
-    npSheetLock(d, t.clientY);
-  } else if (e.cancelable) e.preventDefault();
-  npSheetMove(d, t.clientY);
-}, { passive: false });
-function endNpSheetTouch(e){
-  const d = npSheetDrag;
-  if (!d || d.src !== "touch") return;
-  if (!touchById(e.changedTouches, d.id)) return;
-  npSheetDrag = null;
-  npSheetEnd(d);
-}
-npInner.addEventListener("touchend", endNpSheetTouch, { passive: true });
-npInner.addEventListener("touchcancel", endNpSheetTouch, { passive: true });
-npInner.addEventListener("pointerdown", e => {
-  if (e.pointerType === "touch") return;
-  if (e.pointerType === "mouse" && e.button !== 0) return;
-  npSheetStart("pointer", e.pointerId, e.clientX, e.clientY, e.target);
-});
-npInner.addEventListener("pointermove", e => {
-  const d = npSheetDrag;
-  if (!d || d.src !== "pointer" || e.pointerId !== d.id) return;
-  if (!d.active){
-    const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)){ npSheetDrag = null; return; }
-    if (dy <= 6 || dy <= Math.abs(dx)) return;
-    if (npInner.scrollTop > 0) return;
-    npSheetLock(d, e.clientY);
-    try { npInner.setPointerCapture(e.pointerId); } catch {}
-  }
-  e.preventDefault();
-  npSheetMove(d, e.clientY);
-});
-function endNpSheetPointer(e){
-  const d = npSheetDrag;
-  if (!d || d.src !== "pointer" || e.pointerId !== d.id) return;
-  npSheetDrag = null;
-  npSheetEnd(d);
-}
-npInner.addEventListener("pointerup", endNpSheetPointer);
-npInner.addEventListener("pointercancel", endNpSheetPointer);
 
 /* every regular sheet pulls down by its grabber and springs back or dismisses */
 function bindSheetDismissDrag(dialog){
