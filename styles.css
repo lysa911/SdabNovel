@@ -2152,13 +2152,9 @@ body.view-home .bar-title{ display: none; }
 .np.is-bar .np-barclone{ pointer-events: auto; cursor: pointer; transition: opacity calc(190ms * var(--mo, 1)) var(--ease-out), translate .26s var(--spring), transform var(--d-2) var(--spring), scale var(--d-1) var(--ease); }
 .np.is-bar .np-barclone:active{ scale: .985; }
 .np.is-bar .np-inner{ pointer-events: none; }
-/* while the player rests as the bar, the same plate stays visible as a
-   transparent clip carrying the one shared cover; the bar surface and copy
-   live underneath it, so the artwork never hands off to a second image */
-.np.is-bar .np-plate{ opacity: 1 !important; pointer-events: none; }
-.np.is-bar .np-surf,
-.np.is-bar .np-inner{ opacity: 0 !important; }
-.np .np-barclone .player-art{ opacity: 0 !important; }
+/* at rest the copy is the bar, background and shadow included, so the surface
+   that carried it there must not sit behind it as a second one */
+.np.is-bar .np-plate{ opacity: 0 !important; }
 /* while the player rests as the bar, the page's own bar is not shown. The
    entrance animation on it would otherwise out-rank a plain rule and leave a
    second bar stacked under the surface. */
@@ -2244,7 +2240,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
   bottom: auto;
   width: 100%;
   height: 100%;
-  z-index: 2;
+  z-index: 0;
   transform-origin: 0 0;
   /* the sheet's content is a child of this box, so the card is what carries it and
      what cuts it: a control can never be painted outside the surface it belongs to */
@@ -2335,7 +2331,7 @@ body.np-bar #player{ opacity: 0 !important; visibility: hidden; pointer-events: 
    nothing left to reveal, because the bar is already there in every pixel */
 .np .np-barclone{
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   right: auto;
   bottom: auto;
   opacity: 0;

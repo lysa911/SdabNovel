@@ -1,4 +1,4 @@
-const APP_VERSION = "v277";
+const APP_VERSION = "v278";
 const C = "assets/covers/";
 
 const books = [
@@ -1732,7 +1732,6 @@ function renderCommunity(){
     el.addEventListener("click", () => openDrawer(bySlug[el.dataset.slug]));
   });
 }
-document.getElementById("commShorts").addEventListener("click", () => setView("shorts"));
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
 function readRecentBooks(){
@@ -2898,7 +2897,6 @@ function enterBar(){
   /* a surface with nothing to show is debris: with no player there is no bar
      to rest on, so the dialog simply goes away */
   if (playerEl.hidden){ dismissNp(); return; }
-  const mg = morphG;
   cancelSpring();
   const r = np.getBoundingClientRect();
   const b = barBox();
@@ -2921,20 +2919,7 @@ function enterBar(){
   cloneSync();
   // gesture springs need the base transition back
   npBarClone.style.transition = "";
-  /* keep the same cover element parked in the bar's thumb slot: the clone's own
-     thumbnail stays hidden so there is never a second image to hand off to */
-  const fly = mg && mg.fly ? mg.thumb : (player ? barThumb() : null);
-  if (player && fly){
-    npFly.hidden = false;
-    npFly.style.transition = "none";
-    npFly.style.opacity = "1";
-    npFly.style.transform = `translate(${q1(fly.left - b.left)}px, ${q1(fly.top - b.top)}px)`;
-    npFly.style.inlineSize = q1(fly.width) + "px";
-    npFly.style.blockSize = q1(fly.height) + "px";
-    npFly.style.borderRadius = "10px";
-  } else {
-    npFly.hidden = true;
-  }
+  npFly.hidden = true;
   releaseScrollLock();
   root.classList.add("np-bar");
   npInner.inert = true;
@@ -3047,7 +3032,6 @@ let flyLast = "";
    position and speed back to the next grab */
 let plateP = 0;
 let innerLast = "";
-let surfLast = "";
 let dimLast = "";
 let depthLast = "";
 /* the room behind the sheet: the bar and the workspace are the two planes a
@@ -3083,7 +3067,6 @@ function endMorph(keepDepth){
   plateLast = "";
   flyLast = "";
   innerLast = "";
-  surfLast = "";
   dimLast = "";
   cloneLast = "";
   np.classList.remove("is-morph", "is-morph-in", "is-morph-out", "is-artflying");
@@ -3101,7 +3084,6 @@ function endMorph(keepDepth){
   npPlate.style.height = "";
   npInner.style.transition = "";
   npInner.style.opacity = "";
-  npSurf.style.opacity = "";
   weldRelease();
   /* an open that landed leaves the room exactly where the painter put it: a full
      sheet always has the page recessed behind it, and holding that value is what
@@ -3359,13 +3341,10 @@ function barThumb(){
   };
 }
 
-/* One progress drives the whole trip: the surface edges close together, the
-   artwork stays clipped inside the card while easing into the bar's thumb slot,
-   and the player material dissolves into the bar material underneath it. */
+/* One progress drives the whole trip. The card contracts toward the dock while
+   the poster settles into the card's middle, then the poster slides left into
+   the thumb slot near the end. */
 const DOCK_SETTLE = .5;
-const CONTENT_OUT = .3;
-const SURFACE_OUT = .82;
-const SURFACE_FULL = .96;
 function barRadius(){
   const r = parseFloat(getComputedStyle(playerEl).borderTopLeftRadius);
   return Number.isFinite(r) ? r : 20;
@@ -3375,38 +3354,34 @@ function shapeFrame(g, p){
   const drop = g.b.top - g.r.top;
   const width = g.r.width + (g.b.width - g.r.width) * pc;
   const height = g.r.height + (g.b.height - g.r.height) * pc;
-  const x = (g.b.left - g.r.left) * pc;
-  const y = drop * pc + (p > 1 ? Math.min(.02, p - 1) * drop * DOCK_SETTLE : 0);
-  const radius = g.radius * (1 - (1 - pc) ** 2);
-  const contentT = Math.max(0, Math.min(1, pc / CONTENT_OUT));
-  const contentOut = contentT * contentT * (3 - 2 * contentT);
-  const surfaceT = Math.max(0, Math.min(1, (pc - SURFACE_OUT) / (SURFACE_FULL - SURFACE_OUT)));
-  const surfaceOut = surfaceT * surfaceT * (3 - 2 * surfaceT);
-  const copyT = Math.max(0, Math.min(1, (pc - (SURFACE_OUT - .04)) / .04));
-  const copyOut = copyT * copyT * (3 - 2 * copyT);
-  const coverT = 1 - (1 - pc * pc) ** 1.5;
-  const t = g.thumb;
-  const aw = g.art.width + (t.width - g.art.width) * coverT;
-  const ah = g.art.height + (t.height - g.art.height) * coverT;
-  /* artwork offset inside the card: zero at full bleed, the bar's own thumb
-     inset at the bar, so the cover shrinks with the card instead of hugging
-     a corner and drifting out of it */
-  const kx = Math.max(0, (t.left - g.b.left) / Math.max(1, g.b.width - t.width));
-  const ky = Math.max(0, (t.top - g.b.top) / Math.max(1, g.b.height - t.height));
-  const cardLeft = g.r.left + x, cardTop = g.r.top + y;
+  const fadeT = Math.min(1, pc / .15);
+  const contentOut = fadeT * fadeT * (3 - 2 * fadeT);
+  const flyT = pc ** 1.2;
+  const cw = g.art.width + (g.thumb.width - g.art.width) * flyT;
+  const ch = g.art.height + (g.thumb.height - g.art.height) * flyT;
+  const cardCy = g.r.top + drop * pc + height / 2;
+  const settleT = Math.min(1, pc / .3);
+  const settle = settleT * settleT * (3 - 2 * settleT);
+  const artCy = g.art.top + g.art.height / 2;
+  const cy = artCy + (cardCy - artCy) * settle;
+  const slideT = Math.max(0, Math.min(1, (pc - .45) / .55));
+  const slide = slideT * slideT * (3 - 2 * slideT);
+  const artCx = g.art.left + g.art.width / 2;
+  const thumbCx = g.thumb.left + g.thumb.width / 2;
+  const cx = artCx + (thumbCx - artCx) * slide;
+  const flyTop = Math.max(g.r.top + drop * pc, cy - ch / 2);
   return {
     p: pc,
-    x, y,
-    width, height, radius,
+    x: (g.b.left - g.r.left) * pc,
+    y: drop * pc + (p > 1 ? Math.min(.02, p - 1) * drop * DOCK_SETTLE : 0),
+    width, height,
+    radius: g.radius * (1 - (1 - pc) ** 2),
     content: 1 - contentOut,
-    copy: copyOut,
-    surface: 1 - surfaceOut,
     shift: (width - g.r.width) / 2,
-    fly: pc,
+    fly: flyT,
     flyBox: {
-      left: cardLeft + (width - aw) * kx * pc,
-      top: cardTop + (height - ah) * ky * pc,
-      width: aw, height: ah, radius: 10 * coverT,
+      left: cx - cw / 2, top: flyTop,
+      width: cw, height: ch, radius: 10 * flyT,
     },
   };
 }
@@ -3470,7 +3445,7 @@ function morphBegin(g){
   npInner.style.opacity = "1";
   depthStart(1 - Math.max(0, Math.min(1, plateP)));
   depthTiming(null);
-  plateLast = innerLast = surfLast = dimLast = flyLast = cloneLast = "";
+  plateLast = innerLast = dimLast = flyLast = cloneLast = "";
   cloneOx = cloneOy = null;
   /* the copy is re-laid out, not rebuilt: replacing its markup mid-trip reloads
      the thumbnail and rewrites the title, which shows up as the bar's book
@@ -3510,7 +3485,7 @@ function compositorFrames(g, samples, scrollDist = 0){
   }) });
   tracks.push({ el: npSurf, frames: samples.map(s => {
     const f = geometry(s.p);
-    return { offset: s.offset, transform: `translate(${-f.x}px, ${-f.y}px)`, opacity: String(f.surface) };
+    return { offset: s.offset, transform: `translate(${-f.x}px, ${-f.y}px)` };
   }) });
   tracks.push({ el: npInner, frames: samples.map(s => {
     const f = geometry(s.p);
@@ -3518,15 +3493,14 @@ function compositorFrames(g, samples, scrollDist = 0){
   }) });
   add(npScrim, "opacity", p => String(1 - geometry(p).p));
   if (!FX.has("depth")) for (const el of depthEls || []) add(el, "transform", p => `scale(${1 - DEPTH * (1 - geometry(p).p)})`);
-  add(npBarClone, "opacity", p => String(geometry(p).copy));
+  add(npBarClone, "opacity", p => String(Math.max(0, Math.min(1, (geometry(p).p - .98) / .02))));
+  add(npBarClone, "transform", p => { const f = geometry(p); return `translate(${r.left + f.x - b.left}px, ${r.top + f.y - b.top}px)`; });
   if (g.fly && !FX.has("fly")){
     const flyer = p => {
       const f = geometry(p), box = f.flyBox;
       const sx = box.width / art.width, sy = box.height / art.height;
       const x = box.left - (r.left + f.x);
-      /* plate-local against the live card travel, so the cover stays in the
-         thumb slot through the settle bounce instead of drifting inside it */
-      const y = box.top - (r.top + f.y);
+      const y = box.top - (r.top + (b.top - r.top) * f.p);
       return { x, y, sx, sy, radius: box.radius };
     };
     add(npFlyCrop, "transform", p => { const f = flyer(p); return `translate(${f.x}px, ${f.y}px) scale(${f.sx}, ${f.sy})`; });
@@ -3715,12 +3689,7 @@ window.addEventListener("resize", () => {
 /* the one spring: a flick and a tap are the same motion, the flick only starts
    with the speed the finger gave it */
 function morphSpring(g, to, v){
-  /* One spring family for open and close: a clean settle on a tap, a little
-     bounce only when the hand gave the surface momentum. */
-  const flick = Math.abs(v) > .15;
-  const dur = to ? (flick ? .42 : .38) : .38;
-  const bounce = to ? (flick ? .18 : .05) : .04;
-  springSheet(g, to, dur, bounce, v, to ? enterBar : () => endMorph(true));
+  springSheet(g, to, to ? .36 : .32, to ? .16 : 0, v, to ? enterBar : () => endMorph(true));
 }
 
 function morphTo(to){
@@ -4118,11 +4087,6 @@ function dragPaint(g, p){
   }
   const innerShift = Math.abs(f.shift) < .01 ? "" : `translateX(${q1(f.shift)}px)`;
   if (npInner.style.transform !== innerShift) npInner.style.transform = innerShift;
-  const surfA = f.surface.toFixed(3);
-  if (surfA !== surfLast){
-    surfLast = surfA;
-    npSurf.style.opacity = surfA;
-  }
   /* The dim goes straight onto the scrim rather than through a custom property on
      the dialog: a variable write invalidates the style of every descendant, so the
      plate, the block, the copy and the flyer were all being recalculated each
@@ -4135,16 +4099,20 @@ function dragPaint(g, p){
   /* the room opens as the sheet leaves: same progress, opposite direction, and it
      is the one thing behind the surface so it cannot fall out of step with it */
   if (!FX.has("depth")) paintDepth(1 - f.p);
-  /* The bar copy sits at its resting box and fades in while the sheet folds
-     around it, so the card reads as becoming the bar instead of going empty
-     first and swapping contents on the last frame. */
-  const ca = f.copy.toFixed(2);
+  /* the bar copy fades in only as the card becomes the bar, while riding the
+     card's remaining offset so the hand-off lands on identical pixels */
+  const ca = Math.max(0, Math.min(1, (f.p - .98) / .02)).toFixed(2);
   if (ca !== cloneLast){
     cloneLast = ca;
     npBarClone.style.transition = "none";
     npBarClone.style.opacity = ca;
-    npBarClone.style.translate = "";
-    cloneOx = cloneOy = null;
+  }
+  const ox = q1(cardLeft - b.left), oy = q1(cardTop - b.top);
+  if (ca !== "0.00" && (ox !== cloneOx || oy !== cloneOy)){
+    cloneOx = ox;
+    cloneOy = oy;
+    npBarClone.style.transition = "none";
+    npBarClone.style.translate = ox + "px " + oy + "px";
   }
   /* the surface carries the bar's own gradient, rim and shadow for the whole
      trip: the page's bar is stood down in morphBegin and only returns in
