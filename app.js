@@ -1,4 +1,4 @@
-const APP_VERSION = "v295";
+const APP_VERSION = "v296";
 const C = "assets/covers/";
 
 const books = [
@@ -4028,7 +4028,7 @@ function paintBarDrag(el, dx, dy){
   else if (ty > .001) paintPlayerContent(el, "y", 0, ddy, Math.min(1, ty + tx * .5));
   else resetPlayerContent(el);
 }
-function barMorphStart(pid, y, origin){
+function barMorphStart(pid, y, origin, x){
   if (barMorph || !canMorph()) return null;
   /* the dialog is the surface, so it has to exist to be measured: on the very
      first pull the page's own bar stands in for the parked one */
@@ -4055,11 +4055,25 @@ function barMorphStart(pid, y, origin){
   resetPlayerContent(npBarClone);
   dragPaint(g, 1);
   return {
-    g, pid, startY: y, lastY: y, lastT: performance.now(), v: null, p: 1,
+    g, pid, startY: y, startX: x == null ? null : x,
+    anchorX: origin && origin.anchorX != null ? origin.anchorX : (x == null ? null : x),
+    anchorY: origin && origin.anchorY != null ? origin.anchorY : y,
+    baseLeft: g.b.left, baseThumbLeft: g.thumb.left,
+    lastY: y, lastT: performance.now(), v: null, p: 1,
     dist: Math.max(240, g.b.top - g.r.top),
   };
 }
-function barMorphMove(d, y){
+/* sideways travel while the card is mid-morph shifts the whole trip's origin
+   so the surface keeps following the finger in both axes and a diagonal return
+   lands the bar back under the finger when the morph reverses into a drag */
+function barMorphTrackX(d, x){
+  if (!d || d.startX == null || x == null || !d.g) return;
+  const f = x - d.startX;
+  d.g.b.left = d.baseLeft + f;
+  if (d.g.thumb) d.g.thumb.left = d.baseThumbLeft + f;
+}
+function barMorphMove(d, y, x){
+  barMorphTrackX(d, x);
   d.p = Math.max(0, Math.min(1, 1 - Math.max(0, d.startY - y) / d.dist));
   const now = performance.now();
   const inst = (y - d.lastY) / Math.max(16, now - d.lastT);
@@ -4104,11 +4118,6 @@ function reverseBarMorph(e, source){
   barMorph = null;
   const g = d.g;
   const rest = barBox();
-  const sx = rest.width ? g.b.width / rest.width : 1;
-  const sy = rest.height ? g.b.height / rest.height : 1;
-  const tx = g.b.left - rest.left - rest.width * (1 - sx) / 2;
-  const ty = g.b.top - rest.top - rest.height * (1 - sy) / 2;
-  const rad = g.radius || 20;
   if (source === "parked"){
     endMorph();
     enterBar();
@@ -4123,9 +4132,12 @@ function reverseBarMorph(e, source){
     npBarClone.style.opacity = "";
   }
   const el = source === "parked" ? npBarClone : playerEl;
-  const ddy = Math.max(0, ty);
-  const axis = (Math.abs(tx) > 1 || sx < .999) || (Math.abs(tx) >= ddy && Math.abs(tx) > 1) ? "x" : (ddy > 1 || sy < .999) ? "y" : null;
-  const drag = { pid: d.pid, x: e.clientX - tx, y: e.clientY - ddy, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis, dx: tx, dy: ddy, vx: 0, vy: 0, lowY: e.clientY };
+  const ax = d.anchorX == null ? e.clientX : d.anchorX;
+  const ay = d.anchorY == null ? e.clientY : d.anchorY;
+  const dx = e.clientX - ax;
+  const ddy = Math.max(0, e.clientY - ay);
+  const axis = (dx === 0 && ddy === 0) ? null : (Math.abs(dx) >= ddy ? "x" : "y");
+  const drag = { pid: d.pid, x: ax, y: ay, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), axis, dx, dy: ddy, vx: 0, vy: 0, lowY: e.clientY };
   if (source === "parked"){
     barDrag = drag;
     npBarClone.style.transition = "none";
@@ -4135,14 +4147,15 @@ function reverseBarMorph(e, source){
     playerEl.classList.add("is-pdrag");
     if (playerSlot){ clearTimeout(playerXBackTimer); playerSlot.classList.add("is-xdrag"); }
   }
-  paintBarDrag(el, tx, ddy);
+  paintBarDrag(el, dx, ddy);
 }
 
 npBarClone.addEventListener("pointermove", e => {
   if (barMorph && e.pointerId === barMorph.pid){
     e.preventDefault();
+    barMorphTrackX(barMorph, e.clientX);
     if (e.clientY >= barMorph.startY){ reverseBarMorph(e, "parked"); return; }
-    barMorphMove(barMorph, e.clientY);
+    barMorphMove(barMorph, e.clientY, e.clientX);
     return;
   }
   const d = barDrag;
@@ -4169,6 +4182,7 @@ npBarClone.addEventListener("pointermove", e => {
      morph from wherever the bar currently is — reversible from any direction */
   if (rise >= 9 && (-d.vy > Math.abs(d.vx) * 1.1 || (rise >= 24 && -d.vy > Math.abs(d.vx) * .9)) && canMorph()){
     const origin = dragOriginFor(npBarClone, npBarClone.querySelector(".player-art"));
+    origin.anchorX = d.x; origin.anchorY = d.y;
     barDrag = null;
     npBarClone.classList.remove("is-pdrag");
     npBarClone.style.transition = "";
@@ -4176,8 +4190,8 @@ npBarClone.addEventListener("pointermove", e => {
     npBarClone.style.transform = "";
     npBarClone.style.borderRadius = "";
     resetPlayerContent(npBarClone);
-    barMorph = barMorphStart(d.pid, e.clientY, origin);
-    if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+    barMorph = barMorphStart(d.pid, e.clientY, origin, e.clientX);
+    if (barMorph){ barMorphMove(barMorph, e.clientY, e.clientX); return; }
     barDrag = d;
     npBarClone.style.transition = "none";
     npBarClone.classList.add("is-pdrag");
@@ -4267,8 +4281,9 @@ playerEl.addEventListener("pointerdown", e => {
 playerEl.addEventListener("pointermove", e => {
   if (barMorph && e.pointerId === barMorph.pid){
     e.preventDefault();
+    barMorphTrackX(barMorph, e.clientX);
     if (e.clientY >= barMorph.startY){ reverseBarMorph(e, "page"); return; }
-    barMorphMove(barMorph, e.clientY);
+    barMorphMove(barMorph, e.clientY, e.clientX);
     return;
   }
   const d = playerSwipe;
@@ -4296,6 +4311,7 @@ playerEl.addEventListener("pointermove", e => {
      morph from wherever the bar currently is — reversible from any direction */
   if (rise >= 9 && (-d.vy > Math.abs(d.vx) * 1.1 || (rise >= 24 && -d.vy > Math.abs(d.vx) * .9)) && canMorph()){
     const origin = dragOriginFor(playerEl, pArt);
+    origin.anchorX = d.x; origin.anchorY = d.y;
     playerSwipe = null;
     playerEl.classList.remove("is-pdrag");
     playerEl.style.translate = "";
@@ -4303,8 +4319,8 @@ playerEl.addEventListener("pointermove", e => {
     playerEl.style.borderRadius = "";
     resetPlayerContent(playerEl);
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
-    barMorph = barMorphStart(d.pid, e.clientY, origin);
-    if (barMorph){ barMorphMove(barMorph, e.clientY); return; }
+    barMorph = barMorphStart(d.pid, e.clientY, origin, e.clientX);
+    if (barMorph){ barMorphMove(barMorph, e.clientY, e.clientX); return; }
     playerEl.classList.add("is-pdrag");
     playerSwipe = d;
   }
