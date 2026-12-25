@@ -1,4 +1,4 @@
-const APP_VERSION = "v296";
+const APP_VERSION = "v297";
 const C = "assets/covers/";
 
 const books = [
@@ -3926,13 +3926,14 @@ function dismissBarClone(mode, startDx, startDy, velocityX){
   clone.style.borderRadius = "";
   const w = window.innerWidth || 390, h = window.innerHeight || 844;
   const horizontal = mode === "left" || mode === "right";
-  const toX = horizontal ? (mode === "left" ? -1 : 1) * (w * .7 + Math.abs(startDx)) : 0;
+  const ddx = startDx, ddy = Math.max(0, startDy);
+  const tx = Math.min(1, Math.abs(ddx) / 150), ty = Math.min(1, ddy / 110);
+  const s0 = `scale(${Math.max(.62, 1 - .24 * tx - .16 * ty).toFixed(3)}, ${Math.max(.60, 1 - .16 * tx - .24 * ty).toFixed(3)})`;
+  const r0 = Math.min(34, 20 + 14 * tx + 10 * ty);
+  const toX = horizontal ? (mode === "left" ? -1 : 1) * (w * .7 + Math.abs(ddx)) : ddx;
   const baseTop = clone.offsetTop || 0;
-  const toY = horizontal ? 0 : Math.max(120, h - baseTop + 24);
+  const toY = horizontal ? ddy : Math.max(120, h - baseTop + 24);
   const dur = horizontal ? Math.max(170, Math.min(280, 260 - Math.abs(velocityX) * 60)) : 230;
-  const t0 = horizontal ? Math.min(1, Math.abs(startDx) / 150) : Math.min(1, Math.abs(startDy) / 110);
-  const s0 = horizontal ? `scale(${(1 - .24 * t0).toFixed(3)}, ${(1 - .16 * t0).toFixed(3)})` : `scale(${(1 - .16 * t0).toFixed(3)}, ${(1 - .24 * t0).toFixed(3)})`;
-  const r0 = horizontal ? 20 + 14 * t0 : 20 + 10 * t0;
   let anim = null;
   let done = false;
   const finish = () => {
@@ -3947,7 +3948,7 @@ function dismissBarClone(mode, startDx, startDy, velocityX){
   };
   if (reduceMotion || typeof clone.animate !== "function"){ finish(); return; }
   anim = clone.animate([
-    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0) ${s0}`, borderRadius: r0.toFixed(1) + "px", opacity: 1 },
+    { transform: `translate3d(${ddx.toFixed(1)}px, ${ddy.toFixed(1)}px, 0) ${s0}`, borderRadius: r0.toFixed(1) + "px", opacity: 1 },
     { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0) scale(.72, .68)`, borderRadius: "32px", opacity: 0 }
   ], { duration: dur, easing: horizontal ? "cubic-bezier(.22,.72,.28,1)" : "cubic-bezier(.4,0,.7,1)", fill: "forwards" });
   anim.onfinish = finish;
@@ -3971,37 +3972,25 @@ function dragOriginFor(el, art){
     radius: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20,
   };
 }
-function paintPlayerContent(el, axis, dx, dy, t){
+/* content motion is one continuous function of both drag components, so
+   changing direction through a diagonal never flips the text/art/button
+   between two different presets and never snaps them mid-swipe */
+function paintPlayerContent(el, dx, ddy, tx, ty){
   const meta = el.querySelector(".player-meta");
   const art = el.querySelector(".player-art");
   const btn = el.querySelector(".player-btn");
-  if (axis === "x"){
-    const dir = dx < 0 ? -1 : 1;
-    if (meta){
-      meta.style.opacity = Math.max(.08, 1 - .86 * t).toFixed(3);
-      meta.style.transform = `translate3d(${(-dir * 16 * t).toFixed(1)}px, ${(-4 * t).toFixed(1)}px, 0)`;
-    }
-    if (art){
-      art.style.opacity = Math.max(.35, 1 - .5 * t).toFixed(3);
-      art.style.transform = `translate3d(${(dir * 5 * t).toFixed(1)}px, 0, 0) scale(${(1 - .1 * t).toFixed(3)})`;
-    }
-    if (btn){
-      btn.style.opacity = Math.max(.15, 1 - .8 * t).toFixed(3);
-      btn.style.transform = `translate3d(${(dir * 9 * t).toFixed(1)}px, 0, 0) scale(${(1 - .14 * t).toFixed(3)})`;
-    }
-  } else if (axis === "y" && dy > 0){
-    if (meta){
-      meta.style.opacity = Math.max(.25, 1 - .62 * t).toFixed(3);
-      meta.style.transform = `translate3d(0, ${(7 * t).toFixed(1)}px, 0)`;
-    }
-    if (art){
-      art.style.opacity = Math.max(.4, 1 - .45 * t).toFixed(3);
-      art.style.transform = `scale(${(1 - .1 * t).toFixed(3)})`;
-    }
-    if (btn){
-      btn.style.opacity = Math.max(.2, 1 - .6 * t).toFixed(3);
-      btn.style.transform = `scale(${(1 - .1 * t).toFixed(3)})`;
-    }
+  const dir = dx < 0 ? -1 : 1;
+  if (meta){
+    meta.style.opacity = Math.max(.08, 1 - .86 * tx - .62 * ty).toFixed(3);
+    meta.style.transform = `translate3d(${(-dir * 16 * tx).toFixed(2)}px, ${(7 * ty - 4 * tx).toFixed(2)}px, 0)`;
+  }
+  if (art){
+    art.style.opacity = Math.max(.32, 1 - .5 * tx - .45 * ty).toFixed(3);
+    art.style.transform = `translate3d(${(dir * 5 * tx).toFixed(2)}px, 0, 0) scale(${(1 - .1 * tx - .1 * ty).toFixed(4)})`;
+  }
+  if (btn){
+    btn.style.opacity = Math.max(.12, 1 - .8 * tx - .6 * ty).toFixed(3);
+    btn.style.transform = `translate3d(${(dir * 9 * tx).toFixed(2)}px, 0, 0) scale(${(1 - .14 * tx - .1 * ty).toFixed(4)})`;
   }
 }
 function resetPlayerContent(el){
@@ -4024,9 +4013,7 @@ function paintBarDrag(el, dx, dy){
   el.style.translate = "";
   el.style.transform = `translate3d(${dx.toFixed(1)}px, ${ddy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
   el.style.borderRadius = rad.toFixed(1) + "px";
-  if (tx >= ty && tx > .001) paintPlayerContent(el, "x", dx, 0, Math.min(1, tx + ty * .5));
-  else if (ty > .001) paintPlayerContent(el, "y", 0, ddy, Math.min(1, ty + tx * .5));
-  else resetPlayerContent(el);
+  paintPlayerContent(el, dx, ddy, tx, ty);
 }
 function barMorphStart(pid, y, origin, x){
   if (barMorph || !canMorph()) return null;
@@ -4052,25 +4039,55 @@ function barMorphStart(pid, y, origin, x){
   npBarClone.style.translate = "";
   npBarClone.style.transform = "";
   npBarClone.style.borderRadius = "";
-  resetPlayerContent(npBarClone);
+  /* the bar copy keeps the dragged fade at p=1 so the handoff frame matches
+     the finger's bar instead of snapping text back to full opacity */
+  if (origin && (Math.abs(origin.dx || 0) > .5 || (origin.dy || 0) > .5)){
+    const cdx = origin.dx || 0, cdy = Math.max(0, origin.dy || 0);
+    paintPlayerContent(npBarClone, cdx, cdy, Math.min(1, Math.abs(cdx) / 150), Math.min(1, cdy / 110));
+  } else resetPlayerContent(npBarClone);
   dragPaint(g, 1);
+  const rest = origin && origin.rest ? origin.rest : barBox();
+  const origBox = { left: g.b.left, top: g.b.top, width: g.b.width, height: g.b.height };
+  const origThumb = g.thumb ? { left: g.thumb.left, top: g.thumb.top, width: g.thumb.width, height: g.thumb.height } : null;
   return {
     g, pid, startY: y, startX: x == null ? null : x,
     anchorX: origin && origin.anchorX != null ? origin.anchorX : (x == null ? null : x),
     anchorY: origin && origin.anchorY != null ? origin.anchorY : y,
-    baseLeft: g.b.left, baseThumbLeft: g.thumb.left,
+    dx0: origin && origin.dx ? origin.dx : 0,
+    dy0: origin && origin.dy ? origin.dy : 0,
+    rest, origBox, origThumb,
     lastY: y, lastT: performance.now(), v: null, p: 1,
     dist: Math.max(240, g.b.top - g.r.top),
   };
 }
-/* sideways travel while the card is mid-morph shifts the whole trip's origin
-   so the surface keeps following the finger in both axes and a diagonal return
-   lands the bar back under the finger when the morph reverses into a drag */
+/* sideways travel while the card is mid-morph reshapes the trip's origin with
+   the same 2D drag geometry, so the surface follows the finger in both axes
+   and a diagonal return reverses into a bar drag with no size pop */
 function barMorphTrackX(d, x){
   if (!d || d.startX == null || x == null || !d.g) return;
-  const f = x - d.startX;
-  d.g.b.left = d.baseLeft + f;
-  if (d.g.thumb) d.g.thumb.left = d.baseThumbLeft + f;
+  const dx = d.dx0 + (x - d.startX);
+  const ddy = Math.max(0, d.dy0);
+  const tx = Math.min(1, Math.abs(dx) / 150);
+  const ty = Math.min(1, ddy / 110);
+  const sx = Math.max(.62, 1 - .24 * tx - .16 * ty);
+  const sy = Math.max(.60, 1 - .16 * tx - .24 * ty);
+  const rad = Math.min(34, 20 + 14 * tx + 10 * ty);
+  const rest = d.rest;
+  const left = rest.left + dx + rest.width * (1 - sx) / 2;
+  const top = rest.top + ddy + rest.height * (1 - sy) / 2;
+  const w = rest.width * sx, h = rest.height * sy;
+  d.g.b.left = left;
+  d.g.b.top = top;
+  d.g.b.width = w;
+  d.g.b.height = h;
+  d.g.radius = rad;
+  if (d.g.thumb && d.origThumb && d.origBox){
+    const rx = w / d.origBox.width, ry = h / d.origBox.height;
+    d.g.thumb.left = left + (d.origThumb.left - d.origBox.left) * rx;
+    d.g.thumb.top = top + (d.origThumb.top - d.origBox.top) * ry;
+    d.g.thumb.width = d.origThumb.width * rx;
+    d.g.thumb.height = d.origThumb.height * ry;
+  }
 }
 function barMorphMove(d, y, x){
   barMorphTrackX(d, x);
@@ -4182,7 +4199,7 @@ npBarClone.addEventListener("pointermove", e => {
      morph from wherever the bar currently is — reversible from any direction */
   if (rise >= 9 && (-d.vy > Math.abs(d.vx) * 1.1 || (rise >= 24 && -d.vy > Math.abs(d.vx) * .9)) && canMorph()){
     const origin = dragOriginFor(npBarClone, npBarClone.querySelector(".player-art"));
-    origin.anchorX = d.x; origin.anchorY = d.y;
+    origin.anchorX = d.x; origin.anchorY = d.y; origin.dx = d.dx || 0; origin.dy = d.dy || 0; origin.rest = barBox();
     barDrag = null;
     npBarClone.classList.remove("is-pdrag");
     npBarClone.style.transition = "";
@@ -4202,6 +4219,11 @@ npBarClone.addEventListener("pointermove", e => {
   d.axis = Math.abs(dx) >= d.dy ? "x" : "y";
   paintBarDrag(npBarClone, d.dx, d.dy);
 });
+function releaseVelocities(d){
+  const idle = Math.max(0, performance.now() - (d.lastT || 0));
+  const k = idle > 70 ? Math.max(0, 1 - (idle - 70) / 150) : 1;
+  return { vx: (d.vx || 0) * k, vy: (d.vy || 0) * k };
+}
 function endBarDrag(e){
   if (barMorph && e.pointerId === barMorph.pid){
     barDragAt = Date.now();
@@ -4214,10 +4236,11 @@ function endBarDrag(e){
   npBarClone.classList.remove("is-pdrag");
   if (!d.axis){ barCloneSnapBack(); return; }
   barDragAt = Date.now();
+  const v = releaseVelocities(d);
   if (d.axis === "y"){
-    if (d.dy >= 36 || (d.dy >= 14 && d.vy > .5)){
+    if (d.dy >= 36 || (d.dy >= 14 && v.vy > .5)){
       navigator.vibrate?.(8);
-      dismissBarClone("down", 0, Math.max(0, d.dy), 0);
+      dismissBarClone("down", d.dx, d.dy, 0);
     } else if (d.dy <= -12){
       navigator.vibrate?.(6);
       barCloneSnapBack();
@@ -4227,9 +4250,9 @@ function endBarDrag(e){
     }
   } else {
     const dir = d.dx < 0 ? "left" : "right";
-    if (Math.abs(d.dx) >= 44 || (Math.abs(d.dx) >= 16 && Math.abs(d.vx) > .38)){
+    if (Math.abs(d.dx) >= 44 || (Math.abs(d.dx) >= 16 && Math.abs(v.vx) > .38)){
       navigator.vibrate?.(8);
-      dismissBarClone(dir, d.dx, 0, d.vx);
+      dismissBarClone(dir, d.dx, d.dy, v.vx);
     } else {
       barCloneSnapBack();
     }
@@ -4311,7 +4334,7 @@ playerEl.addEventListener("pointermove", e => {
      morph from wherever the bar currently is — reversible from any direction */
   if (rise >= 9 && (-d.vy > Math.abs(d.vx) * 1.1 || (rise >= 24 && -d.vy > Math.abs(d.vx) * .9)) && canMorph()){
     const origin = dragOriginFor(playerEl, pArt);
-    origin.anchorX = d.x; origin.anchorY = d.y;
+    origin.anchorX = d.x; origin.anchorY = d.y; origin.dx = d.dx || 0; origin.dy = d.dy || 0; origin.rest = barBox();
     playerSwipe = null;
     playerEl.classList.remove("is-pdrag");
     playerEl.style.translate = "";
@@ -4348,10 +4371,11 @@ function endPlayerSwipe(e){
     return;
   }
   playerSwipeAt = Date.now();
+  const v = releaseVelocities(d);
   if (d.axis === "y"){
-    if (d.dy >= 36 || (d.dy >= 14 && d.vy > .5)){
+    if (d.dy >= 36 || (d.dy >= 14 && v.vy > .5)){
       navigator.vibrate?.(8);
-      dismissMiniPlayer("down", 0, Math.max(0, d.dy), 0);
+      dismissMiniPlayer("down", d.dx, d.dy, 0);
     } else {
       // springs back through the base translate transition
       playerEl.style.translate = "";
@@ -4365,9 +4389,9 @@ function endPlayerSwipe(e){
     }
   } else {
     const dir = d.dx < 0 ? "left" : "right";
-    if (Math.abs(d.dx) >= 44 || (Math.abs(d.dx) >= 16 && Math.abs(d.vx) > .38)){
+    if (Math.abs(d.dx) >= 44 || (Math.abs(d.dx) >= 16 && Math.abs(v.vx) > .38)){
       navigator.vibrate?.(8);
-      dismissMiniPlayer(dir, d.dx, 0, d.vx);
+      dismissMiniPlayer(dir, d.dx, d.dy, v.vx);
     } else {
       playerEl.style.transform = "";
       playerEl.style.borderRadius = "";
@@ -4405,18 +4429,19 @@ function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 
   const horizontal = mode === "left" || mode === "right";
   if (horizontal && playerSlot) playerSlot.classList.add("is-xdrag");
   const sign = mode === "left" ? -1 : 1;
-  const toX = horizontal ? sign * (w * .7 + Math.abs(startDx)) : 0;
-  const toY = horizontal ? 0 : 96;
+  const ddx = startDx, ddy = Math.max(0, startDy);
+  const tx = Math.min(1, Math.abs(ddx) / 150), ty = Math.min(1, ddy / 110);
+  const s0 = `scale(${Math.max(.62, 1 - .24 * tx - .16 * ty).toFixed(3)}, ${Math.max(.60, 1 - .16 * tx - .24 * ty).toFixed(3)})`;
+  const r0 = Math.min(34, 20 + 14 * tx + 10 * ty);
+  const toX = horizontal ? sign * (w * .7 + Math.abs(ddx)) : ddx;
+  const toY = horizontal ? ddy : 96;
   const dur = horizontal ? Math.max(170, Math.min(280, 260 - Math.abs(velocityX) * 60)) : 230;
-  const t0 = horizontal ? Math.min(1, Math.abs(startDx) / 150) : Math.min(1, Math.abs(startDy) / 110);
-  const s0 = horizontal ? `scale(${(1 - .24 * t0).toFixed(3)}, ${(1 - .16 * t0).toFixed(3)})` : `scale(${(1 - .16 * t0).toFixed(3)}, ${(1 - .24 * t0).toFixed(3)})`;
-  const r0 = horizontal ? 20 + 14 * t0 : 20 + 10 * t0;
   playerEl.classList.add("is-dismissing");
   playerEl.style.translate = "";
   playerEl.style.transform = "";
   playerEl.style.borderRadius = "";
   const anim = playerEl.animate([
-    { transform: `translate3d(${startDx.toFixed(1)}px, ${startDy.toFixed(1)}px, 0) ${s0}`, borderRadius: r0.toFixed(1) + "px", opacity: 1 },
+    { transform: `translate3d(${ddx.toFixed(1)}px, ${ddy.toFixed(1)}px, 0) ${s0}`, borderRadius: r0.toFixed(1) + "px", opacity: 1 },
     { transform: `translate3d(${toX.toFixed(1)}px, ${toY}px, 0) scale(.72, .68)`, borderRadius: "32px", opacity: 0 }
   ], { duration: dur, easing: horizontal ? "cubic-bezier(.22,.72,.28,1)" : "cubic-bezier(.4,0,.7,1)", fill: "forwards" });
   anim.onfinish = () => { try { anim.cancel(); } catch {} finish(); };

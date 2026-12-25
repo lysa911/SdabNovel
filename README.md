@@ -78,9 +78,9 @@ Then open `http://localhost:4176/`. Append `?theme=dark` or `?theme=light` to fo
 
 ## Release notes
 
-- Current build: **v296** (`APP_VERSION = "v296"`, cache `sdabnovel-v296`)
+- Current build: **v297** (`APP_VERSION = "v297"`, cache `sdabnovel-v297`)
 - Deployment: published static `dist/` mirror of the app files to the live Qoder Sites address above.
-- Recent work focused on the mini-player gesture system: reversible morph/drag handoff, 2D finger-following reshape, content fade/lean, and dismissal in all directions.
+- Recent work focused on the mini-player gesture system: reversible morph/drag handoff, 2D finger-following reshape, continuous content fade/lean, dismissal in all directions, and flicker-free diagonal dismiss/snapback handling.
 
 ## Credits
 
