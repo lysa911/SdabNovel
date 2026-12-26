@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 import { readFileSync, mkdirSync, statSync, createReadStream, existsSync, realpathSync } from 'node:fs';
 import { dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCMS } from './directus.mjs';
+import { createWallet } from './wallet.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const derive = promisify(scrypt);
@@ -53,9 +55,11 @@ function loadCatalog(mediaDir) {
         assert(!c.text || (transcript && statSync(transcript).size<=1024*1024),500,'Missing or oversized text file');
         const key=row.slug+'/'+(i+1);
         media.set(key,{file,transcript});
-        return {no:i+1,title:c.title,duration:c.duration,audioUrl:'/api/media/'+key,hasText:!!transcript};
+        assert(c.price===undefined||(Number.isInteger(c.price)&&c.price>=0&&c.price<=100000000),500,'Invalid chapter price');
+        return {no:i+1,title:c.title,duration:c.duration,price:c.price??0,audioUrl:'/api/media/'+key,hasText:!!transcript};
       });
-      catalog.set(row.slug,{...book,chapters,description:book.description});
+      assert(row.bookPrice===undefined||row.bookPrice===null||(Number.isInteger(row.bookPrice)&&row.bookPrice>=0&&row.bookPrice<=100000000),500,'Invalid book price');
+      catalog.set(row.slug,{...book,chapters,bookPrice:row.bookPrice??null,description:book.description});
     }
   }
   addManifest(resolve(ROOT,'server/demo-media'),true);
@@ -95,6 +99,9 @@ function validateState(key,value,catalog) {
   assert(ok,400,'Invalid state structure');
 }
 
+function rawBody(req,limit=8192){
+  return new Promise((resolve,reject)=>{let size=0;const chunks=[];req.on('data',c=>{size+=c.length;if(size<=limit)chunks.push(c)});req.on('end',()=>size>limit?reject(fail(413,'Request too large')):resolve(Buffer.concat(chunks)));req.on('error',reject);});
+}
 function body(req,limit=1024*1024) {
   assert((req.headers['content-type']||'').split(';')[0]==='application/json',415,'Use application/json');
   return new Promise((resolveBody,reject)=>{
@@ -109,9 +116,10 @@ function body(req,limit=1024*1024) {
   });
 }
 
-export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production'}={}) {
+export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',cmsOptions={},paymentOptions={}}={}) {
   if(production && (!origin || new URL(origin).protocol!=='https:'))throw Error('Production requires an HTTPS APP_ORIGIN');
-  const {catalog,media}=loadCatalog(mediaDir);
+  const local=loadCatalog(mediaDir);
+  const cms=createCMS(cmsOptions);
   if(dbPath!==':memory:')mkdirSync(dirname(resolve(dbPath)),{recursive:true,mode:0o700});
   const db=new DatabaseSync(dbPath);
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -124,6 +132,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     CREATE TABLE IF NOT EXISTS ratings(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,slug TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10),PRIMARY KEY(user_id,slug));
     CREATE TABLE IF NOT EXISTS listens(user_id TEXT NOT NULL REFERENCES users(id),slug TEXT NOT NULL,chapter INTEGER NOT NULL,day TEXT NOT NULL,PRIMARY KEY(user_id,slug,chapter,day));
   `);
+  const wallet=createWallet(db,{...paymentOptions,production});
   const defaultSalt=randomBytes(16).toString('hex');
   const limits=new Map();
   const limiter=(key,n,window)=>{
@@ -186,7 +195,44 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
         return stream(req,res,file,'no-cache');
       }
+      // The only non-browser mutation: authenticated, timestamped payment bridge webhook.
+      if(pathname==='/api/payment/webhook'&&method==='POST'){
+        limiter('payment-webhook:'+req.socket.remoteAddress,180,60000);
+        return send(res,200,wallet.settle(await rawBody(req),req.headers));
+      }
       if(!['GET','HEAD'].includes(method))verifyOrigin(req);
+      if(pathname==='/api/wallet'&&method==='GET')return send(res,200,wallet.snapshot(requireUser(req).id));
+      if(pathname==='/api/wallet/topups'&&method==='POST'){
+        const user=requireUser(req);limiter('topup:'+user.id,6,60000);
+        const {packageId}=await body(req,1024);return send(res,201,await wallet.topup(user.id,packageId));
+      }
+      // Resolve the current published catalogue before each content operation.
+      // No stale content/price fallback when configured CMS is unavailable.
+      let catalog=local.catalog,media=local.media,covers=new Map();
+      if(cms&&(/^\/api\/(catalog|state|purchases|books|media|text|covers)(?:\/|$)/.test(pathname))){
+        const remote=await cms.refresh();
+        catalog=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[],bookPrice:null}]));
+        media=new Map([...local.media].filter(([key])=>key.startsWith('lantern-at-dawn/')));
+        for(const [slug,b] of remote.books)catalog.set(slug,b);
+        for(const [key,item] of remote.media)media.set(key,item);
+        covers=remote.covers;
+      }
+      const checkAccess=(book,chapter)=>{
+        const item=book.chapters.find(c=>c.no===chapter);assert(item,404,'Chapter not available');
+        if(item.price===0)return;
+        const user=requireUser(req);assert(wallet.owned(user.id,book.slug,chapter),402,'Unlock this chapter with coins first');
+      };
+      if(pathname==='/api/purchases'&&method==='POST'){
+        const user=requireUser(req);limiter('purchase:'+user.id,30,60000);
+        const {slug,chapter,expectedPrice}=await body(req,2048);
+        assert(typeof slug==='string'&&catalog.has(slug)&&Number.isInteger(chapter)&&chapter>=0&&Number.isInteger(expectedPrice)&&expectedPrice>=0,400,'Invalid purchase');
+        return send(res,200,wallet.purchase(user.id,catalog.get(slug),chapter,expectedPrice));
+      }
+      const coverMatch=/^\/api\/covers\/([a-z0-9-]+)$/.exec(pathname);
+      if(coverMatch&&['GET','HEAD'].includes(method)){
+        const asset=covers.get(coverMatch[1]);assert(asset,404,'Cover not found');
+        return await cms.stream(req,res,asset,'cover');
+      }
       if(pathname==='/api/health'&&method==='GET')return send(res,200,{ok:true});
       if(pathname==='/api/catalog'&&method==='GET'){
         const counts=Object.fromEntries(db.prepare('SELECT slug,COUNT(*) AS n FROM listens WHERE day=? GROUP BY slug').all(new Date().toISOString().slice(0,10)).map(x=>[x.slug,x.n]));
@@ -233,17 +279,20 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         }catch(e){db.exec('ROLLBACK');throw e}
         return send(res,200,{ok:true});
       }
-      const match=/^\/api\/(media|text|books)\/([a-z0-9-]+)(?:\/(\d+|comments|listens|rating))?$/.exec(pathname);
+      const match=/^\/api\/(media|text|books)\/([a-z0-9-]+)(?:\/(\d+|comments|listens|rating|access))?$/.exec(pathname);
       if(pathname==='/api/community'&&method==='GET')return send(res,200,{comments:comments(null)});
       if(match){
         const [,kind,slug,part]=match;assert(catalog.has(slug),404,'Book not found');
         if(kind==='media'||kind==='text'){
           assert(['GET','HEAD'].includes(method),405,'Method not allowed');
           const item=media.get(slug+'/'+part);assert(item,404,'Chapter not available');
-          if(kind==='media')return stream(req,res,item.file);
+          checkAccess(catalog.get(slug),Number(part));
+          if(kind==='media')return item.asset?await cms.stream(req,res,item.asset,'audio'):stream(req,res,item.file);
+          if(item.asset){const text=await cms.transcript(item);assert(text,404,'Chapter text not available');return send(res,200,{text});}
           assert(item.transcript,404,'Chapter text not available');
           return send(res,200,{text:readFileSync(item.transcript,'utf8')});
         }
+        if(kind==='books'&&part==='access'&&method==='GET')return send(res,200,wallet.access(getUser(req)?.id,catalog.get(slug)));
         if(kind==='books'&&part==='comments'){
           if(method==='GET')return send(res,200,{comments:comments(slug).reverse()});
           if(method==='POST'){
@@ -267,6 +316,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         if(kind==='books'&&part==='listens'&&method==='POST'){
           const user=requireUser(req);limiter('listen:'+user.id,60,60000);const {chapter}=await body(req,1024);
           assert(Number.isInteger(chapter)&&media.has(slug+'/'+chapter),400,'Chapter not available');
+          checkAccess(catalog.get(slug),chapter);
           db.prepare('INSERT OR IGNORE INTO listens VALUES(?,?,?,?)').run(user.id,slug,chapter,new Date().toISOString().slice(0,10));return send(res,200,{ok:true});
         }
       }

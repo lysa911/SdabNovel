@@ -1,0 +1,12 @@
+# docker compose -f compose.yml -f compose.r2.yml up -d
+services:
+  directus:
+    environment:
+      STORAGE_LOCATIONS: r2
+      STORAGE_R2_DRIVER: s3
+      STORAGE_R2_KEY: ${R2_ACCESS_KEY_ID:?set R2_ACCESS_KEY_ID}
+      STORAGE_R2_SECRET: ${R2_SECRET_ACCESS_KEY:?set R2_SECRET_ACCESS_KEY}
+      STORAGE_R2_BUCKET: ${R2_BUCKET:?set R2_BUCKET}
+      STORAGE_R2_REGION: auto
+      STORAGE_R2_ENDPOINT: ${R2_ENDPOINT:?set R2_ENDPOINT}
+      STORAGE_R2_FORCE_PATH_STYLE: "true"

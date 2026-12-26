@@ -9334,3 +9334,29 @@ body.view-home .home-search:hover{ background: transparent; }
 
 .book-rating{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;color:var(--ink)}
 .book-rating select,.book-rating button{min-height:34px;border:1px solid currentColor;border-radius:8px;background:transparent;color:var(--ink);font:inherit;padding:4px 8px}
+
+/* Account wallet and paid chapters */
+.wallet-pill,.wallet-profile,.wallet-package,.wallet-bundle{
+  font:inherit;cursor:pointer;background:transparent;color:inherit;border:1px solid rgba(150,120,62,.42);
+}
+.wallet-pill{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 11px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;flex-shrink:0;}
+.wallet-coin{color:#b78a28;font-size:17px;line-height:1;}
+.wallet-profile{display:flex;align-items:center;justify-content:space-between;margin:18px auto;padding:16px 19px;border-radius:18px;width:calc(100% - 32px);max-width:560px;text-align:left;}
+.wallet-profile small,.wallet-total span{display:block;font-size:12px;opacity:.7;margin-bottom:5px;}
+.wallet-profile strong{font-size:20px;}
+.wallet-bundle{width:100%;padding:13px;border-radius:12px;margin:12px 0;font-weight:650;}
+.wallet-sheet{max-height:85dvh;overflow:auto;}
+.wallet-panel{padding:22px;max-width:540px;margin:auto;}
+.wallet-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.wallet-heading button{font:inherit;color:inherit;border:1px solid rgba(128,128,128,.35);background:transparent;padding:8px 12px;border-radius:10px;cursor:pointer;}
+.wallet-total{padding:18px 0 14px;}
+.wallet-total strong{font-size:30px;letter-spacing:-.04em;color:#a57a23;}
+.wallet-status{font-size:13px;line-height:1.5;opacity:.8;margin:0 0 18px;}
+.wallet-panel h3{font-size:15px;margin:18px 0 10px;}
+.wallet-packages{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));}
+.wallet-package{padding:14px 10px;border-radius:14px;text-align:center;font-size:13px;font-weight:650;}
+.wallet-package:disabled,.wallet-bundle:disabled{opacity:.5;cursor:default;}
+.wallet-list{display:grid;gap:8px;font-size:13px;}
+.wallet-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:11px 0;border-bottom:1px solid rgba(128,128,128,.18);}
+.wallet-row a{color:inherit;text-decoration:underline;flex-basis:100%;}
+@media(max-width:380px){.wallet-pill{padding:6px 8px;font-size:11px;}}

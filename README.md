@@ -137,3 +137,80 @@ Browser mutations must be same-origin. Registration and login use email/password
 ## Credits
 
 Upstream book titles, authors and cover artwork belong to their respective creators and are used here for a non-commercial interface demo. The Lantern at Dawn sample text, generated audio and cover were created for this branch. See `assets/covers/CREDITS.md` for cover sources.
+
+## Admin portal, private media, and coins (PR #1 extension)
+
+The app now supports **Directus Data Studio** for licensed novel metadata and audio. The public audiobook site uses the existing Node backend; Directus is not exposed as the reader's API and cannot change coin balances. Directus has its own PostgreSQL database. Reader identities, wallet ledger, top-up orders and purchase entitlements remain in the existing single-instance SQLite database (WAL, foreign keys, atomic writes). Back up **both** databases and all uploaded files. Do not run multiple replicas of the Node application against separate SQLite files.
+
+### Run locally (no CMS/payment credentials required)
+
+```sh
+npm start
+# open http://127.0.0.1:4176
+npm run check
+npm test
+```
+
+The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Top-ups are disabled until a trusted real payment bridge is configured. The displayed example packages are not an approved pricing decision.
+
+### 1. Start the Directus admin portal
+
+Prerequisites: Docker with Compose v2, Node 22.13+, FFmpeg/ffprobe for the bulk uploader. Directus version is pinned to [12.8.0](https://github.com/directus/directus/releases/tag/v12.8.0), PostgreSQL 16. This deployment configuration and setup are **not yet tested against a real container**.
+
+1. Copy `.env.example` to `.env`. Set independent high-entropy values for `DIRECTUS_DB_PASSWORD`, `DIRECTUS_SECRET`, `DIRECTUS_ADMIN_PASSWORD` and a real `DIRECTUS_ADMIN_EMAIL`. For local setup uncomment `DIRECTUS_URL=http://127.0.0.1:8055`. Use `openssl rand -hex 32` for secrets. Never commit `.env`.
+2. Start the CMS first: `docker compose up -d postgres directus`.
+3. Open `http://localhost:8055/admin` and sign in with the admin email/password configured on first startup. Once healthy run `npm run cms:setup`. This adds two collections, and is additive on repeat runs. It does not delete existing records or overwrite fields.
+4. Under Settings → Access Control, create a policy **SdabNovel API Reader** with App Access and Admin Access off. Grant **only Read** for `sdab_novels`, `sdab_chapters`, and `directus_files` (include the fields requested in `server/directus.mjs`; file access can read fields needed by the Directus asset endpoint). No Create/Update/Delete/Share. Create a dedicated active API-only user, assign the policy, and generate a long random static token in that user's profile. Put it into `DIRECTUS_READ_TOKEN`. Never use the admin token here. Keep the Directus Public policy **without any access** to these collections and `directus_files` (including raw file/asset endpoints). Do not rely on custom permission filters being enforced on Core; the backend explicitly filters published status and enforces purchases. Never expose this token to a browser.
+5. Create another editor account for day-to-day content management if desired, with only the necessary Studio/File/novel/chapter access. Check [Directus licensing](https://directus.com/docs/licensing/overview) before launch; Directus 12 Core has limits including three Studio seats and 25 collections, while API-only users do not count as Studio seats. More seats/features require an appropriate license.
+6. Start the app: `docker compose up -d --build app`. Open `http://localhost:4176`. If using a different host, match `APP_ORIGIN` to the browser's exact origin. The CMS and app are bound to loopback; use separate HTTPS reverse-proxy hostnames for production and set `NODE_ENV=production`, `APP_ORIGIN=https://...`, `DIRECTUS_PUBLIC_URL=https://...`. Restrict the admin hostname to staff/VPN wherever feasible. Do not expose the DB or storage directly.
+
+**Important validation before any paid launch:** test unauthenticated requests to Directus /items and /assets (must deny), backend paid media (must deny), verify private file range responses and published visibility, configure backup and restore drills for PostgreSQL, SQLite and media, enforce HTTPS and test signed payment callbacks in a provider sandbox. Rotate/revoke the temporary setup token, and separate importer/editor privileges from the read-only API token.
+
+### 2. Upload and publish novels
+
+Directus Data Studio → Content → Sdab Novels. Create a novel with a permanent lowercase slug (e.g. `my-first-story`), title, author, tags, description, cover, optional full-book coin price and status. Leave it as Draft while preparing content. **Zero price is free; blank whole-book price disables the bundle.** Add chapters in Sdab Chapters with the novel relation, permanent sequential number, title, correct audio duration in seconds, file, coin price, optional text (enable Has Text if supplied), and Draft status. Only published novels with published contiguous chapters starting at 1 are served. Duplicate/gapped numbering stops the visible chapter prefix, rather than renumbering it. Publish only after checking license, pronunciation, audio quality, duration and prices. Never reuse a slug or chapter number for different content after sale; existing purchases are attached to that permanent identity.
+
+**Batch import:** put your licensed MP3/M4A/OGG/WAV files into a directory, e.g.:
+
+```text
+001 - First chapter.mp3
+001 - First chapter.txt
+002 - Second chapter.mp3
+003 - Third chapter.mp3
+```
+
+Create the novel in Directus first, then run `npm run cms:import -- my-first-story ./my-audio 10` (10 is the per-chapter coin price example). The tool probes actual audio duration with ffprobe, sorts by chapter number, rejects duplicate/existing chapter numbers before uploading, uploads audio and optional same-name transcripts, creates **draft** chapters, and reports progress. It intentionally never publishes, overwrites purchases or deletes an upload automatically. If interrupted, inspect existing drafts and import only missing chapters. The File Library supports uploading multiple files manually; automatic chapter mapping is through this CLI, not a custom multi-upload browser screen.
+
+The site refreshes the CMS catalog on demand (up to 30 seconds of cache); in CMS mode local seed metadata is retained as unavailable placeholders so the existing curated UI is not broken. Admin-published chapters and covers use only the server proxy. CMS failure after cache expiry returns a service error; it does not serve previously priced/published assets from stale snapshots. For very large catalogs (tens of thousands of chapters), migrate to paginated per-book loading and load-test before mass production.
+
+### 3. Private cloud audio storage (optional)
+
+For R2, configure a **private** Cloudflare R2 bucket, bucket-scoped credentials and S3 endpoint. Do not enable its public URL, public bucket access or unauthenticated asset permissions in Directus. Use the R2 override **from the first upload** (switching existing storage locations later requires a migration):
+
+```sh
+docker compose -f compose.yml -f compose.r2.yml up -d
+```
+
+See [Directus storage configuration](https://directus.com/docs/configuration/files). Local Directus volume storage is the default and needs no cloud key. R2 proxy access is supported by configuration but not live-tested here.
+
+### 4. Coin wallet and paid listening
+
+The app displays a balance in its header and profile, with a wallet dialog (packages, orders and transaction history). Each account starts with zero coins. Users explicitly confirm a purchase; prices are fetched and validated on the server. Chapter unlocks are permanent for that slug/number; whole-novel unlocks include **future** published chapters. Buying the bundle after individual chapters does not credit prior spend. These are proposed product rules and can be changed before launch. The backend atomically debits the integer wallet and records an entitlement and append-only ledger entry. Duplicate/retried purchases cannot charge twice. A user cannot supply their own price, balance or payment-credit amount. Neither the CMS editors nor public app get a credit endpoint. Audio, transcript, and listen-count endpoints enforce the same entitlement including GET, HEAD and byte ranges. This is server-side access control, not DRM; authorized recipients can still record or save streamed data.
+
+### 5. Real top-up payment bridge (credentials/provider pending)
+
+Default packages: 100 coins for $1.00, 550 for $5.00, 1,200 for $10.00 (USD; examples, configurable via `COIN_PACKAGES`). They are visible but disabled by default. No payment can be simulated from the client. `PAYMENT_BRIDGE_URL`, `PAYMENT_BRIDGE_TOKEN`, and `PAYMENT_WEBHOOK_SECRET` must all be configured to enable the checkout flow.
+
+The bridge is a **separate trusted backend integration** to be implemented against an approved ABA PayWay/KHQR or other merchant API. This repository does **not** implement an official bank callback, scrape a checkout page, or certify real settlement. The bridge creates an actual merchant order based on the backend's POST body `{orderId, amountCents, currency:"USD"}`, authenticates the backend's Bearer token, and honors the UUID Idempotency-Key. It returns `{checkoutUrl:"https://..."}` for the approved merchant checkout. The reader opens the checkout manually, and can refresh payment orders. Pending orders never increase balance. Do not point this at a public or untrusted arbitrary URL.
+
+After the bridge independently verifies an actual settled payment, matching merchant/account, exact amount, currency and unique provider transaction ID through the provider's official integration, it must send a POST to `/api/payment/webhook` containing:
+
+```json
+{"orderId":"generated order UUID","transactionId":"verified provider transaction identifier","amountCents":100,"currency":"USD","status":"settled"}
+```
+
+Headers: `X-Payment-Timestamp` (Unix seconds, within 300 seconds) and `X-Payment-Signature` (lowercase hex HMAC-SHA256 using the shared webhook secret over the timestamp, a literal dot, and the exact raw JSON bytes). Never accept settlement solely from a client redirect, screenshot, or browser assertion. The backend independently verifies the HMAC, timestamp, order, amount, currency and transaction uniqueness; credits the immutable captured package coin count in a DB transaction; and safely accepts duplicate callbacks for the same verified transaction. Wrong amounts, invalid signatures, duplicate provider transactions for different orders and unsupported statuses are rejected without creating coins. A provider adapter, official settlement reconciliation, refund policy, expiry/retry handling, production monitoring and actual sandbox payment tests are still required before taking money.
+
+### Verification
+
+`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, transaction replay/double-spend prevention, wrong/stale signatures, wrong amounts, disabled payments, cross-account isolation, persistent balances and entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning against a mock API, and an actual ffprobe import planner check. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2 and live payment settlement have not been exercised in this environment. The wallet is not launch-ready for real money until those external checks are completed.

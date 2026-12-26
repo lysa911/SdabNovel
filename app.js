@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v298";
+const APP_VERSION = "v299";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -7,6 +7,7 @@ const chapterMedia = slug => backendBooks.get(slug)?.chapters || [];
 const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 
 const C = "assets/covers/";
+const coverFor = slug => backendBooks.get(slug)?.coverUrl || C+slug+".webp";
 
 const books = [
   { slug:"pride-and-prejudice", t:"Pride and Prejudice", a:"Jane Austen", tags:["Classics","Romance"], c:"#7a563f", mins:720 },
@@ -51,9 +52,9 @@ const books = [
 ];
 
 for (const entry of backend.books) {
-  if (!books.some(b => b.slug === entry.slug)) {
-    books.unshift({slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:entry.chapters.reduce((n,c)=>n+c.duration,0)/60});
-  }
+  const item={slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:entry.chapters.reduce((n,c)=>n+c.duration,0)/60};
+  const index=books.findIndex(b=>b.slug===entry.slug);
+  if(index<0)books.unshift(item);else if(entry.chapters.length||entry.coverUrl)books[index]=item;
 }
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
 
@@ -640,7 +641,7 @@ const GENRE_ICONS = {
 const GENRE_ICON_DEFAULT = '<path d="M6 4h12v16l-6-4-6 4z"/>';
 
 function genreIcon(tag){
-  return `<span class="genre-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${GENRE_ICONS[tag] || GENRE_ICON_DEFAULT}</svg></span>`;
+  return `<span class="genre-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${Object.hasOwn(GENRE_ICONS,tag)?GENRE_ICONS[tag]:GENRE_ICON_DEFAULT}</svg></span>`;
 }
 function genreAura(tag){
   const list = genreBooks(tag);
@@ -713,7 +714,7 @@ function syncThumb(){
 
 /* a genre picked in the All-genres sheet joins the strip, right after All books */
 function ensureTab(tag){
-  if (!tag || genreRail.querySelector(`.genre-tab[data-tag="${tag}"]`)) return;
+  if (!tag || [...genreRail.querySelectorAll(".genre-tab")].some(el=>el.dataset.tag===tag)) return;
   const first = genreRail.querySelector(".genre-tab");
   genreRail.insertBefore(genreTab(tag, () => setGenre(tag === activeTag ? null : tag)), first ? first.nextSibling : null);
 }
@@ -827,20 +828,20 @@ function renderTrend(){
     const first = i === 0;
     const meta = metaFor(b.slug);
     const quote = quoteFor(b.slug);
-    return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c};--art:url('${C}${b.slug}.webp')">
+    return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c};--art:url('${coverFor(b.slug)}')">
       <span class="trend-bloom" aria-hidden="true"></span>
       <span class="trend-stage">
-        <img class="trend-bg" src="${C}${b.slug}.webp" alt="" loading="${first ? "eager" : "lazy"}"${first ? ' fetchpriority="high"' : ""} decoding="async" width="480" height="640" />
+        <img class="trend-bg" src="${coverFor(b.slug)}" alt="" loading="${first ? "eager" : "lazy"}"${first ? ' fetchpriority="high"' : ""} decoding="async" width="480" height="640" />
       </span>
       <span class="trend-shade" aria-hidden="true"></span>
-      <button class="trend-hit" type="button" aria-label="${b.t} by ${b.a} — open details"></button>
+      <button class="trend-hit" type="button" aria-label="${escapeHTML(b.t)} by ${escapeHTML(b.a)} — open details"></button>
       <div class="trend-body">
         <p class="trend-kicker"><span class="trend-kicker-dot" aria-hidden="true"></span>Trending · No. ${i + 1} today</p>
-        <h3 class="trend-title">${b.t}</h3>
-        <p class="trend-byline">${b.a}</p>
+        <h3 class="trend-title">${escapeHTML(b.t)}</h3>
+        <p class="trend-byline">${escapeHTML(b.a)}</p>
         <p class="trend-chips"><span class="t-chip">${s.rating} rating</span><span class="t-chip">${chapterMedia(b.slug).length} chapters</span><span class="t-chip">${chapterMedia(b.slug).length?fmtTotal(meta.total).replace(" ", "\u00a0"):"Not available"}</span><span class="t-chip">${s.listens} listens</span></p>
-        <p class="trend-quote">“${quote}”</p>
-        <button class="trend-cta" type="button" aria-label="Listen now: ${b.t}">
+        <p class="trend-quote">“${escapeHTML(quote)}”</p>
+        <button class="trend-cta" type="button" aria-label="Listen now: ${escapeHTML(b.t)}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
           <span>Listen now</span>
         </button>
@@ -908,12 +909,12 @@ function gridCard(b, mark = false, resume = ""){
   el.tabIndex = 0;
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details${on ? ", saved" : ""}${resume ? ", " + resume : ""}`);
   el.innerHTML = `
-    <span class="grid-art is-loading" data-title="${b.t}">
-      <img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
+    <span class="grid-art is-loading" data-title="${escapeHTML(b.t)}">
+      <img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />
       <span class="grid-fade" aria-hidden="true"></span>
     </span>
-    <span class="grid-title">${b.t}</span>
-    <span class="grid-author">${b.a}</span>
+    <span class="grid-title">${escapeHTML(b.t)}</span>
+    <span class="grid-author">${escapeHTML(b.a)}</span>
     ${resume ? `<span class="grid-resume">${resume}</span>` : ""}`;
   el.addEventListener("click", () => openDrawer(b));
   el.addEventListener("keydown", e => {
@@ -1267,7 +1268,7 @@ function paintTop4(){
       btn.className = "top4-slot";
       btn.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
       const img = document.createElement("img");
-      img.src = C + slug + ".webp"; img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
+      img.src = coverFor(slug); img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
       btn.appendChild(img);
       btn.addEventListener("click", () => openDrawer(b));
       const pick = document.createElement("button");
@@ -1306,7 +1307,7 @@ function openTop4Picker(slot){
     opt.setAttribute("aria-pressed", String(b.slug === current));
     opt.setAttribute("aria-label", b.t + " by " + b.a);
     const img = document.createElement("img");
-    img.src = C + b.slug + ".webp"; img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
+    img.src = coverFor(b.slug); img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
     const name = document.createElement("span");
     name.textContent = b.t;
     opt.append(img, name);
@@ -1368,7 +1369,7 @@ function paintLibUser(){
     }
     libUserEls.seal?.classList.toggle("has-photo", !!prof.avatar);
   }
-  if (prof.cover.startsWith("art:")) libUserEls.card.style.setProperty("--cover", `url('${C}${prof.cover.slice(4)}.webp')`);
+  if (prof.cover.startsWith("art:")) libUserEls.card.style.setProperty("--cover", `url('${coverFor(prof.cover.slice(4))}')`);
   else if (prof.cover.startsWith("data:")) libUserEls.card.style.setProperty("--cover", `url('${prof.cover}')`);
   else libUserEls.card.style.removeProperty("--cover");
   libUserEls.card.classList.toggle("has-cover", !!prof.cover);
@@ -1439,7 +1440,7 @@ function paintEpDraft(){
   }
   const hasCover = !!epDraft.cover;
   epCoverPreview.classList.toggle("has-cover", hasCover);
-  if (hasCover) epCoverPreview.style.setProperty("--cover", `url('${epDraft.cover.startsWith("art:") ? C + epDraft.cover.slice(4) + ".webp" : epDraft.cover}')`);
+  if (hasCover) epCoverPreview.style.setProperty("--cover", `url('${epDraft.cover.startsWith("art:") ? coverFor(epDraft.cover.slice(4)) : epDraft.cover}')`);
   else epCoverPreview.style.removeProperty("--cover");
   epCoverGrid.querySelectorAll("[data-cover]").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.cover === epDraft.cover)));
   const up = epCoverGrid.querySelector("[data-upload]");
@@ -1461,7 +1462,7 @@ function buildEpCoverGrid(){
   PROFILE_COVERS.forEach(slug => {
     const b = bySlug[slug];
     if (!b) return;
-    add("art:" + slug, "Cover: " + b.t, `<img src="${C}${slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />`);
+    add("art:" + slug, "Cover: " + b.t, `<img src="${coverFor(slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />`);
   });
   const up = document.createElement("button");
   up.type = "button";
@@ -1563,7 +1564,7 @@ function buildSigninPosters(){
   for (let i = 0; i < 240; i++){
     const tile = document.createElement("span");
     tile.className = "signin-poster";
-    tile.style.backgroundImage = `url("${C}${books[order[i]].slug}.webp")`;
+    tile.style.backgroundImage = `url("${coverFor(books[order[i]].slug)}")`;
     tile.style.setProperty("--rot", (rnd() * 11 - 5.5).toFixed(2) + "deg");
     tile.style.setProperty("--dx", (rnd() * 8 - 4).toFixed(1) + "px");
     tile.style.setProperty("--dy", (rnd() * 8 - 4).toFixed(1) + "px");
@@ -1729,7 +1730,7 @@ function renderCommunityTrends(){
     cover.className = "comm-trend-cover";
     cover.setAttribute("aria-hidden", "true");
     const img = document.createElement("img");
-    img.src = `${C}${slug}.webp`; img.alt = ""; img.width = 480; img.height = 640; img.loading = "lazy"; img.decoding = "async";
+    img.src = `${coverFor(slug)}`; img.alt = ""; img.width = 480; img.height = 640; img.loading = "lazy"; img.decoding = "async";
     cover.appendChild(img);
     const copy = document.createElement("span");
     copy.className = "comm-trend-copy";
@@ -1787,9 +1788,9 @@ function miniCard(b){
   el.style.setProperty("--aura", b.c);
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
   el.innerHTML = `
-    <span class="mini-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="mini-title">${b.t}</span>
-    <span class="mini-author">${b.a}</span>`;
+    <span class="mini-art"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="mini-title">${escapeHTML(b.t)}</span>
+    <span class="mini-author">${escapeHTML(b.a)}</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1836,8 +1837,8 @@ function coverCard(b, s){
   el.dataset.slug = b.slug;
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
   el.innerHTML = `
-    <span class="cover-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="cover-title">${b.t}</span>
+    <span class="cover-art"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="cover-title">${escapeHTML(b.t)}</span>
     <span class="cover-update">${s.newCh} available chapters</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
@@ -1874,8 +1875,8 @@ function recentRowCard(b){
   el.dataset.slug = b.slug;
   el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
   el.innerHTML = `
-    <span class="recent-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="recent-main"><span class="recent-title">${b.t}</span><span class="recent-sub">${b.a}</span></span>
+    <span class="recent-thumb"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+    <span class="recent-main"><span class="recent-title">${escapeHTML(b.t)}</span><span class="recent-sub">${escapeHTML(b.a)}</span></span>
     ${val ? `<span class="recent-val">${val}</span>` : ""}`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
@@ -1891,10 +1892,10 @@ function buildDiscovery(){
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 10);
   topList.innerHTML = ranked.map(({ b, s }, i) => `
-    <li${i >= 5 ? " hidden" : ""}><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${b.t} by ${b.a}, ${s.listens} listens">
+    <li${i >= 5 ? " hidden" : ""}><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${escapeHTML(b.t)} by ${escapeHTML(b.a)}, ${s.listens} listens">
       <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
-      <span class="chart-thumb"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="chart-main"><strong>${b.t}</strong><small>${b.a}</small></span>
+      <span class="chart-thumb"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+      <span class="chart-main"><strong>${escapeHTML(b.t)}</strong><small>${escapeHTML(b.a)}</small></span>
       <span class="chart-listens" aria-hidden="true">${s.listens}</span>
     </button></li>`).join("");
   topList.querySelectorAll(".chart-row").forEach(row => {
@@ -1963,9 +1964,9 @@ function featureCard(c){
   el.className = "feature-card";
   el.dataset.collection = c.id;
   el.style.setProperty("--aura", bySlug[c.slugs[0]].c);
-  el.style.setProperty("--art", `url('${C}${c.slugs[0]}.webp')`);
+  el.style.setProperty("--art", `url('${coverFor(c.slugs[0])}')`);
   el.setAttribute("aria-label", c.title + " — collection of " + c.slugs.length + " books");
-  const art = c.slugs.map(s => `<span class="feature-cover"><img src="${C}${s}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>`).join("");
+  const art = c.slugs.map(s => `<span class="feature-cover"><img src="${coverFor(s)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>`).join("");
   el.innerHTML = `
     <span class="feature-art" aria-hidden="true">${art}</span>
     <span class="feature-title">${c.title}</span>
@@ -1994,8 +1995,8 @@ function openCollection(c){
     row.className = "collection-row";
     row.setAttribute("aria-label", b.t + " by " + b.a + " — open details");
     row.innerHTML = `
-      <span class="collection-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="collection-main"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}, ${chapterMedia(slug).length?fmtTotal(metaFor(slug).total):"Audio unavailable"}</small></span>
+      <span class="collection-art"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
+      <span class="collection-main"><strong>${escapeHTML(b.t)}</strong><small>${escapeHTML(b.a)}, ${escapeHTML(b.tags[0])}, ${chapterMedia(slug).length?fmtTotal(metaFor(slug).total):"Audio unavailable"}</small></span>
       <svg class="collection-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
     row.addEventListener("click", () => {
       closeSheet(collectionSheet);
@@ -2075,8 +2076,8 @@ function renderSearch(){
   const query = q.trim();
   const hi = text => {
     const i = text.toLowerCase().indexOf(query.toLowerCase());
-    if (i < 0) return text;
-    return text.slice(0, i) + "<mark>" + text.slice(i, i + query.length) + "</mark>" + text.slice(i + query.length);
+    if (i < 0) return escapeHTML(text);
+    return escapeHTML(text.slice(0, i)) + "<mark>" + escapeHTML(text.slice(i, i + query.length)) + "</mark>" + escapeHTML(text.slice(i + query.length));
   };
   /* suggestions: matching genres and authors as chips above the book rows */
   const ql = query.toLowerCase();
@@ -2086,13 +2087,13 @@ function renderSearch(){
   const authorHits = [...new Set(books.map(b => b.a))].filter(a => a.toLowerCase().includes(ql)).slice(0, 2);
   const sugHTML = (tagHits.length || authorHits.length) ? `
     <div class="search-sug">
-      ${tagHits.length ? `<div class="sug-row"><span class="sug-label">Categories</span>${tagHits.map(t => `<button type="button" class="chip sug-chip" data-sug-tag="${t}">${t}</button>`).join("")}</div>` : ""}
-      ${authorHits.length ? `<div class="sug-row"><span class="sug-label">Authors</span>${authorHits.map(a => `<button type="button" class="chip sug-chip" data-sug-author="${a}">${a}</button>`).join("")}</div>` : ""}
+      ${tagHits.length ? `<div class="sug-row"><span class="sug-label">Categories</span>${tagHits.map(t => `<button type="button" class="chip sug-chip" data-sug-tag="${escapeHTML(t)}">${escapeHTML(t)}</button>`).join("")}</div>` : ""}
+      ${authorHits.length ? `<div class="sug-row"><span class="sug-label">Authors</span>${authorHits.map(a => `<button type="button" class="chip sug-chip" data-sug-author="${escapeHTML(a)}">${escapeHTML(a)}</button>`).join("")}</div>` : ""}
     </div>` : "";
   const rowsHTML = searchHits.map((b, i) => `
     <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 8)}">
-      <span class="search-thumb"><img src="${C}${b.slug}.webp" alt="" decoding="async" /></span>
-      <span class="search-main"><strong>${hi(b.t)}</strong><small>${b.a} · ${b.tags.join(" · ")}</small></span>
+      <span class="search-thumb"><img src="${coverFor(b.slug)}" alt="" decoding="async" /></span>
+      <span class="search-main"><strong>${hi(b.t)}</strong><small>${escapeHTML(b.a)} · ${escapeHTML(b.tags.join(" · "))}</small></span>
       <svg class="search-row-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>`).join("");
   searchResults.classList.toggle("is-entering", searchEnter);
@@ -2428,7 +2429,7 @@ function metaFor(slug){
   const actual = chapterMedia(slug);
   if (actual.length){
     let acc = 0;
-    const chapters = actual.map(c=>{const item={no:c.no,t:c.title,start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText};acc+=c.duration;return item;});
+    const chapters = actual.map(c=>{const item={no:c.no,t:c.title,start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText,price:c.price??0};acc+=c.duration;return item;});
     const meta={total:acc,chapters};
     metaCache.set(slug,meta);
     return meta;
@@ -2575,12 +2576,18 @@ function startClock(){
   if(document.hidden)hiddenId=setInterval(()=>{if(!advance(performance.now()))stopClock();},500);
   else engineId=requestAnimationFrame(frame);
 }
-function startEngine(){
+async function startEngine(){
   if(!player?.playing)return;
   const active=activeMedia();
   if(!active){playbackError("Audio is not available for this title yet.");return;}
   const key=player.slug+":"+active.ch.no;
   const attempt=++audioAttempt;
+  if(active.ch.price>0){
+    const slug=player.slug;
+    const allowed=await unlockContent(slug,active.ch.no);
+    if(attempt!==audioAttempt||!player?.playing)return;
+    if(!allowed){playbackError("Chapter is locked. Unlock it to listen.");return;}
+  }
   if(key!==audioKey){
     audio.pause();audioKey=key;audio.src=active.ch.audioUrl;lastMediaTime=0;
   }
@@ -2827,7 +2834,7 @@ function paintPlayer(){
     setTimeout(() => playerEl.classList.remove("is-swapping"), 260);
   }
   paintedSlug = player.slug;
-  pArt.src = `${C}${b.slug}.webp`;
+  pArt.src = `${coverFor(b.slug)}`;
   /* the flyer is the same book: keeping its source set and decoded while the
      sheet is at rest means the cover changes hands at either end of the trip
      without waiting for a load, which is a blink on the first frame otherwise */
@@ -2848,7 +2855,7 @@ function paintPlayer(){
     /* Re-writing the same cover or title replaces the image source and the text
        node, which repaints the poster and the heading for nothing — on the frame
        the sheet lifts off, that reads as the title and the poster refreshing. */
-    const cover = `${C}${b.slug}.webp`;
+    const cover = `${coverFor(b.slug)}`;
     if (npArt.getAttribute("src") !== cover){
       npArt.src = cover;
       npArt.alt = `${b.t} cover`;
@@ -2897,7 +2904,7 @@ function paintPlayer(){
           <span class="np-ch-fill" aria-hidden="true"></span>
           <span class="np-ch-no">${c.no}</span>
           <span class="np-ch-name">${escapeHTML(c.t)}</span>
-          <span class="np-ch-dur">${fmt(c.dur)}</span>
+          <span class="np-ch-dur">${fmt(c.dur)}${c.price>0?` · ${c.price} coins`:" · Free"}</span>
         </button>`).join("");
       npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
         const no = +row.dataset.ch;
@@ -4906,11 +4913,11 @@ function renderSheet(b){
       </button>
     </div>
     <div class="sheet-hero" style="--aura:${b.c}">
-      <div class="sheet-art"><img src="${C}${b.slug}.webp" alt="${b.t} cover" /></div>
+      <div class="sheet-art"><img src="${coverFor(b.slug)}" alt="${escapeHTML(b.t)} cover" /></div>
       <div class="sheet-meta">
-        <p class="sheet-tags">${b.tags.map(t => `<span>${t}</span>`).join("")}</p>
-        <h2 id="bookDetailTitle">${b.t}</h2>
-        <p class="sheet-author">${b.a}</p>
+        <p class="sheet-tags">${b.tags.map(t => `<span>${escapeHTML(t)}</span>`).join("")}</p>
+        <h2 id="bookDetailTitle">${escapeHTML(b.t)}</h2>
+        <p class="sheet-author">${escapeHTML(b.a)}</p>
       </div>
     </div>
     <div class="sheet-stats" role="group" aria-label="Book statistics">
@@ -4929,12 +4936,13 @@ function renderSheet(b){
       </button>
     </div>
     <p class="resume-note">${resumeLine(b.slug)}</p>
+    ${chapterList.length&&Number.isInteger(backendBooks.get(b.slug)?.bookPrice)?`<button type="button" class="wallet-bundle" id="buyNovel">Unlock entire novel · ${backendBooks.get(b.slug).bookPrice} coins</button>`:""}
     <form class="book-rating" id="bookRatingForm">
       <label for="bookRatingSelect">Your rating</label>
       <select id="bookRatingSelect" aria-label="Rating out of 10"><option value="">Choose</option>${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' / 10</option>').join("")}</select>
       <button type="submit">Rate</button>
     </form>
-    <p class="blurb">${synopsis}</p>
+    <p class="blurb">${escapeHTML(synopsis)}</p>
     <section class="book-comments" aria-label="Comments">
       <h3 class="sub-head">Comments <span class="bc-count" id="bookCommentCount"></span></h3>
       <div class="bc-list" id="bookCommentList"></div>
@@ -4945,11 +4953,16 @@ function renderSheet(b){
         </button>
       </form>
     </section>
-    ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${b.tags[0]}</h3>
+    ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${escapeHTML(b.tags[0])}</h3>
     <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}`;
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
   inner.querySelector("#drawerRead").addEventListener("click", () => openReader(b.slug, currentChapterNo));
+  const bundle=inner.querySelector("#buyNovel");
+  if(bundle){
+    bundle.addEventListener("click",async()=>{bundle.disabled=true;try{if(await unlockContent(b.slug,0))bundle.textContent="Novel unlocked";}finally{bundle.disabled=false;}});
+    void backend.request("/api/books/"+b.slug+"/access").then(a=>{if(a.bookOwned){bundle.textContent="Novel unlocked";bundle.disabled=true;}}).catch(()=>{});
+  }
   const listenButton=inner.querySelector("#drawerPlay");
   listenButton.addEventListener("click",()=>{if(chapterMedia(b.slug).length)openChapterPicker(b);else showToast("Audio is not available for this title yet.");});
   if(!chapterMedia(b.slug).length){listenButton.setAttribute("aria-disabled","true");listenButton.textContent="Audio unavailable";}
@@ -5117,7 +5130,7 @@ function buildTocRows(slug, pickMode){
       <span class="np-ch-fill" aria-hidden="true"></span>
       <span class="np-ch-no">${c.no}</span>
       <span class="np-ch-name">${escapeHTML(c.t)}</span>
-      <span class="np-ch-dur">${fmt(c.dur)}</span>
+      <span class="np-ch-dur">${fmt(c.dur)}${c.price>0?` · ${c.price} coins`:" · Free"}</span>
     </button>`).join("");
   npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
     const no = +row.dataset.ch;
@@ -5531,7 +5544,7 @@ function openCtx(slug){
   if (!b) return;
   ctxSlug = slug;
   const art = document.getElementById("ctxArt");
-  art.src = `${C}${b.slug}.webp`;
+  art.src = `${coverFor(b.slug)}`;
   document.getElementById("ctxTitle").textContent = b.t;
   document.getElementById("ctxAuthor").textContent = b.a;
   ctxMenu.querySelector('[data-ctx="save"]').textContent = savedSlugs.has(slug) ? "Remove from library" : "Save to library";
@@ -5641,14 +5654,14 @@ function buildShort(slug, i){
   el.setAttribute("aria-label", `${b.t} — story ${i + 1}`);
   el.style.setProperty("--aura", b.c);
   el.innerHTML = `
-    <img class="short-bg" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" />
+    <img class="short-bg" src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" />
     <div class="short-shade" aria-hidden="true"></div>
-    <img class="short-art" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
+    <img class="short-art" src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />
     <div class="short-copy">
       <p class="short-kicker">${chapterMedia(b.slug).length?"Narration available":"Audio unavailable"}</p>
-      <p class="short-quote">${quoteFor(b.slug)}</p>
-      <button class="short-book" data-act="info" aria-label="${b.t} by ${b.a} — open details">
-        <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}</small></span>
+      <p class="short-quote">${escapeHTML(quoteFor(b.slug))}</p>
+      <button class="short-book" data-act="info" aria-label="${escapeHTML(b.t)} by ${escapeHTML(b.a)} — open details">
+        <span class="short-book-meta"><strong>${escapeHTML(b.t)}</strong><small>${escapeHTML(b.a)}, ${escapeHTML(b.tags[0])}</small></span>
         <span class="short-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
       </button>
     </div>
@@ -5657,7 +5670,7 @@ function buildShort(slug, i){
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>
         <span class="act-label">${savedSlugs.has(b.slug) ? "Saved" : "Save"}</span>
       </button>
-      <button class="short-act" data-act="listen" aria-label="Play audio for ${b.t}">
+      <button class="short-act" data-act="listen" aria-label="Play audio for ${escapeHTML(b.t)}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg></span>
         <span class="act-label">Listen</span>
       </button>
@@ -5819,7 +5832,7 @@ async function loadTranscript(slug,no){
     }).finally(()=>transcriptPromises.delete(key)));
   }
   try{return await transcriptPromises.get(key);}
-  catch{const errorText="Chapter text could not load. Reopen the reader when connected.";transcripts.set(key,errorText);return errorText;}
+  catch(error){return error.message||"Chapter text could not load. Reopen the reader when connected."; }
 }
 function renderReader(){
   if(!readerBook)return;
@@ -5837,7 +5850,12 @@ function renderReader(){
   readerPassage.textContent="Chapter text is not available yet.";
   if(chapterMedia(slug)[no-1]?.hasText){
     readerPassage.textContent="Loading chapter…";
-    void loadTranscript(slug,no).then(text=>{if(readerBook===slug&&readerChNo===no)readerPassage.textContent=text;});
+    void (async()=>{
+      const c=chapterMedia(slug)[no-1];
+      const allowed=c.price===0||await unlockContent(slug,no);
+      const text=allowed?await loadTranscript(slug,no):"This chapter is locked. Return to the chapter list to unlock it.";
+      if(readerBook===slug&&readerChNo===no)readerPassage.textContent=text;
+    })();
   }
 }
 function openReader(slug, chNo){
@@ -5937,6 +5955,104 @@ motionRow.addEventListener("click", () => {
 paintMotion();
 
 window.addEventListener("sdab-sync-error",e=>showToast(e.detail));
+/* ---------- coin wallet ---------- */
+const walletDialog=document.getElementById("walletSheet");
+const walletStatus=document.getElementById("walletStatus");
+const walletBalance=document.getElementById("walletBalance");
+const headerCoins=document.getElementById("headerCoins");
+const profileCoins=document.getElementById("profileCoins");
+const walletPackages=document.getElementById("walletPackages");
+const walletOrders=document.getElementById("walletOrders");
+const walletHistory=document.getElementById("walletHistory");
+let walletData=null,walletRequest=0,topupBusy=false;
+const coinFormat=n=>Number(n).toLocaleString();
+function setBalance(n){
+  for(const node of [walletBalance,headerCoins,profileCoins])node.textContent=coinFormat(n)+" coins";
+}
+function walletRow(parent,label,detail){
+  const row=document.createElement("div");row.className="wallet-row";
+  const name=document.createElement("span");name.textContent=label;
+  const value=document.createElement("strong");value.textContent=detail;
+  row.append(name,value);parent.append(row);return row;
+}
+function paintWallet(data){
+  walletData=data;setBalance(data.balance);
+  if(!walletDialog.open)return;
+  walletStatus.textContent=data.paymentsEnabled?"Coins are credited only after verified payment.":"Top-ups are not available yet. Payment setup is pending.";
+  walletPackages.replaceChildren();
+  for(const p of data.packages){
+    const button=document.createElement("button");button.type="button";button.className="wallet-package";
+    button.textContent=coinFormat(p.coins)+" coins · $"+(p.amountCents/100).toFixed(2);
+    button.disabled=!data.paymentsEnabled||topupBusy;
+    button.addEventListener("click",()=>void createTopup(p));walletPackages.append(button);
+  }
+  walletOrders.replaceChildren();
+  if(!data.orders.length)walletOrders.textContent="No top-ups yet.";
+  for(const o of data.orders){
+    const row=walletRow(walletOrders,coinFormat(o.coins)+" coins · $"+(o.amountCents/100).toFixed(2),o.status==="paid"?"Paid":"Pending");
+    if(o.status==="pending"&&o.checkoutUrl){
+      const link=document.createElement("a");link.href=o.checkoutUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open payment";row.append(link);
+    }
+  }
+  walletHistory.replaceChildren();
+  if(!data.transactions.length)walletHistory.textContent="No transactions yet.";
+  for(const t of data.transactions){
+    const label=({"topup":"Top-up","chapter_purchase":"Chapter unlock","novel_purchase":"Novel unlock"})[t.kind]||"Transaction";
+    walletRow(walletHistory,label+" · "+new Date(t.created).toLocaleDateString(),(t.delta>0?"+":"")+coinFormat(t.delta));
+  }
+}
+async function refreshWallet(){
+  if(!backend.user)return null;
+  const request=++walletRequest;
+  try{const data=await backend.request("/api/wallet");if(request===walletRequest)paintWallet(data);return data;}
+  catch(error){if(walletDialog.open)walletStatus.textContent=error.message;throw error;}
+}
+function openWallet(){
+  if(!backend.user){showToast("Sign in to use your coin wallet.");setView("profile");return;}
+  openSheet(walletDialog);walletStatus.textContent="Loading wallet…";
+  if(walletData)paintWallet(walletData);
+  void refreshWallet().catch(()=>{});
+}
+async function createTopup(p){
+  if(topupBusy||!confirm("Top up "+coinFormat(p.coins)+" coins for $"+(p.amountCents/100).toFixed(2)+"?"))return;
+  topupBusy=true;
+  if(walletData)paintWallet(walletData);
+  try{
+    await backend.request("/api/wallet/topups",{method:"POST",data:{packageId:p.id},timeout:16000});
+    topupBusy=false;await refreshWallet();walletStatus.textContent="Open the pending payment below. Refresh after completing payment.";
+  }catch(error){topupBusy=false;try{await refreshWallet();}catch{}walletStatus.textContent=error.message;}
+}
+const unlockFlights=new Map();
+async function unlockContent(slug,no){
+  const key=slug+":"+no;
+  if(unlockFlights.has(key))return unlockFlights.get(key);
+  const run=(async()=>{
+    try{
+      const a=await backend.request("/api/books/"+slug+"/access");
+      const item=no===0?{price:a.bookPrice,unlocked:a.bookOwned}:a.chapters.find(c=>c.no===no);
+      if(!item||item.price===null){showToast("Purchase unavailable.");return false;}
+      if(item.unlocked)return true;
+      if(!backend.user){showToast("Sign in to unlock paid chapters.");return false;}
+      const data=await refreshWallet();
+      if(data.balance<item.price){openWallet();walletStatus.textContent="You need "+coinFormat(item.price)+" coins to unlock this content.";return false;}
+      const label=no===0?"the entire novel, including future chapters":"chapter "+no;
+      if(!confirm("Unlock "+label+" of "+bySlug[slug].t+" for "+coinFormat(item.price)+" coins?"))return false;
+      const result=await backend.request("/api/purchases",{method:"POST",data:{slug,chapter:no,expectedPrice:item.price}});
+      setBalance(result.balance);walletData=null;showToast("Content unlocked.");return true;
+    }catch(error){showToast(error.message);if(error.status===402)openWallet();return false;}
+  })();
+  unlockFlights.set(key,run);try{return await run;}finally{unlockFlights.delete(key);}
+}
+document.getElementById("walletOpen").addEventListener("click",openWallet);
+document.getElementById("profileWallet").addEventListener("click",openWallet);
+document.getElementById("walletClose").addEventListener("click",()=>closeSheet(walletDialog));
+document.getElementById("walletRefresh").addEventListener("click",()=>void refreshWallet().catch(()=>{}));
+walletDialog.addEventListener("cancel",e=>{e.preventDefault();closeSheet(walletDialog);});
+walletDialog.addEventListener("click",e=>{if(e.target===walletDialog)closeSheet(walletDialog);});
+window.addEventListener("focus",()=>{if(backend.user)void refreshWallet().catch(()=>{});});
+if(backend.user)void refreshWallet().catch(()=>{});
+else headerCoins.textContent="Coins";
+
 /* ---------- boot ---------- */
 watchImages();
 buildGenreTabs();
