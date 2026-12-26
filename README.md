@@ -197,7 +197,52 @@ See [Directus storage configuration](https://directus.com/docs/configuration/fil
 
 The app displays the actual balance in an embossed gold SdabNovel coin widget over the mobile home hero (or a compact desktop header button) and in the profile, with a wallet dialog (packages, orders and transaction history). The branded medallion uses the original SdabNovel mark; signed-out users see a dash rather than a fabricated balance and are taken to sign-in on tap. Each account starts with zero coins. Users explicitly confirm a purchase; prices are fetched and validated on the server. Chapter unlocks are permanent for that slug/number; whole-novel unlocks include **future** published chapters. Buying the bundle after individual chapters does not credit prior spend. These are proposed product rules and can be changed before launch. The backend atomically debits the integer wallet and records an entitlement and append-only ledger entry. Duplicate/retried purchases cannot charge twice. A user cannot supply their own price, balance or payment-credit amount. Neither the CMS editors nor public app get a credit endpoint. Audio, transcript, and listen-count endpoints enforce the same entitlement including GET, HEAD and byte ranges. This is server-side access control, not DRM; authorized recipients can still record or save streamed data.
 
-### 5. ABA PayWay reusable Payment Link (manual settlement; no API key)
+### 5. ABA-only KHQR top-ups (QR Code for LD flow)
+
+The preferred customer flow is based on the earlier QR Code for LD discussion: **choose coins or enter USD → generate a unique dynamic ABA KHQR → scan in ABA Mobile → automatically monitor the specific checkout → credit the wallet after verified settlement**. The supplied SdabNovel merchant URL is `https://link.payway.com.kh/ABAPAYBF6119852`; do not substitute the LD merchant link. Conversion is **100 coins = $1 USD**. Presets are $1/$5/$10, plus an optional custom $1–$100 amount in exact US cents (one coin per cent). The custom range, 3 simultaneous active QR orders per reader, and 24-hour detached polling window are configurable design decisions in the application code, not bank limits.
+
+**The previous LD test observed a successful $0.01 payment inside a live hosted ABA checkout**, with a fresh QR and an `approved` checkout signal. The successful hosted session does not establish a supported detached verification API or settlement ledger integration. This app will not replay undocumented private checkout requests, reuse bank session tokens, or credit coins from browser-scoped `approved` alone. The reusable Payment Link is not an API credential.
+
+Enable only after connecting a trusted authorized provider adapter that supports both creating a unique USD checkout for the selected merchant and independently verifying its actual settlement:
+
+```dotenv
+PAYWAY_QR_ENABLED=true
+PAYWAY_MANUAL_ENABLED=false
+PAYWAY_PAYMENT_LINK=https://link.payway.com.kh/ABAPAYBF6119852
+PAYMENT_BRIDGE_URL=https://YOUR-AUTHORIZED-ADAPTER/checkout
+PAYMENT_BRIDGE_STATUS_URL=https://YOUR-AUTHORIZED-ADAPTER/status
+PAYMENT_MERCHANT_ID=YOUR-VERIFIED-MERCHANT-ID
+PAYMENT_BRIDGE_TOKEN=YOUR-SERVER-ONLY-TOKEN
+PAYMENT_WEBHOOK_SECRET=YOUR-32-OR-MORE-CHARACTER-SECRET
+```
+
+All URLs must be HTTPS in production; status and creation endpoints must share the adapter's origin. Never expose authentication tokens to readers or GitHub. Keep QR mode disabled until production credentials, merchant identity, real test checkout and reconciliation have been confirmed. The adapter is a separate service, **not included as a working ABA integration in this repository**. Connect the existing LD adapter if it supports this contract; otherwise use an authorized ABA PayWay/KHQR provider with actual merchant settlement verification. The official PayWay integration may require merchant credentials.
+
+**Adapter contract:** SdabNovel POSTs to `PAYMENT_BRIDGE_URL` with a Bearer token and an `Idempotency-Key` equal to its generated order UUID. Body:
+
+```json
+{"orderId":"order-uuid","amountCents":250,"currency":"USD","paymentMode":"khqr","paymentLink":"https://link.payway.com.kh/ABAPAYBF6119852","merchantId":"merchant-id"}
+```
+
+The adapter must create a new dynamic, fixed-amount provider checkout tied to that exact order and authorized merchant. Return:
+
+```json
+{"orderId":"order-uuid","attemptId":"unique-provider-attempt","checkoutId":"unique-provider-checkout","merchantId":"merchant-id","amountCents":250,"currency":"USD","qrString":"EXACT_KHQR_PAYLOAD_FROM_PROVIDER","expiresAt":1790000000000,"checkoutUrl":"https://PROVIDER-HOSTED-CHECKOUT"}
+```
+
+`expiresAt` is the provider's real future expiry in epoch milliseconds (maximum 15 minutes when received; example value is illustrative); optional `checkoutUrl` must lead to that same unique checkout, not the reusable payment page. The app checks the dynamic KHQR mode, USD/country/amount and the EMV CRC over exact UTF-8 bytes, rejects reuse of QR content or provider identifiers, then renders the QR locally from the payload with the vendored MIT-licensed [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator/tree/master/js/dist) (source blob `444522524987df3a4e37c2a5150dc5c8a052bd44`, license in `server/vendor/qrcode.LICENSE`). An internally consistent QR is not proof of payment or merchant ownership. The authorized adapter must independently establish that merchant binding.
+
+Every approximately 3 seconds, the backend POSTs to `PAYMENT_BRIDGE_STATUS_URL` with its server-only Bearer token and `{orderId,attemptId,checkoutId,merchantId}`. The trusted adapter must return the same order, attempt, checkout, merchant, exact `amountCents`, `currency:"USD"`, plus `status`. Supported unpaid/intermediate states: `request_qr`, `pending`, `scanned`, `rqpay`, `processing-payment`, `processing`, `approved`, `expired`, `failed`. `approved` displays **Verifying payment**, not paid. A network error or inconsistent response never adds coins. A bank QR disappears after expiry, and new orders have new QR codes; verified late payments still settle the original owner/order.
+
+Only after authorized merchant settlement is verified may the adapter return (or deliver via a timestamped signed webhook, see section 7):
+
+```json
+{"orderId":"order-uuid","attemptId":"unique-provider-attempt","checkoutId":"unique-provider-checkout","merchantId":"merchant-id","amountCents":250,"currency":"USD","status":"settled","transactionId":"canonical-verified-bank-transaction-id"}
+```
+
+Use the same canonical bank transaction ID in both polling and webhook responses. Amount, currency, merchant, order, attempt, and checkout must all match; the DB credits coins and ledger atomically and deduplicates confirmations across orders and users. The app polls pending orders even with no reader browser, including expired attempts every ~60 seconds for 24 hours. Signed settlement callbacks remain acceptable afterward. A checkout creation with an ambiguous network failure is not shown as payable; reconcile it in the provider portal before permitting manual remediation. For launch, complete actual provider sandbox/live-small-value testing, merchant reconciliation (including after downtime), failed/late payment operations, refunds, and monitoring.
+
+### 6. Legacy ABA PayWay reusable Payment Link (manual settlement; no API key)
 
 The confirmed conversion rate is **100 coins = $1.00 USD**, i.e. one coin per US cent. Available packages: **100/$1, 500/$5, 1,000/$10**. The server rejects any configured package that deviates from this rate; prior captured orders, if any, remain unchanged. The selected public merchant Payment Link is included in `.env.example` as `PAYWAY_PAYMENT_LINK`. No merchant API key, credential or private payment data is committed. R2 stays on hold.
 
@@ -229,9 +274,9 @@ The [official ABA PayWay Payment Link product](https://www.payway.com.kh/payment
 
 Staff CLI is deliberately limited to server operators because it can credit money. Decisions and reviewer identity are recorded in an append-only review audit; duplicate approval is idempotent, wrong amounts and replay/reuse of a credited canonical transaction are refused. Use the **same canonical PayWay transaction ID** for every review, not alternative receipt aliases. Customer-supplied claims are not evidence of settlement. The CLI is not a staff web dashboard; build that separately only with a strong operator authorization boundary. Pending manual claims remain reviewable even if new payments are disabled. Review timing, exceptions/refunds, merchant reconciliation, privacy/security and operational support must be defined before taking money.
 
-### 6. Optional automatic top-up bridge (future; merchant credentials required)
+### 7. Legacy automatic hosted checkout bridge (optional; merchant credentials required)
 
-The automatic integration remains off. `PAYMENT_BRIDGE_URL`, `PAYMENT_BRIDGE_TOKEN`, and `PAYMENT_WEBHOOK_SECRET` must all be configured to enable it instead of the manual mode. The same 100-coin-per-dollar conversion is enforced.
+For legacy hosted checkout (without in-app KHQR), keep `PAYWAY_QR_ENABLED=false`. The automatic integration remains off by default. `PAYMENT_BRIDGE_URL`, `PAYMENT_BRIDGE_TOKEN`, and `PAYMENT_WEBHOOK_SECRET` must all be configured to enable it instead of the manual mode. The same 100-coin-per-dollar conversion is enforced.
 
 The bridge is a **separate trusted backend integration** to be implemented against an approved ABA PayWay/KHQR or other merchant API. This repository does **not** implement an official bank callback, scrape a checkout page, or certify real settlement. The bridge creates an actual merchant order based on the backend's POST body `{orderId, amountCents, currency:"USD"}`, authenticates the backend's Bearer token, and honors the UUID Idempotency-Key. It returns `{checkoutUrl:"https://..."}` for the approved merchant checkout. The reader opens the checkout manually, and can refresh payment orders. Pending orders never increase balance. Do not point this at a public or untrusted arbitrary URL.
 
@@ -245,4 +290,4 @@ Headers: `X-Payment-Timestamp` (Unix seconds, within 300 seconds) and `X-Payment
 
 ### Verification
 
-`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, transaction replay/double-spend prevention, wrong/stale signatures, wrong amounts, disabled payments, cross-account isolation, persistent balances and entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning against a mock API, and an actual ffprobe import planner check. Manual PayWay tests cover rate enforcement, opt-in configuration, safe URL restriction, authenticated claim ownership, invalid/duplicate references, competing claims, wrong amounts, CLI-only merchant approval, idempotence and audit records. These use test data only; no actual merchant payment was attempted. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2 and live payment settlement have not been exercised in this environment. The wallet is not launch-ready for real money until those external checks are completed.
+`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, transaction replay/double-spend prevention, wrong/stale signatures, wrong amounts, disabled payments, cross-account isolation, persistent balances and entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning against a mock API, and an actual ffprobe import planner check. LD-style QR tests use synthetic non-payable data and a local authenticated mock provider to cover unique QR generation, custom amount, exact CRC/currency/amount, merchant/checkout binding, approval without credit, verified automatic settlement, expiry/late settlement, cross-user isolation, and replay prevention. Manual PayWay tests cover rate enforcement, opt-in configuration, safe URL restriction, authenticated claim ownership, invalid/duplicate references, competing claims, wrong amounts, CLI-only merchant approval, idempotence and audit records. These use test data only; no actual merchant payment was attempted. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2 and live payment settlement have not been exercised in this environment. The wallet is not launch-ready for real money until those external checks are completed.

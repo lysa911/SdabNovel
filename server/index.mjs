@@ -204,7 +204,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
       if(pathname==='/api/wallet'&&method==='GET')return send(res,200,wallet.snapshot(requireUser(req).id));
       if(pathname==='/api/wallet/topups'&&method==='POST'){
         const user=requireUser(req);limiter('topup:'+user.id,6,60000);
-        const {packageId}=await body(req,1024);return send(res,201,await wallet.topup(user.id,packageId));
+        const {packageId,amountCents}=await body(req,1024);return send(res,201,await wallet.topup(user.id,packageId,amountCents));
       }
       const claimMatch=/^\/api\/wallet\/topups\/([a-f0-9-]{36})\/claim$/.exec(pathname);
       if(claimMatch&&method==='POST'){
@@ -333,7 +333,9 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     }
   });
   server.requestTimeout=30000;server.headersTimeout=10000;
-  server.on('close',()=>db.close());
+  const paymentPoll=wallet.mode==='payway-qr'?setInterval(()=>void wallet.pollPending().catch(()=>{}),3000):null;
+  paymentPoll?.unref();
+  server.on('close',()=>{clearInterval(paymentPoll);wallet.stopPolling();db.close();});
   return server;
 }
 

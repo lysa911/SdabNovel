@@ -1,12 +1,13 @@
-import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual, createHash } from 'node:crypto';
+import { validKhqr, renderKhqr } from './khqr.mjs';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const require=(value,status,message)=>{if(!value)throw fail(status,message)};
 const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=100000000;
 const price=n=>n===0||positive(n);
 const defaults=[{id:'starter',coins:100,amountCents:100},{id:'reader',coins:500,amountCents:500},{id:'enthusiast',coins:1000,amountCents:1000}];
 
-export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridgeUrl=process.env.PAYMENT_BRIDGE_URL,bridgeToken=process.env.PAYMENT_BRIDGE_TOKEN,packages=process.env.COIN_PACKAGES?JSON.parse(process.env.COIN_PACKAGES):defaults,paywayLink=process.env.PAYWAY_PAYMENT_LINK,manualEnabled=process.env.PAYWAY_MANUAL_ENABLED==='true',production=false}={}){
-  require(Array.isArray(packages)&&packages.length>0&&packages.length<=20&&packages.every(p=>/^[a-z0-9-]{1,32}$/.test(p.id)&&positive(p.coins)&&positive(p.amountCents)&&p.coins===p.amountCents)&&new Set(packages.map(p=>p.id)).size===packages.length,500,'Invalid coin packages: 100 coins must equal USD $1');
+export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridgeUrl=process.env.PAYMENT_BRIDGE_URL,bridgeToken=process.env.PAYMENT_BRIDGE_TOKEN,packages=process.env.COIN_PACKAGES?JSON.parse(process.env.COIN_PACKAGES):defaults,paywayLink=process.env.PAYWAY_PAYMENT_LINK,manualEnabled=process.env.PAYWAY_MANUAL_ENABLED==='true',qrEnabled=process.env.PAYWAY_QR_ENABLED==='true',statusUrl=process.env.PAYMENT_BRIDGE_STATUS_URL,merchantId=process.env.PAYMENT_MERCHANT_ID,production=false}={}){
+  require(Array.isArray(packages)&&packages.length>0&&packages.length<=20&&packages.every(p=>p.id!=='custom'&&/^[a-z0-9-]{1,32}$/.test(p.id)&&positive(p.coins)&&positive(p.amountCents)&&p.coins===p.amountCents)&&new Set(packages.map(p=>p.id)).size===packages.length,500,'Invalid coin packages: 100 coins must equal USD $1');
   if(secret||bridgeUrl||bridgeToken){require(typeof secret==='string'&&secret.length>=32&&bridgeUrl&&bridgeToken,500,'Configure all payment secrets and bridge URL');const url=new URL(bridgeUrl);require(url.protocol==='https:'||(!production&&url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname)),500,'Payment bridge must use HTTPS');}
   const bridgeEnabled=!!(secret&&bridgeUrl&&bridgeToken);
   let paywayUrl=null;
@@ -17,7 +18,13 @@ export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridg
   }
   require(!manualEnabled||paywayUrl,500,'Set PAYWAY_PAYMENT_LINK before enabling manual PayWay payments');
   require(!(manualEnabled&&bridgeEnabled),500,'Choose one payment mode');
-  const mode=manualEnabled?'payway-manual':bridgeEnabled?'bridge':'disabled';
+  const validId=v=>typeof v==='string'&&/^[A-Za-z0-9_.:@-]{1,160}$/.test(v);
+  if(qrEnabled){
+    require(bridgeEnabled&&paywayUrl&&statusUrl&&validId(merchantId),500,'Configure the trusted KHQR bridge, merchant identity, PayWay link and status URL');
+    const u=new URL(statusUrl),b=new URL(bridgeUrl);
+    require(u.origin===b.origin&&!u.username&&!u.password&&!u.hash,500,'Payment status URL must use the trusted bridge origin');
+  }
+  const mode=manualEnabled?'payway-manual':qrEnabled?'payway-qr':bridgeEnabled?'bridge':'disabled';
   const enabled=mode!=='disabled';
   db.exec(`
     CREATE TABLE IF NOT EXISTS wallets(user_id TEXT PRIMARY KEY REFERENCES users(id),balance INTEGER NOT NULL DEFAULT 0 CHECK(balance>=0 AND balance<=100000000));
@@ -32,6 +39,8 @@ export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridg
     db.exec("ALTER TABLE topup_orders ADD COLUMN channel TEXT NOT NULL DEFAULT 'bridge' CHECK(channel IN ('bridge','payway-manual'))");
   }
   db.exec(`
+    CREATE TABLE IF NOT EXISTS topup_qr_attempts(order_id TEXT PRIMARY KEY REFERENCES topup_orders(id),attempt_id TEXT UNIQUE,checkout_id TEXT UNIQUE,merchant_id TEXT NOT NULL,qr_hash TEXT UNIQUE,qr_image TEXT,expires INTEGER,status TEXT NOT NULL CHECK(status IN ('creating','pending','scanned','processing','verifying','expired','failed','paid')),next_poll INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS qr_next_poll ON topup_qr_attempts(next_poll);
     CREATE TABLE IF NOT EXISTS topup_claims(order_id TEXT PRIMARY KEY REFERENCES topup_orders(id),transaction_ref TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('submitted','rejected','approved')),submitted_at INTEGER NOT NULL,reviewed_at INTEGER,reviewer TEXT,review_note TEXT);
     CREATE INDEX IF NOT EXISTS topup_claims_ref ON topup_claims(transaction_ref);
     CREATE TABLE IF NOT EXISTS topup_review_audit(id TEXT PRIMARY KEY,order_id TEXT NOT NULL REFERENCES topup_orders(id),transaction_ref TEXT NOT NULL,action TEXT NOT NULL CHECK(action IN ('approved','rejected')),reviewer TEXT NOT NULL,note TEXT NOT NULL,created INTEGER NOT NULL);
@@ -61,10 +70,25 @@ export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridg
       return {balance:balance(id),alreadyOwned:false,access:access(id,book)};
     });
   }
-  const snapshot=id=>({balance:balance(id),paymentsEnabled:enabled,paymentMode:mode,packages,transactions:db.prepare('SELECT delta,balance_after AS balanceAfter,kind,reference,created FROM wallet_ledger WHERE user_id=? ORDER BY created DESC,rowid DESC LIMIT 100').all(id).map(({reference,...r})=>r),orders:db.prepare(`SELECT o.id,o.coins,o.amount_cents AS amountCents,o.status,o.created,o.checkout_url AS checkoutUrl,o.channel,c.status AS reviewStatus,c.transaction_ref AS transactionRef FROM topup_orders o LEFT JOIN topup_claims c ON c.order_id=o.id WHERE o.user_id=? ORDER BY o.created DESC LIMIT 30`).all(id)});
-  async function topup(id,packageId){
+  const snapshot=id=>({balance:balance(id),paymentsEnabled:enabled,paymentMode:mode,packages,transactions:db.prepare('SELECT delta,balance_after AS balanceAfter,kind,reference,created FROM wallet_ledger WHERE user_id=? ORDER BY created DESC,rowid DESC LIMIT 100').all(id).map(({reference,...r})=>r),orders:db.prepare(`SELECT o.id,o.coins,o.amount_cents AS amountCents,o.status,o.created,o.checkout_url AS checkoutUrl,CASE WHEN q.order_id IS NOT NULL THEN 'payway-qr' ELSE o.channel END AS channel,c.status AS reviewStatus,c.transaction_ref AS transactionRef,
+    CASE WHEN o.status='paid' THEN 'paid' WHEN q.status='creating' AND o.created<? THEN 'failed' WHEN q.expires<=? AND q.status IN ('pending','scanned','processing') THEN 'expired' ELSE q.status END AS qrStatus,q.expires AS expiresAt,
+    CASE WHEN o.status='pending' AND q.expires>? AND q.status IN ('pending','scanned','processing') THEN q.qr_image END AS qrImage
+    FROM topup_orders o LEFT JOIN topup_claims c ON c.order_id=o.id LEFT JOIN topup_qr_attempts q ON q.order_id=o.id WHERE o.user_id=? ORDER BY o.created DESC LIMIT 30`).all(Date.now()-30000,Date.now(),Date.now(),id)});
+  async function bridgeRequest(url,data,{order,signal}={}){
+    const res=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+bridgeToken,'Content-Type':'application/json',...(order?{'Idempotency-Key':order}:{})},body:JSON.stringify(data),redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
+    require(res.ok,502,'Payment provider unavailable');
+    return await res.json();
+  }
+  function checkoutUrl(value){
+    const url=new URL(value);require(url.protocol==='https:'&&!url.username&&!url.password,502,'Invalid checkout URL');return url.href;
+  }
+  function checkBinding(event,order,q){
+    require(event.orderId===order.id&&event.amountCents===order.amount_cents&&event.currency==='USD'&&event.attemptId===q.attempt_id&&event.checkoutId===q.checkout_id&&event.merchantId===q.merchant_id&&validId(q.attempt_id)&&validId(q.checkout_id),409,'Payment order, amount, merchant or checkout mismatch');
+  }
+  async function topup(id,packageId,amountCents){
     require(enabled,503,'Payments are not configured yet.');
-    const p=packages.find(x=>x.id===packageId);require(p,400,'Unknown coin package');
+    const p=packageId==='custom'?(mode==='payway-qr'&&Number.isSafeInteger(amountCents)&&amountCents>=100&&amountCents<=10000?{id:'custom',coins:amountCents,amountCents}:null):packages.find(x=>x.id===packageId);require(p,400,'Unknown coin package or amount (USD $1–$100)');
+    if(mode==='payway-qr')require(db.prepare("SELECT COUNT(*) AS n FROM topup_qr_attempts q JOIN topup_orders o ON o.id=q.order_id WHERE o.user_id=? AND o.status='pending' AND ((q.status='creating' AND o.created>?) OR (q.expires>? AND q.status IN ('pending','scanned','processing','verifying')))").get(id,Date.now()-30000,Date.now()).n<3,429,'Finish or wait for your existing QR payments first');
     const order=randomUUID();
     if(mode==='payway-manual'){
       // The public merchant link is reusable and cannot prove which user paid.
@@ -72,15 +96,32 @@ export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridg
       db.prepare("INSERT INTO topup_orders(id,user_id,package_id,coins,amount_cents,status,checkout_url,created,channel) VALUES(?,?,?,?,?,'pending',?,?,'payway-manual')").run(order,id,p.id,p.coins,p.amountCents,paywayUrl,Date.now());
       return {orderId:order,checkoutUrl:paywayUrl,status:'pending',channel:mode,amountCents:p.amountCents,coins:p.coins};
     }
+    if(mode==='payway-qr'){
+      atomic(()=>{
+        db.prepare("INSERT INTO topup_orders(id,user_id,package_id,coins,amount_cents,status,created) VALUES(?,?,?,?,?,'pending',?)").run(order,id,p.id,p.coins,p.amountCents,Date.now());
+        db.prepare("INSERT INTO topup_qr_attempts(order_id,merchant_id,status,next_poll) VALUES(?,?,'creating',?)").run(order,merchantId,Date.now());
+      });
+      try{
+        const r=await bridgeRequest(bridgeUrl,{orderId:order,amountCents:p.amountCents,currency:'USD',paymentMode:'khqr',paymentLink:paywayUrl,merchantId},{order});
+        require(r.orderId===order&&r.amountCents===p.amountCents&&r.currency==='USD'&&r.merchantId===merchantId&&validId(r.attemptId)&&validId(r.checkoutId)&&Number.isSafeInteger(r.expiresAt)&&r.expiresAt>Date.now()&&r.expiresAt<=Date.now()+900000&&validKhqr(r.qrString,p.amountCents),502,'Invalid provider KHQR checkout');
+        const url=r.checkoutUrl?checkoutUrl(r.checkoutUrl):null,qrImage=renderKhqr(r.qrString);
+        atomic(()=>{
+          db.prepare("UPDATE topup_qr_attempts SET attempt_id=?,checkout_id=?,qr_hash=?,qr_image=?,expires=?,status='pending',next_poll=? WHERE order_id=?").run(r.attemptId,r.checkoutId,createHash('sha256').update(r.qrString).digest('hex'),qrImage,r.expiresAt,Date.now(),order);
+          db.prepare('UPDATE topup_orders SET checkout_url=? WHERE id=?').run(url,order);
+        });
+        return {orderId:order,checkoutUrl:url,channel:mode,status:'pending',qrStatus:'pending',qrImage,expiresAt:r.expiresAt,amountCents:p.amountCents,coins:p.coins};
+      }catch{
+        db.prepare("UPDATE topup_qr_attempts SET status='failed' WHERE order_id=? AND status='creating'").run(order);
+        throw fail(502,'Could not create a fresh verified ABA QR. No coins were credited.');
+      }
+    }
     db.prepare("INSERT INTO topup_orders(id,user_id,package_id,coins,amount_cents,status,created) VALUES(?,?,?,?,?,'pending',?)").run(order,id,p.id,p.coins,p.amountCents,Date.now());
     let response;
     try{
-      const res=await fetch(bridgeUrl,{method:'POST',headers:{Authorization:'Bearer '+bridgeToken,'Content-Type':'application/json','Idempotency-Key':order},body:JSON.stringify({orderId:order,amountCents:p.amountCents,currency:'USD'}),redirect:'error',signal:AbortSignal.timeout(10000)});
-      require(res.ok,502,'Payment checkout unavailable; no coins credited');
-      response=await res.json();
-      const url=new URL(response.checkoutUrl);require(url.protocol==='https:'&&!url.username&&!url.password,502,'Invalid checkout URL');
-      db.prepare('UPDATE topup_orders SET checkout_url=? WHERE id=?').run(url.href,order);
-      return {orderId:order,checkoutUrl:url.href,status:'pending'};
+      response=await bridgeRequest(bridgeUrl,{orderId:order,amountCents:p.amountCents,currency:'USD'},{order});
+      const url=checkoutUrl(response.checkoutUrl);
+      db.prepare('UPDATE topup_orders SET checkout_url=? WHERE id=?').run(url,order);
+      return {orderId:order,checkoutUrl:url,status:'pending'};
     }catch{throw fail(502,'Payment checkout unavailable; no coins credited');}
   }
   function settle(raw,headers){
@@ -90,17 +131,51 @@ export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridg
     const expected=createHmac('sha256',secret).update(stamp+'.').update(raw).digest();
     require(timingSafeEqual(expected,Buffer.from(signature,'hex')),401,'Invalid payment signature');
     let event;try{event=JSON.parse(raw.toString())}catch{throw fail(400,'Invalid payment event')}
+    return settleVerified(event);
+  }
+  function settleVerified(event){
     require(event&&event.status==='settled'&&event.currency==='USD'&&typeof event.orderId==='string'&&typeof event.transactionId==='string'&&/^[A-Za-z0-9_.:-]{1,160}$/.test(event.transactionId)&&positive(event.amountCents),400,'Invalid settlement event');
     return atomic(()=>{
       const order=db.prepare('SELECT * FROM topup_orders WHERE id=?').get(event.orderId);
       require(order&&order.channel==='bridge'&&order.amount_cents===event.amountCents,409,'Order or amount mismatch');
+      const q=db.prepare('SELECT * FROM topup_qr_attempts WHERE order_id=?').get(order.id);
+      if(q)checkBinding(event,order,q);
       if(order.status==='paid'){require(order.provider_txn===event.transactionId,409,'Order already settled with a different transaction');return {ok:true,duplicate:true};}
       require(!db.prepare('SELECT 1 FROM topup_orders WHERE upper(provider_txn)=upper(?)').get(event.transactionId),409,'Transaction already used');
       move(order.user_id,order.coins,'topup','payment:'+event.transactionId);
       db.prepare("UPDATE topup_orders SET status='paid',provider_txn=?,paid_at=? WHERE id=?").run(event.transactionId,Date.now(),order.id);
+      if(q)db.prepare("UPDATE topup_qr_attempts SET status='paid',qr_image=NULL WHERE order_id=?").run(order.id);
       return {ok:true,duplicate:false};
     });
   }
+  // Poll trusted provider status independently of the reader's browser.
+  // 'approved' is only a checkout signal. Only verified 'settled' credits.
+  let polling=false,closed=false;
+  const controller=new AbortController();
+  async function pollPending(){
+    if(!qrEnabled||polling||closed)return;
+    polling=true;
+    try{
+      const now=Date.now();
+      const pending=db.prepare(`SELECT q.*,o.amount_cents FROM topup_qr_attempts q JOIN topup_orders o ON o.id=q.order_id
+        WHERE o.status='pending' AND q.attempt_id IS NOT NULL AND q.next_poll<=? AND q.expires>? ORDER BY q.next_poll LIMIT 8`).all(now,now-86400000);
+      await Promise.all(pending.map(async q=>{
+        db.prepare('UPDATE topup_qr_attempts SET next_poll=? WHERE order_id=?').run(now+(q.expires>now?3000:60000),q.order_id);
+        try{
+          const event=await bridgeRequest(statusUrl,{orderId:q.order_id,attemptId:q.attempt_id,checkoutId:q.checkout_id,merchantId:q.merchant_id},{signal:controller.signal});
+          if(closed)return;
+          const order=db.prepare('SELECT * FROM topup_orders WHERE id=?').get(q.order_id);
+          checkBinding(event,order,q);
+          if(event.status==='settled'){settleVerified(event);return;}
+          const status=({request_qr:'pending',pending:'pending',scanned:'scanned',rqpay:'processing','processing-payment':'processing',processing:'processing',approved:'verifying',expired:'expired',failed:'failed'})[event.status];
+          require(status,502,'Unknown provider status');
+          // Never regress an approved checkout to unpaid; retain it for reconciliation.
+          db.prepare("UPDATE topup_qr_attempts SET status=CASE WHEN status='verifying' AND ?!='verifying' THEN status WHEN status IN ('expired','failed') AND ? IN ('pending','scanned','processing') THEN status ELSE ? END WHERE order_id=? AND status!='paid'").run(status,status,status,q.order_id);
+        }catch{ /* No credit on timeouts, invalid status or mismatched payment. Retry safely. */ }
+      }));
+    }finally{polling=false;}
+  }
+  function stopPolling(){closed=true;controller.abort();}
   const normalizeRef=value=>{
     require(typeof value==='string'&&/^[A-Za-z0-9_.:-]{4,160}$/.test(value.trim()),400,'Enter the valid ABA transaction/reference number');
     return value.trim().toUpperCase();
@@ -155,5 +230,5 @@ export function createWallet(db,{secret=process.env.PAYMENT_WEBHOOK_SECRET,bridg
       return {ok:true,duplicate:false,balance:balance(order.user_id)};
     });
   }
-  return {snapshot,access,owned,purchase,topup,settle,claim,review,reviewQueue,enabled,mode};
+  return {snapshot,access,owned,purchase,topup,settle,claim,review,reviewQueue,enabled,mode,pollPending,stopPolling};
 }
