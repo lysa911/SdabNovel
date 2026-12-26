@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createWallet } from '../wallet.mjs';
 import { createApp } from '../index.mjs';
 import { mkdtempSync,rmSync,copyFileSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -144,4 +148,65 @@ test('bulk importer orders actual audio, probes duration and detects duplicates'
     const rows=await planImport(tmp);assert.deepEqual(rows.map(r=>r.number),[1,2]);assert(rows[0].duration>0);assert.equal(rows[0].transcript,'Original transcript');
     copyFileSync(sample,join(tmp,'1 - duplicate.mp3'));await assert.rejects(planImport(tmp),/duplicate/);
   }finally{rmSync(tmp,{recursive:true,force:true});}
+});
+
+
+test('reusable ABA link: exact rate, authenticated claims, operator review, duplicate rejection and audit',async t=>{
+  const tmp=mkdtempSync(join(tmpdir(),'sdab-payway-'));
+  const dbPath=join(tmp,'app.sqlite');
+  const link='https://link.payway.com.kh/ABAPAYTESTONLY';
+  const app=await start(createApp({dbPath,cmsOptions:{url:'',token:''},paymentOptions:{secret:'',bridgeUrl:'',bridgeToken:'',paywayLink:link,manualEnabled:true}}));
+  t.after(async()=>{await app.close();rmSync(tmp,{recursive:true,force:true});});
+  const a=client(app.url),b=client(app.url),guest=client(app.url);
+  for(const [c,email] of [[a,'a@example.test'],[b,'b@example.test']])assert.equal((await c('/api/auth/register',{method:'POST',data:{email,password:'strong-password-12345'}})).status,201);
+  const wallet=(await a('/api/wallet')).body;
+  assert.equal(wallet.paymentMode,'payway-manual');
+  assert.deepEqual(wallet.packages.map(p=>[p.coins,p.amountCents]),[[100,100],[500,500],[1000,1000]]);
+  const order=(await a('/api/wallet/topups',{method:'POST',data:{packageId:'reader',coins:999999,amountCents:1}})).body;
+  const other=(await b('/api/wallet/topups',{method:'POST',data:{packageId:'reader'}})).body;
+  assert.equal(order.checkoutUrl,link);assert.equal(order.amountCents,500);assert.equal(order.coins,500);
+  assert.equal((await a('/api/wallet')).body.balance,0);
+  const claim=(c,id,txn)=>c('/api/wallet/topups/'+id+'/claim',{method:'POST',data:{transactionRef:txn,amountCents:999999,status:'paid'}});
+  assert.equal((await claim(guest,order.orderId,'ABC123')).status,401);
+  assert.equal((await claim(b,order.orderId,'ABC123')).status,404);
+  assert.equal((await claim(a,order.orderId,'<invalid>')).status,400);
+  assert.equal((await claim(a,order.orderId,'abc123')).status,200);
+  assert.equal((await claim(a,order.orderId,'ABC123')).status,200);
+  assert.equal((await claim(a,order.orderId,'OTHER123')).status,409);
+  assert.equal((await claim(b,other.orderId,'ABC123')).status,200);
+  assert.equal((await a('/api/wallet')).body.balance,0);
+  assert.equal((await a('/api/wallet')).body.orders[0].reviewStatus,'submitted');
+  assert.equal((await a('/api/payment/webhook',{method:'POST',data:{status:'settled',orderId:order.orderId}})).status,503);
+  assert.equal((await a('/api/wallet/topups/'+order.orderId+'/approve',{method:'POST',data:{}})).status,404);
+  const db=new DatabaseSync(dbPath);db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
+  const operator=createWallet(db,{secret:'',bridgeUrl:'',bridgeToken:'',manualEnabled:false,paywayLink:''});
+  try{
+    assert.equal(operator.reviewQueue().length,2);assert.equal(operator.reviewQueue()[0].competingClaims,2);
+    const approval={orderId:order.orderId,transactionRef:'ABC123',amountCents:500,reviewer:'test-operator',note:'Mock merchant settlement confirmed for test',action:'approved',verified:true};
+    assert.throws(()=>operator.review({...approval,verified:false}),/Confirm verified/);
+    assert.throws(()=>operator.review({...approval,amountCents:100}),/amount does not match/);
+    assert.throws(()=>operator.review(approval),/Multiple customers/);
+    assert.equal(operator.review({...approval,orderId:other.orderId,action:'rejected',note:'Incorrect customer claim'}).ok,true);
+    assert.equal((await claim(b,other.orderId,'abc123')).status,409);
+    // An actual CLI invocation against the same database, with TEST data only.
+    const result=execFileSync(process.execPath,[fileURLToPath(new URL('../payway-review.mjs',import.meta.url)),'approve',order.orderId,'ABC123','500','test-operator','Mock merchant settlement confirmed for test','--merchant-verified'],{env:{...process.env,DB_PATH:dbPath},encoding:'utf8'});
+    assert.equal(JSON.parse(result).balance,500);
+    assert.equal(operator.review(approval).duplicate,true);
+    assert.equal((await a('/api/wallet')).body.balance,500);
+    assert.equal((await a('/api/wallet')).body.orders[0].status,'paid');
+    assert.equal((await a('/api/wallet')).body.transactions.length,1);
+    assert.equal((await b('/api/wallet')).body.balance,0);
+    const after=(await b('/api/wallet/topups',{method:'POST',data:{packageId:'reader'}})).body;
+    assert.equal((await claim(b,after.orderId,'abc123')).status,409);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM topup_review_audit').get().n,2);
+  }finally{db.close();}
+});
+test('manual PayWay mode is opt-in and refuses unsafe URLs or off-rate packages',async t=>{
+  const base={dbPath:':memory:',cmsOptions:{url:'',token:''},paymentOptions:{secret:'',bridgeUrl:'',bridgeToken:'',paywayLink:'https://link.payway.com.kh/ABAPAYTESTONLY',manualEnabled:false}};
+  const app=await start(createApp(base));t.after(()=>app.close());
+  const c=client(app.url);await c('/api/auth/register',{method:'POST',data:{email:'c@example.test',password:'strong-password-12345'}});
+  assert.equal((await c('/api/wallet')).body.paymentMode,'disabled');
+  assert.equal((await c('/api/wallet/topups',{method:'POST',data:{packageId:'starter'}})).status,503);
+  assert.throws(()=>createApp({...base,paymentOptions:{...base.paymentOptions,manualEnabled:true,paywayLink:'https://link.payway.com.kh.evil.example/ABAPAY123'}}),/Invalid ABA/);
+  assert.throws(()=>createApp({...base,paymentOptions:{...base.paymentOptions,packages:[{id:'bonus',coins:550,amountCents:500}]}}),/100 coins/);
 });

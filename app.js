@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v299";
+const APP_VERSION = "v300";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -5978,7 +5978,7 @@ function walletRow(parent,label,detail){
 function paintWallet(data){
   walletData=data;setBalance(data.balance);
   if(!walletDialog.open)return;
-  walletStatus.textContent=data.paymentsEnabled?"Coins are credited only after verified payment.":"Top-ups are not available yet. Payment setup is pending.";
+  walletStatus.textContent=data.paymentMode==="payway-manual"?"100 coins = $1 USD. Pay the exact order amount in ABA PayWay and submit the transaction reference. Coins are credited after staff review.":data.paymentsEnabled?"Coins are credited only after verified payment.":"Top-ups are not available yet. Payment setup is pending.";
   walletPackages.replaceChildren();
   for(const p of data.packages){
     const button=document.createElement("button");button.type="button";button.className="wallet-package";
@@ -5989,9 +5989,29 @@ function paintWallet(data){
   walletOrders.replaceChildren();
   if(!data.orders.length)walletOrders.textContent="No top-ups yet.";
   for(const o of data.orders){
-    const row=walletRow(walletOrders,coinFormat(o.coins)+" coins · $"+(o.amountCents/100).toFixed(2),o.status==="paid"?"Paid":"Pending");
-    if(o.status==="pending"&&o.checkoutUrl){
-      const link=document.createElement("a");link.href=o.checkoutUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open payment";row.append(link);
+    const manual=o.channel==="payway-manual";
+    const status=o.status==="paid"?"Paid":o.reviewStatus==="submitted"?"Under review":o.reviewStatus==="rejected"?"Reference rejected":"Pending";
+    const row=walletRow(walletOrders,coinFormat(o.coins)+" coins · $"+(o.amountCents/100).toFixed(2),status);
+    if(o.status==="pending"&&o.checkoutUrl&&data.paymentsEnabled&&o.channel===data.paymentMode&&(!manual||!o.reviewStatus)){
+      const link=document.createElement("a");link.href=o.checkoutUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent=manual?"Pay $"+(o.amountCents/100).toFixed(2)+" via ABA PayWay":"Open payment";row.append(link);
+    }
+    if(o.status==="pending"&&manual){
+      if(o.reviewStatus==="submitted"){
+        const details=document.createElement("small");details.className="wallet-claim-note";details.textContent="Reference "+o.transactionRef+" · Awaiting merchant verification";row.append(details);
+      }else{
+        const form=document.createElement("form");form.className="wallet-claim";
+        const instructions=document.createElement("small");instructions.textContent=o.reviewStatus==="rejected"?"Reference rejected. Contact support if you paid; you may submit a corrected reference.":"Already paid the exact USD amount? Enter the transaction reference from your ABA receipt.";
+        const input=document.createElement("input");input.type="text";input.name="transactionRef";input.placeholder="ABA transaction reference";input.setAttribute("aria-label","ABA transaction reference");input.autocomplete="off";input.required=true;input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:\\-]{4,160}";
+        const submit=document.createElement("button");submit.type="submit";submit.textContent="Submit for review";
+        form.append(instructions,input,submit);row.append(form);
+        form.addEventListener("submit",async e=>{
+          e.preventDefault();submit.disabled=true;
+          try{
+            await backend.request("/api/wallet/topups/"+o.id+"/claim",{method:"POST",data:{transactionRef:input.value.trim()}});
+            await refreshWallet();walletStatus.textContent="Reference submitted. Your balance will update after staff verifies the actual payment.";
+          }catch(error){walletStatus.textContent=error.message;submit.disabled=false;}
+        });
+      }
     }
   }
   walletHistory.replaceChildren();
@@ -6019,7 +6039,7 @@ async function createTopup(p){
   if(walletData)paintWallet(walletData);
   try{
     await backend.request("/api/wallet/topups",{method:"POST",data:{packageId:p.id},timeout:16000});
-    topupBusy=false;await refreshWallet();walletStatus.textContent="Open the pending payment below. Refresh after completing payment.";
+    topupBusy=false;await refreshWallet();walletStatus.textContent=walletData?.paymentMode==="payway-manual"?"Open the ABA PayWay link below, pay exactly $"+(p.amountCents/100).toFixed(2)+" USD, then submit the transaction reference.":"Open the pending payment below. Refresh after completing payment.";
   }catch(error){topupBusy=false;try{await refreshWallet();}catch{}walletStatus.textContent=error.message;}
 }
 const unlockFlights=new Map();

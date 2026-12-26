@@ -206,6 +206,11 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const user=requireUser(req);limiter('topup:'+user.id,6,60000);
         const {packageId}=await body(req,1024);return send(res,201,await wallet.topup(user.id,packageId));
       }
+      const claimMatch=/^\/api\/wallet\/topups\/([a-f0-9-]{36})\/claim$/.exec(pathname);
+      if(claimMatch&&method==='POST'){
+        const user=requireUser(req);limiter('topup-claim:'+user.id,10,60000);
+        const {transactionRef}=await body(req,2048);return send(res,200,wallet.claim(user.id,claimMatch[1],transactionRef));
+      }
       // Resolve the current published catalogue before each content operation.
       // No stale content/price fallback when configured CMS is unavailable.
       let catalog=local.catalog,media=local.media,covers=new Map();

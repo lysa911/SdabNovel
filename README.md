@@ -151,7 +151,7 @@ npm run check
 npm test
 ```
 
-The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Top-ups are disabled until a trusted real payment bridge is configured. The displayed example packages are not an approved pricing decision.
+The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Top-ups are disabled until staff explicitly enable the verified ABA PayWay manual workflow or configure a trusted automatic payment bridge. The confirmed rate is 100 coins = $1 USD; chapter and bundle prices are still editorial decisions.
 
 ### 1. Start the Directus admin portal
 
@@ -185,7 +185,7 @@ The site refreshes the CMS catalog on demand (up to 30 seconds of cache); in CMS
 
 ### 3. Private cloud audio storage (optional)
 
-For R2, configure a **private** Cloudflare R2 bucket, bucket-scoped credentials and S3 endpoint. Do not enable its public URL, public bucket access or unauthenticated asset permissions in Directus. Use the R2 override **from the first upload** (switching existing storage locations later requires a migration):
+R2 is on hold for this phase. Use the default local Directus uploads volume. When ready for R2, configure a **private** Cloudflare R2 bucket, bucket-scoped credentials and S3 endpoint. Do not enable its public URL, public bucket access or unauthenticated asset permissions in Directus. Use the R2 override **from the first upload** (switching existing storage locations later requires a migration):
 
 ```sh
 docker compose -f compose.yml -f compose.r2.yml up -d
@@ -197,9 +197,41 @@ See [Directus storage configuration](https://directus.com/docs/configuration/fil
 
 The app displays a balance in its header and profile, with a wallet dialog (packages, orders and transaction history). Each account starts with zero coins. Users explicitly confirm a purchase; prices are fetched and validated on the server. Chapter unlocks are permanent for that slug/number; whole-novel unlocks include **future** published chapters. Buying the bundle after individual chapters does not credit prior spend. These are proposed product rules and can be changed before launch. The backend atomically debits the integer wallet and records an entitlement and append-only ledger entry. Duplicate/retried purchases cannot charge twice. A user cannot supply their own price, balance or payment-credit amount. Neither the CMS editors nor public app get a credit endpoint. Audio, transcript, and listen-count endpoints enforce the same entitlement including GET, HEAD and byte ranges. This is server-side access control, not DRM; authorized recipients can still record or save streamed data.
 
-### 5. Real top-up payment bridge (credentials/provider pending)
+### 5. ABA PayWay reusable Payment Link (manual settlement; no API key)
 
-Default packages: 100 coins for $1.00, 550 for $5.00, 1,200 for $10.00 (USD; examples, configurable via `COIN_PACKAGES`). They are visible but disabled by default. No payment can be simulated from the client. `PAYMENT_BRIDGE_URL`, `PAYMENT_BRIDGE_TOKEN`, and `PAYMENT_WEBHOOK_SECRET` must all be configured to enable the checkout flow.
+The confirmed conversion rate is **100 coins = $1.00 USD**, i.e. one coin per US cent. Available packages: **100/$1, 500/$5, 1,000/$10**. The server rejects any configured package that deviates from this rate; prior captured orders, if any, remain unchanged. The selected public merchant Payment Link is included in `.env.example` as `PAYWAY_PAYMENT_LINK`. No merchant API key, credential or private payment data is committed. R2 stays on hold.
+
+The [official ABA PayWay Payment Link product](https://www.payway.com.kh/payment-link) supports reusable links and monitoring through ABA Merchant/PayWay Merchant Portal. The [official Payment Link API documentation](https://developer.payway.com.kh/payment-link/overview) requires merchant credentials and an official verification workflow for automated link creation/settlement. A publicly shareable link alone does not bind a paid transaction to a particular SdabNovel account, does not let this application verify an amount, and may have expiry/payment-limit restrictions.
+
+**Before enabling manual mode:**
+
+- Merchant must verify the supplied link belongs to the correct merchant, is active/reusable, accepts customer-entered USD amounts of $1/$5/$10, and accepts the intended ABA payment methods. If it is fixed-amount or single-use, create a suitable replacement or use the official API.
+- Staff must have authorized access to the official ABA Merchant/PayWay Merchant Portal, and must be able to verify a canonical PayWay transaction ID, settled amount, currency, merchant account, payment timestamp and customer/order ownership. Never approve a claim based only on a receipt screenshot, browser redirect, or customer-supplied ID. If ownership or payment cannot be independently established, hold/reject and resolve with support; do not credit it.
+- Set `PAYWAY_MANUAL_ENABLED=true` in the deployment environment only after testing the actual checkout and merchant reconciliation workflow. It defaults to false. Leave automatic bridge secrets unset in manual mode. App configuration rejects any non-HTTPS/non-PayWay link or conflicting payment modes. No live bank interaction was performed during development.
+
+**Customer flow:** choose a coin package → app creates a pending order with the exact USD amount → open the ABA PayWay link → pay that exact amount → submit the canonical merchant transaction reference from the payment receipt → wait for staff verification → wallet refresh reflects the credited coins. A submitted reference does not credit any coins. Customers cannot submit claims for other users' orders or change the payment amount/coin quantity.
+
+**Staff flow (trusted server CLI; not exposed via HTTP or Directus):**
+
+1. List claims: `docker compose exec app node server/payway-review.mjs list` (or `npm run payway:review -- list` for a host install using the real DB_PATH).
+2. Check the actual merchant transaction in [PayWay Merchant Portal](https://merchant.payway.com.kh/). Verify canonical transaction ID, exact settled USD cents, merchant and ownership against the claim. Do not approve if any of these are uncertain. If multiple accounts claim the same transaction, verify ownership and reject the incorrect claims first.
+3. Approve only after verification (replace placeholders with actual verified values; example $5 = 500 cents):
+
+   ```sh
+   docker compose exec app node server/payway-review.mjs approve ORDER_UUID VERIFIED_TRANSACTION_ID 500 STAFF_ID "Verified in Merchant Portal; matched payer and order" --merchant-verified
+   ```
+
+4. Reject incorrect claims, with a support-safe reason. The customer can submit a different corrected reference:
+
+   ```sh
+   docker compose exec app node server/payway-review.mjs reject ORDER_UUID CLAIMED_TRANSACTION_ID 0 STAFF_ID "Could not verify payment ownership"
+   ```
+
+Staff CLI is deliberately limited to server operators because it can credit money. Decisions and reviewer identity are recorded in an append-only review audit; duplicate approval is idempotent, wrong amounts and replay/reuse of a credited canonical transaction are refused. Use the **same canonical PayWay transaction ID** for every review, not alternative receipt aliases. Customer-supplied claims are not evidence of settlement. The CLI is not a staff web dashboard; build that separately only with a strong operator authorization boundary. Pending manual claims remain reviewable even if new payments are disabled. Review timing, exceptions/refunds, merchant reconciliation, privacy/security and operational support must be defined before taking money.
+
+### 6. Optional automatic top-up bridge (future; merchant credentials required)
+
+The automatic integration remains off. `PAYMENT_BRIDGE_URL`, `PAYMENT_BRIDGE_TOKEN`, and `PAYMENT_WEBHOOK_SECRET` must all be configured to enable it instead of the manual mode. The same 100-coin-per-dollar conversion is enforced.
 
 The bridge is a **separate trusted backend integration** to be implemented against an approved ABA PayWay/KHQR or other merchant API. This repository does **not** implement an official bank callback, scrape a checkout page, or certify real settlement. The bridge creates an actual merchant order based on the backend's POST body `{orderId, amountCents, currency:"USD"}`, authenticates the backend's Bearer token, and honors the UUID Idempotency-Key. It returns `{checkoutUrl:"https://..."}` for the approved merchant checkout. The reader opens the checkout manually, and can refresh payment orders. Pending orders never increase balance. Do not point this at a public or untrusted arbitrary URL.
 
@@ -213,4 +245,4 @@ Headers: `X-Payment-Timestamp` (Unix seconds, within 300 seconds) and `X-Payment
 
 ### Verification
 
-`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, transaction replay/double-spend prevention, wrong/stale signatures, wrong amounts, disabled payments, cross-account isolation, persistent balances and entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning against a mock API, and an actual ffprobe import planner check. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2 and live payment settlement have not been exercised in this environment. The wallet is not launch-ready for real money until those external checks are completed.
+`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, transaction replay/double-spend prevention, wrong/stale signatures, wrong amounts, disabled payments, cross-account isolation, persistent balances and entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning against a mock API, and an actual ffprobe import planner check. Manual PayWay tests cover rate enforcement, opt-in configuration, safe URL restriction, authenticated claim ownership, invalid/duplicate references, competing claims, wrong amounts, CLI-only merchant approval, idempotence and audit records. These use test data only; no actual merchant payment was attempted. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2 and live payment settlement have not been exercised in this environment. The wallet is not launch-ready for real money until those external checks are completed.

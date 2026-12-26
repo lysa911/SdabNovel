@@ -60,6 +60,8 @@ services:
       PAYMENT_BRIDGE_URL: ${PAYMENT_BRIDGE_URL:-}
       PAYMENT_BRIDGE_TOKEN: ${PAYMENT_BRIDGE_TOKEN:-}
       COIN_PACKAGES: ${COIN_PACKAGES:-}
+      PAYWAY_PAYMENT_LINK: ${PAYWAY_PAYMENT_LINK:-}
+      PAYWAY_MANUAL_ENABLED: "${PAYWAY_MANUAL_ENABLED:-false}"
     volumes:
       - app-data:/data
 volumes:
