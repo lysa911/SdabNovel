@@ -1,4 +1,11 @@
-const APP_VERSION = "v297";
+import { createClient } from "./api-client.mjs";
+const APP_VERSION = "v298";
+const backend = await createClient();
+const appStorage = backend.storage;
+const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
+const chapterMedia = slug => backendBooks.get(slug)?.chapters || [];
+const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+
 const C = "assets/covers/";
 
 const books = [
@@ -43,6 +50,11 @@ const books = [
   { slug:"reincarnation-of-the-strongest-sword-god", t:"Reincarnation of the Strongest Sword God", a:"Lucky Old Cat", tags:["Action","VRMMO"], c:"#8f4c33" }
 ];
 
+for (const entry of backend.books) {
+  if (!books.some(b => b.slug === entry.slug)) {
+    books.unshift({slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:entry.chapters.reduce((n,c)=>n+c.duration,0)/60});
+  }
+}
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
 
 const synopses = {
@@ -87,56 +99,14 @@ const synopses = {
   "reincarnation-of-the-strongest-sword-god": "The game that ruled a generation shuts down, and its greatest player wakes up ten years in the past."
 };
 
-/* Every title has its own table of contents. No sample-chapter list is shared
-   between books, so opening a second title never repeats the first one's arc. */
-const chapterSets = {
-  "pride-and-prejudice": ["The Arrival at Netherfield","First Impressions","The Meryton Assembly","Letters from Netherfield","The Proposal at Hunsford","Pemberley","Lydia's Secret","Marriage and Reconciliation"],
-  "the-richest-man-in-babylon": ["The Man Who Wanted Gold","The Richest Man in Babylon","Seven Cures for a Lean Purse","Meet the Goddess of Good Luck","The Five Laws of Gold","The Gold Lender of Babylon","The Walls of Babylon","The Clay Tablets from Babylon"],
-  "as-a-man-thinketh": ["Thought and Character","Effect of Thought on Circumstances","Thought and Health","Thought and Ambition","Thought and Purpose","The Factor of Thought in Achievement","Visions and Ideals","Serenity"],
-  "renegade-immortal": ["Wang Lin Leaves the Village","A Talent Divided","The Cave of the Ancestor","First Blood on Molan","The Sect's Secret","Tianmen Refined","The Path of Dao","Return to the Mountain"],
-  "the-science-of-getting-rich": ["The Right to Be Rich","There Is a Science of Getting Rich","The First Principle","Increasing Life","How Riches Come to You","Gratitude","Thinking in the Certain Way","Acting in the Certain Way","Efficient Action","Getting into the Right Business","The Impression of Increase","The Advancing Man"],
-  "meditations": ["Book I: Debts and Lessons","Book II: The Field of the Present","Book III: Discipline of Perception","Book IV: The Inner Citadel","Book V: The Common Good","Book VI: The Art of Living","Book VIII: Character and Reputation","Book XII: The Last Exhortation"],
-  "my-vampire-system": ["Sixteen and Marked","The Weakest System","Bloodlines in the Dark","Quinn's First Night","The Academy Trials","A Hunger Awakened","The Ancestor's Bargain","The System Evolves"],
-  "the-art-of-money-getting": ["Don't Mistake Your Vocation","Select the Right Location","Avoid Debt","Persevere","Do It with All Your Might","Use the Best Tools","Learn Something Useful","Let Hope Predominate","Advertise Your Business","Be Polite and Kind","Preserve Your Integrity"],
-  "the-great-gatsby": ["In My Younger and More Vulnerable Years","The Valley of Ashes","The Party at West Egg","A Luncheon in Manhattan","A Tea at Nick's Cottage","The Plaza Hotel","The Death of Myrtle Wilson","The Green Light"],
-  "the-prophet": ["The Coming of the Ship","On Love","On Marriage","On Children","On Work","On Joy and Sorrow","On Friendship","On Freedom","On Death","The Farewell"],
-  "frankenstein": ["Letter I: To Mrs. Saville","The Creation","The Creature's Awakening","The Story of the De Laceys","The Hartz Mountains","The Orkneys","The Final Chase","The Arctic"],
-  "remarried-empress": ["The Empress's Last Evening","A Divorce in the Palace","The Western Kingdom's Offer","Navier Reclaims Her Name","The New Alliance","The Emperor's Regret","The Court Reassembles","A Crown Chosen Freely"],
-  "the-art-of-war": ["Laying Plans","Waging War","Attack by Stratagem","Tactical Dispositions","Energy","Weak Points and Strong","Maneuvering","Variation in Tactics","The Army on the March","Terrain","The Nine Situations","The Attack by Fire","The Use of Spies"],
-  "the-game-of-life-and-how-to-play-it": ["The Game of Life","The Law of Prosperity","The Power of the Word","The Law of Nonresistance","The Law of Karma","The Law of Forgiveness","The Law of Love","Intuition or Guidance"],
-  "the-picture-of-dorian-gray": ["The Studio of Basil Hallward","The Portrait","A Season in London","The Yellow Book","The Death of Sibyl Vane","The Picture in the Attic","The Confession of Basil","The Last Portrait"],
-  "hidden-marriage": ["The Mother Returns","A Secret Off Camera","The First Audition","The Headlines Turn","The Father's Promise","The Red Carpet","The Truth on Stage","A Family in the Spotlight"],
-  "acres-of-diamonds": ["The Acres of Diamonds","The Oil Boom","The Professor's Question","The Farm in Pennsylvania","What Are You Looking For?","The Diamond Mine","Opportunity at Home","The True Riches"],
-  "essays": ["History","Self-Reliance","Compensation","Spiritual Laws","Love","Friendship","Prudence","The Over-Soul"],
-  "damn-reincarnation": ["The Demon King Falls","A Body Too Fragile","Training from Zero","The Sword Remembers","The Academy Selection","The Price of Power","A Crown in Ashes","Reincarnated to Rule"],
-  "short-works": ["The Things in Our Power","Desire and Aversion","Judgments","Freedom","The Nature of Good and Evil","Duty","Ourselves","Final Maxims"],
-  "jane-eyre": ["Gateshead Hall","Lowood School","Thornfield","The Laughter in the Attic","The Wedding That Never Was","Moor House","The Return to Ferndean","Reader, I Married Him"],
-  "the-martial-unity": ["A Second Life Begins","The Martial World","First Lesson in Qi","The Experience Well","The Academy Tryout","A Rival's Challenge","The Broken Technique","The Unity Awakens"],
-  "the-way-to-wealth": ["A Word to the Reader","Industry","Frugality","Pride and Appearances","Debt","Sloth","Taxes and Time","The Way to Wealth"],
-  "moby-dick": ["Call Me Ishmael","The Spouter-Inn","The Whiteness of the Whale","The Pequod Sets Sail","The Quarter-Deck","The First Lowering","The Chase","And I Only Am Escaped Alone to Tell Thee"],
-  "armipotent": ["The Soldier's Last Stand","A Doomed Second Life","The System's Offer","The Desert Campaign","The First Command","An Army of One","The Path Not Taken","The Last Laugh"],
-  "the-adventures-of-sherlock-holmes": ["A Scandal in Bohemia","The Red-Headed League","A Case of Identity","The Boscombe Valley Mystery","The Five Orange Pips","The Man with the Twisted Lip","The Blue Carbuncle","The Speckled Band"],
-  "master-of-none": ["The Clearing in the Woods","A Problem for Hire","The Master's Fee","The Goblin Contract","The Tomb Beneath","The Cursed Ledger","The Last Clause","Paid in Full"],
-  "little-women": ["The Pilgrim's Progress","A Merry Christmas","The Laurence Boy","Jo's Writing Desk","The Pickwick Portfolio","Meg's Wedding","Beth's Piano","Under the Umbrella"],
-  "the-god-eater": ["A World Devoured","Born to Bite Back","The First Hunger","The Fallen Temple","God's Remains","The City Below","The Feast of Echoes","The Last Maw"],
-  "reborn-as-an-extra": ["Another Life, Same School","The Extra Appears","The Script Changes","The First Alteration","A Rival's Route","The Unwritten Scene","The Climax Rewritten","The Author's Choice"],
-  "death-and-me": ["Two Souls, One System","The Second Reincarnation","Twins in the Dark","The First Hunt","A Debt to Death","The Silent Road","What the Dead Remember","Not Today"],
-  "the-first-legendary-beast-master": ["The Beast Call","Eusebio's Bargain","The Forest Answers","First Bond","The Hunted Pack","The Ancient's Mark","The Legend Awakens","Where Beasts Bow"],
-  "reincarnated-as-a-fox-with-system": ["A Man in a Fox's Body","The Forest Outcast","System Online","The First Evolution","Men with Iron","The Glowing Path","Nine Tails Rising","Above the Canopy"],
-  "warlock-of-the-magus-world": ["The Scientist's Death","A New Bloodline","The Magus Academy","The First Experiment","A Rival's Notes","The Abyss Trial","The Price of Knowledge","The Warlock's Ascension"],
-  "the-knights-mysterious-maid": ["The Knight Comes Home","A Maid at the Gate","The House in Order","The Missing Letter","The Locked East Wing","An Old Promise","War at the Door","The Lady's Secret"],
-  "sleeping-with-the-ceo": ["One Reckless Contract","The Corner Office","A Deal at Midnight","The Public Story","The Family Dinner","Terms and Conditions","The Secret Leaks","A Life Beyond the Ink"],
-  "alchemy-emperor-of-the-divine-dao": ["An Emperor Falls","A Discarded Heir Wakes","The First Furnace","Pills of the Outer World","The Clan's Trial","The Divine Flame","The Throne of Alchemy","A New Dynasty"],
-  "path-to-immortality-begins-with-marriage": ["The Weakest Candidate","A Proposal to Danger","The Marriage Rite","The Cultivation Trial","The Sage's Map","The Temple Gate","A Partner in Battle","The Long Path Home"],
-  "reincarnation-of-the-strongest-sword-god": ["The Server Shuts Down","Ten Years Back","The New Character","The Sword God's Return","A Guild Reborn","The First Tournament","The Final Boss","Beyond the Game"]
-};
-
-function chaptersFor(slug){ return chapterSets[slug] || chapterSets["renegade-immortal"]; }
-const chapters = chapterSets["renegade-immortal"];
+function chaptersFor(slug){
+  const actual=chapterMedia(slug);
+  return actual.length?actual.map(c=>c.title):["Not yet available"];
+}
 
 const MOTION_KEY = "sdabnovel-motion";
 function readMotionPref(){
-  try { return localStorage.getItem(MOTION_KEY) === "reduce"; } catch { return false; }
+  try { return appStorage.getItem(MOTION_KEY) === "reduce"; } catch { return false; }
 }
 const systemReduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let reduceMotion = systemReduce || readMotionPref();
@@ -156,13 +126,13 @@ document.documentElement.style.setProperty("--mo", String(MOTION_SLOW));
 const SAVED_KEY = "sdabnovel-saved";
 function readSaved(){
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+    const raw = JSON.parse(appStorage.getItem(SAVED_KEY) || "[]");
     return new Set(Array.isArray(raw) ? raw.filter(s => bySlug[s]) : []);
   } catch { return new Set(); }
 }
 const savedSlugs = readSaved();
 function persistSaved(){
-  try { localStorage.setItem(SAVED_KEY, JSON.stringify([...savedSlugs])); } catch {}
+  try { appStorage.setItem(SAVED_KEY, JSON.stringify([...savedSlugs])); } catch {}
 }
 
 /* ---------- theme ---------- */
@@ -177,7 +147,7 @@ const paramTheme = new URLSearchParams(location.search).get("theme");
 const hasParamTheme = paramTheme === "dark" || paramTheme === "light";
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 systemTheme.addEventListener("change", event => {
-  if (!hasParamTheme && !localStorage.getItem("sdabnovel-theme")) setTheme(event.matches, false);
+  if (!hasParamTheme && !appStorage.getItem("sdabnovel-theme")) setTheme(event.matches, false);
 });
 
 /* The Qoder Sites host injects a bottom-right watermark. Reserve its strip only
@@ -222,7 +192,7 @@ function setTheme(dark, persist = true, origin){
     themeRoot.style.colorScheme = dark ? "dark" : "light";
     metaTheme.content = THEME_BAR[dark ? "dark" : "light"];
     if (statusBarMeta) statusBarMeta.content = dark ? "black-translucent" : "default";
-    if (persist) localStorage.setItem("sdabnovel-theme", dark ? "dark" : "light");
+    if (persist) appStorage.setItem("sdabnovel-theme", dark ? "dark" : "light");
   };
   if (document.startViewTransition && !reduceMotion){
     themeRoot.classList.add("theme-vt");
@@ -847,7 +817,7 @@ function coverAuraFromImage(img){
 
 function renderTrend(){
   if (!trendRail) return;
-  const ranked = books.map(b => ({ b, s: sampleStats(b) }))
+  const ranked = books.map(b => ({ b, s: catalogStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 4);
   if (!ranked.length) return;
@@ -868,7 +838,7 @@ function renderTrend(){
         <p class="trend-kicker"><span class="trend-kicker-dot" aria-hidden="true"></span>Trending · No. ${i + 1} today</p>
         <h3 class="trend-title">${b.t}</h3>
         <p class="trend-byline">${b.a}</p>
-        <p class="trend-chips"><span class="t-chip">${s.rating} rating</span><span class="t-chip">${meta.chapters.length} chapters</span><span class="t-chip">${fmtTotal(meta.total).replace(" ", "\u00a0")}</span><span class="t-chip">${s.listens} listens</span></p>
+        <p class="trend-chips"><span class="t-chip">${s.rating} rating</span><span class="t-chip">${chapterMedia(b.slug).length} chapters</span><span class="t-chip">${chapterMedia(b.slug).length?fmtTotal(meta.total).replace(" ", "\u00a0"):"Not available"}</span><span class="t-chip">${s.listens} listens</span></p>
         <p class="trend-quote">“${quote}”</p>
         <button class="trend-cta" type="button" aria-label="Listen now: ${b.t}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
@@ -898,7 +868,7 @@ function renderTrend(){
     else img.addEventListener("load", applyAura, { once: true });
     panel.querySelector(".trend-hit").addEventListener("click", () => openDrawer(b));
     panel.querySelector(".trend-cta").addEventListener("click", () => {
-      startDemo(b.slug, 1, true);
+      startPlayback(b.slug, 1, true);
       openNpFromMini();
     });
   });
@@ -991,7 +961,7 @@ const CLEAR_KEYS = {
 };
 
 function paintThemeSeg(){
-  const mode = localStorage.getItem("sdabnovel-theme") || "auto";
+  const mode = appStorage.getItem("sdabnovel-theme") || "auto";
   themeSeg.querySelectorAll("[data-theme-mode]").forEach(btn => {
     btn.setAttribute("aria-pressed", String(btn.dataset.themeMode === mode));
   });
@@ -1029,11 +999,11 @@ themeSeg.addEventListener("click", e => {
   const r = btn.getBoundingClientRect();
   const origin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   if (mode === "auto"){
-    localStorage.removeItem("sdabnovel-theme");
+    appStorage.removeItem("sdabnovel-theme");
     setTheme(systemTheme.matches, false, origin);
   } else {
     // persist before the transition run so the segment paints correctly
-    localStorage.setItem("sdabnovel-theme", mode);
+    appStorage.setItem("sdabnovel-theme", mode);
     setTheme(mode === "dark", false, origin);
   }
   paintThemeSeg();
@@ -1066,11 +1036,11 @@ document.getElementById("setList").addEventListener("click", e => {
     return;
   }
   const key = row.dataset.clear;
-  localStorage.removeItem(CLEAR_KEYS[key]);
+  appStorage.removeItem(CLEAR_KEYS[key]);
   if (key === "progress"){
-    localStorage.removeItem("sdabnovel-player");
+    appStorage.removeItem("sdabnovel-player");
     /* the day log is the listening story itself, so a reset clears it too */
-    try { localStorage.removeItem(DAYS_KEY); } catch {}
+    try { appStorage.removeItem(DAYS_KEY); } catch {}
     listenBuf = 0;
     stopEngine();
     keepAwake(false);
@@ -1150,7 +1120,7 @@ const GOAL_KEY = "sdabnovel-goal";
 const GOALS = [15, 30, 60, 0];
 function readDays(){
   try {
-    const m = JSON.parse(localStorage.getItem(DAYS_KEY) || "{}");
+    const m = JSON.parse(appStorage.getItem(DAYS_KEY) || "{}");
     return m && typeof m === "object" ? m : {};
   } catch { return {}; }
 }
@@ -1159,7 +1129,7 @@ function dayKey(t = Date.now()){
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 function readGoal(){
-  const raw = localStorage.getItem(GOAL_KEY);
+  const raw = appStorage.getItem(GOAL_KEY);
   if (raw == null) return 30;
   const v = Number(raw);
   return Number.isFinite(v) && v >= 0 ? v : 30;
@@ -1175,10 +1145,10 @@ function flushListened(){
   const k = dayKey();
   days[k] = Math.round((days[k] || 0) + listenBuf);
   listenBuf = 0;
-  try { localStorage.setItem(DAYS_KEY, JSON.stringify(days)); } catch {}
+  try { appStorage.setItem(DAYS_KEY, JSON.stringify(days)); } catch {}
   if (currentView === "library") paintLibUser();
 }
-window.addEventListener("pagehide", flushListened);
+window.addEventListener("pagehide", () => {flushListened();if(player?.playing)savePlayer();void backend.flush().catch(()=>{});});
 function streakOf(days){
   const d = new Date();
   if (!((days[dayKey(d.getTime())] || 0) > 0)) d.setDate(d.getDate() - 1);
@@ -1204,7 +1174,7 @@ function bestStreak(days){
 const LV_MIN = 30; /* one level per half hour of listening */
 const NAME_KEY = "sdabnovel-name";
 function readName(){
-  const v = (localStorage.getItem(NAME_KEY) || "").trim().slice(0, 24);
+  const v = (appStorage.getItem(NAME_KEY) || "").trim().slice(0, 24);
   return v || "Reader";
 }
 /* profile extras: cover ("art:<slug>" or an uploaded data URL), photo and bio */
@@ -1215,9 +1185,9 @@ const PROFILE_COVERS = ["the-god-eater", "renegade-immortal", "the-martial-unity
 function readProfile(){
   let cover = "", avatar = "", bio = "";
   try {
-    cover = localStorage.getItem(PROFILE_COVER_KEY) || "";
-    avatar = localStorage.getItem(PROFILE_AVATAR_KEY) || "";
-    bio = (localStorage.getItem(PROFILE_BIO_KEY) || "").trim();
+    cover = appStorage.getItem(PROFILE_COVER_KEY) || "";
+    avatar = appStorage.getItem(PROFILE_AVATAR_KEY) || "";
+    bio = (appStorage.getItem(PROFILE_BIO_KEY) || "").trim();
   } catch {}
   return { cover, avatar, bio };
 }
@@ -1275,12 +1245,12 @@ const top4Remove = document.getElementById("top4Remove");
 let top4Slot = -1;
 function readTop4(){
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(TOP4_KEY) || "null"); } catch {}
+  try { saved = JSON.parse(appStorage.getItem(TOP4_KEY) || "null"); } catch {}
   if (Array.isArray(saved)) return [0, 1, 2, 3].map(i => bySlug[saved[i]] ? saved[i] : "");
   return [...savedSlugs].filter(s => bySlug[s]).slice(0, 4).concat(["", "", "", ""]).slice(0, 4);
 }
 function writeTop4(list){
-  try { localStorage.setItem(TOP4_KEY, JSON.stringify(list)); } catch { announce("Storage is full, Top 4 not saved"); }
+  try { appStorage.setItem(TOP4_KEY, JSON.stringify(list)); } catch { announce("Storage is full, Top 4 not saved"); }
   paintTop4();
 }
 function paintTop4(){
@@ -1518,10 +1488,10 @@ function saveEditProfile(){
   const name = epDraft.name.trim().slice(0, 24);
   const bio = epDraft.bio.trim().slice(0, 80);
   try {
-    if (name) localStorage.setItem(NAME_KEY, name); else localStorage.removeItem(NAME_KEY);
-    if (bio) localStorage.setItem(PROFILE_BIO_KEY, bio); else localStorage.removeItem(PROFILE_BIO_KEY);
-    if (epDraft.cover) localStorage.setItem(PROFILE_COVER_KEY, epDraft.cover); else localStorage.removeItem(PROFILE_COVER_KEY);
-    if (epDraft.avatar) localStorage.setItem(PROFILE_AVATAR_KEY, epDraft.avatar); else localStorage.removeItem(PROFILE_AVATAR_KEY);
+    if (name) appStorage.setItem(NAME_KEY, name); else appStorage.removeItem(NAME_KEY);
+    if (bio) appStorage.setItem(PROFILE_BIO_KEY, bio); else appStorage.removeItem(PROFILE_BIO_KEY);
+    if (epDraft.cover) appStorage.setItem(PROFILE_COVER_KEY, epDraft.cover); else appStorage.removeItem(PROFILE_COVER_KEY);
+    if (epDraft.avatar) appStorage.setItem(PROFILE_AVATAR_KEY, epDraft.avatar); else appStorage.removeItem(PROFILE_AVATAR_KEY);
   } catch {
     announce("Storage is full, profile not saved");
     return;
@@ -1560,21 +1530,17 @@ editProfile.addEventListener("cancel", e => { e.preventDefault(); animateClose(e
 editProfile.addEventListener("close", () => { epDraft = null; });
 /* the display name lives here, not in a cloud: the monogram follows it */
 const setNameInput = document.getElementById("setName");
-setNameInput.value = localStorage.getItem(NAME_KEY) || "";
+setNameInput.value = appStorage.getItem(NAME_KEY) || "";
 setNameInput.addEventListener("input", () => {
   const v = setNameInput.value.trim().slice(0, 24);
   try {
-    if (v) localStorage.setItem(NAME_KEY, v);
-    else localStorage.removeItem(NAME_KEY);
+    if (v) appStorage.setItem(NAME_KEY, v);
+    else appStorage.removeItem(NAME_KEY);
   } catch {}
   paintLibUser();
 });
 
-/* ---------- profile sign-in (local one-tap session) ----------
-   There is no auth server and no credential form: Sign in creates a local
-   profile session on this device and reveals the existing Profile account. */
-const ACCOUNT_KEY = "sdabnovel-account";
-const SESSION_KEY = "sdabnovel-session";
+/* ---------- authenticated account ---------- */
 const profileSignin = document.getElementById("profileSignin");
 const signinPosters = document.getElementById("signinPosters");
 function buildSigninPosters(){
@@ -1615,18 +1581,8 @@ const signinTitle = document.getElementById("signinTitle");
 const libEmail = document.getElementById("libEmail");
 const libNameEl = document.getElementById("libName");
 const libSignOut = document.getElementById("libSignOut");
-function readAccount(){
-  try {
-    const a = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || "null");
-    if (!a || typeof a !== "object") return null;
-    if (typeof a.email === "string" && a.email) return { email: a.email };
-    if (a.local === true) return { local: true };
-    return null;
-  } catch { return null; }
-}
-function hasSession(){
-  try { return localStorage.getItem(SESSION_KEY) === "1" && !!readAccount(); } catch { return false; }
-}
+function readAccount(){ return backend.user; }
+function hasSession(){ return !!backend.user; }
 function paintProfileGate(opts){
   const on = hasSession();
   if (profileSignin) profileSignin.hidden = on;
@@ -1649,25 +1605,26 @@ function showSigninError(msg){
   signinError.textContent = msg;
   signinError.hidden = !msg;
 }
-function submitSignin(e){
-  if (e) e.preventDefault();
+async function submitSignin(e){
+  e.preventDefault();
   showSigninError("");
-  try {
-    const account = { local: true, name: readName(), at: Date.now() };
-    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
-    localStorage.setItem(SESSION_KEY, "1");
-  } catch {
-    showSigninError("Storage is unavailable, could not sign in.");
-    return;
-  }
-  paintLibUser();
-  paintProfileGate({ focus: true });
-  announce("Signed in");
+  if (!backend.connected){ showSigninError("The account service is unavailable. Please reconnect and reload."); return; }
+  const email=document.getElementById("signinEmail").value.trim();
+  const password=document.getElementById("signinPassword").value;
+  const register=e.submitter?.id==="registerSubmit";
+  const buttons=signinForm.querySelectorAll("button");
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    await backend.signIn(email,password,register);
+    location.reload();
+  }catch(error){showSigninError(error.message);buttons.forEach(b=>b.disabled=false);}
 }
-function signOutProfile(){
-  try { localStorage.removeItem(SESSION_KEY); } catch {}
-  paintProfileGate({ focus: true });
-  announce("Signed out");
+async function signOutProfile(){
+  libSignOut.disabled=true;
+  if(player?.playing)setPlaying(false);
+  flushListened();
+  try{ await backend.signOut(); location.reload(); }
+  catch(error){showToast("Could not sign out: "+error.message);libSignOut.disabled=false;}
 }
 if (signinForm){
   signinForm.addEventListener("submit", submitSignin);
@@ -1787,47 +1744,36 @@ function renderCommunityTrends(){
     commTrends.appendChild(li);
   });
 }
-function renderCommunity(){
+async function renderCommunity(){
   renderCommunityTrends();
-  if (!commFeed || commFeed.children.length) return;
-  commFeed.innerHTML = COMMUNITY_FEED.map((slug, i) => {
-    const b = bySlug[slug];
-    if (!b) return "";
-    const reader = COMMUNITY_READERS[hashStr(slug + "r") % COMMUNITY_READERS.length];
-    const when = COMMUNITY_WHEN[(hashStr(slug + "w") + i) % COMMUNITY_WHEN.length];
-    const likes = 18 + hashStr(slug + "l") % 920;
-    const replies = 2 + hashStr(slug + "c") % 58;
-    const initial = Array.from(reader)[0].toUpperCase();
-    return `<li>
-      <button class="comm-post" type="button" data-slug="${slug}" style="--aura:${b.c}" aria-label="Reader note on ${b.t} by ${b.a} from ${reader} — open details">
-        <span class="comm-top">
-          <span class="comm-ava" aria-hidden="true">${initial}</span>
-          <span class="comm-who"><strong>${reader}</strong><small>${when}</small></span>
-        </span>
-        <span class="comm-quote">“${quoteFor(slug)}”</span>
-        <span class="comm-foot">
-          <span class="comm-book"><span class="comm-cover"><img src="${C}${slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span><span class="comm-book-name"><strong>${b.t}</strong><small>${b.a}</small></span></span>
-          <span class="comm-acts" aria-hidden="true"><span>${likes} likes</span><span>${replies} replies</span></span>
-        </span>
-      </button>
-    </li>`;
-  }).join("");
-  commFeed.querySelectorAll(".comm-post").forEach(el => {
-    el.addEventListener("click", () => openDrawer(bySlug[el.dataset.slug]));
-  });
+  if(!commFeed)return;
+  commFeed.replaceChildren();
+  try{
+    const result=await backend.request("/api/community");
+    if(!result.comments.length){const li=document.createElement("li");li.textContent="No reader comments yet. Open a book to start the discussion.";commFeed.append(li);return;}
+    for(const comment of result.comments){
+      const b=bySlug[comment.slug];if(!b)continue;
+      const li=document.createElement("li"),btn=document.createElement("button");
+      btn.className="comm-post";btn.type="button";btn.dataset.slug=b.slug;
+      const author=document.createElement("strong");author.textContent=comment.n||"Reader";
+      const text=document.createElement("span");text.className="comm-quote";text.textContent=comment.t;
+      const book=document.createElement("small");book.textContent=b.t+" · "+agoFrom(comment.at);
+      btn.append(author,text,book);btn.addEventListener("click",()=>openDrawer(b));li.append(btn);commFeed.append(li);
+    }
+  }catch{const li=document.createElement("li");li.textContent="Community is unavailable offline.";commFeed.append(li);}
 }
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
 function readRecentBooks(){
   try {
-    const arr = JSON.parse(localStorage.getItem(RECENT_BOOKS_KEY) || "[]");
+    const arr = JSON.parse(appStorage.getItem(RECENT_BOOKS_KEY) || "[]");
     return Array.isArray(arr) ? arr.filter(s => bySlug[s]).slice(0, 6) : [];
   } catch { return []; }
 }
 function rememberOpened(slug){
   if (!bySlug[slug]) return;
   const list = [slug, ...readRecentBooks().filter(s => s !== slug)].slice(0, 6);
-  try { localStorage.setItem(RECENT_BOOKS_KEY, JSON.stringify(list)); } catch {}
+  try { appStorage.setItem(RECENT_BOOKS_KEY, JSON.stringify(list)); } catch {}
 }
 
 const recentSec = document.getElementById("recentSec");
@@ -1868,7 +1814,7 @@ function renderHomeRows(){
   moreSig = sig;
   const more = seed
     ? books.filter(x => x.slug !== seed.slug && x.tags.some(t => seed.tags.includes(t)))
-        .sort((a, b) => sampleStats(b).listensN - sampleStats(a).listensN)
+        .sort((a, b) => catalogStats(b).listensN - catalogStats(a).listensN)
         .slice(0, 8)
     : [];
   moreSec.hidden = more.length === 0;
@@ -1892,14 +1838,14 @@ function coverCard(b, s){
   el.innerHTML = `
     <span class="cover-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
     <span class="cover-title">${b.t}</span>
-    <span class="cover-update">${s.newCh} new chapters</span>`;
+    <span class="cover-update">${s.newCh} available chapters</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
 
 function buildShelves(){
   if (!freshRail) return;
-  const shelf = books.map(b => ({ b, s: sampleStats(b) }));
+  const shelf = books.map(b => ({ b, s: catalogStats(b) }));
   /* latest updates: up to ten fresh cards, led by one from each lead shelf so
      a single category never fills the rail */
   const fresh = shelf.filter(x => x.s.fresh <= 2).sort((a, b) => a.s.fresh - b.s.fresh || b.s.listensN - a.s.listensN);
@@ -1936,12 +1882,12 @@ function recentRowCard(b){
 }
 
 /* ---------- discovery: the weekly chart ----------
-   Ranks by the same sample listens the details sheets show. */
+   Ranks by recorded listens the details sheets show. */
 const topList = document.getElementById("topList");
 
 function buildDiscovery(){
   const ranked = books
-    .map(b => ({ b, s: sampleStats(b) }))
+    .map(b => ({ b, s: catalogStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 10);
   topList.innerHTML = ranked.map(({ b, s }, i) => `
@@ -2024,7 +1970,7 @@ function featureCard(c){
     <span class="feature-art" aria-hidden="true">${art}</span>
     <span class="feature-title">${c.title}</span>
     <span class="feature-blurb">${c.blurb}</span>
-    <span class="feature-foot"><span>${c.slugs.length} books, ${fmtTotal(collectionTotal(c))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
+    <span class="feature-foot"><span>${c.slugs.length} books, ${collectionTotal(c)>0?fmtTotal(collectionTotal(c)):"No audio yet"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
   el.addEventListener("click", () => openCollection(c));
   return el;
 }
@@ -2036,7 +1982,7 @@ function buildFeatured(){
 }
 
 function openCollection(c){
-  collectionKicker.textContent = c.slugs.length + " books, " + fmtTotal(collectionTotal(c));
+  collectionKicker.textContent = c.slugs.length + " books, " + (collectionTotal(c)>0?fmtTotal(collectionTotal(c)):"No audio yet");
   collectionTitle.textContent = c.title;
   collectionBlurb.textContent = c.blurb;
   collectionList.innerHTML = "";
@@ -2049,7 +1995,7 @@ function openCollection(c){
     row.setAttribute("aria-label", b.t + " by " + b.a + " — open details");
     row.innerHTML = `
       <span class="collection-art"><img src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="collection-main"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}, ${fmtTotal(metaFor(slug).total)}</small></span>
+      <span class="collection-main"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}, ${chapterMedia(slug).length?fmtTotal(metaFor(slug).total):"Audio unavailable"}</small></span>
       <svg class="collection-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
     row.addEventListener("click", () => {
       closeSheet(collectionSheet);
@@ -2196,15 +2142,15 @@ function renderSearch(){
 const RECENT_KEY = "sdabnovel-recent";
 function readRecent(){
   try {
-    const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    const arr = JSON.parse(appStorage.getItem(RECENT_KEY) || "[]");
     return Array.isArray(arr) ? arr.filter(x => typeof x === "string").slice(0, 5) : [];
   } catch { return []; }
 }
 function rememberQuery(q){
-  const s = q.trim();
+  const s = q.trim().slice(0,120);
   if (!s) return;
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([s, ...readRecent().filter(x => x !== s)].slice(0, 5)));
+    appStorage.setItem(RECENT_KEY, JSON.stringify([s, ...readRecent().filter(x => x !== s)].slice(0, 5)));
   } catch {}
 }
 
@@ -2277,7 +2223,7 @@ function renderSearchEmpty(){
     clear.className = "text-btn recent-clear";
     clear.textContent = "Clear";
     clear.addEventListener("click", () => {
-      try { localStorage.removeItem(RECENT_KEY); } catch {}
+      try { appStorage.removeItem(RECENT_KEY); } catch {}
       renderSearch();
       searchInput.focus();
     });
@@ -2368,6 +2314,7 @@ async function copyBookLink(slug){
   }
 }
 function bookmarkChapterAt(slug, no){
+  if(!chapterMedia(slug).length){showToast("No available chapter to bookmark.");return;}
   const meta = metaFor(slug);
   const ch = meta.chapters[no - 1];
   if (!ch) return;
@@ -2466,9 +2413,7 @@ function watchImages(){
   }).observe(document.body, { childList: true, subtree: true });
 }
 
-/* ---------- demo playback ----------
-   Everything here is simulated for the demo and labelled as such in the UI.
-   No audio file exists; the timeline is deterministic per book. */
+/* ---------- media playback ---------- */
 const PLAYER_KEY = "sdabnovel-player";
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -2480,20 +2425,16 @@ function hashStr(s){
 const metaCache = new Map();
 function metaFor(slug){
   if (metaCache.has(slug)) return metaCache.get(slug);
-  const b = bySlug[slug];
-  const total = b && Number.isFinite(b.mins) ? Math.round(b.mins * 60) : 5 * 3600 + (hashStr(slug + "dur") % (4 * 3600));
-  const titles = chaptersFor(slug);
-  const raw = titles.map((_, i) => 1 + (hashStr(slug + "c" + i) % 1000) / 1000);
-  const sum = raw.reduce((a, b) => a + b, 0);
-  let acc = 0;
-  const list = titles.map((t, i) => {
-    const dur = i === titles.length - 1 ? total - acc : Math.round(raw[i] / sum * total);
-    const ch = { no: i + 1, t, start: acc, dur };
-    acc += dur;
-    return ch;
-  });
-  const meta = { total: acc, chapters: list };
-  metaCache.set(slug, meta);
+  const actual = chapterMedia(slug);
+  if (actual.length){
+    let acc = 0;
+    const chapters = actual.map(c=>{const item={no:c.no,t:c.title,start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText};acc+=c.duration;return item;});
+    const meta={total:acc,chapters};
+    metaCache.set(slug,meta);
+    return meta;
+  }
+  const meta={total:0,chapters:[{no:1,t:"Not yet available",start:0,dur:0}]};
+  metaCache.set(slug,meta);
   return meta;
 }
 function fmt(sec){
@@ -2544,8 +2485,8 @@ function activeChapter(meta){
 
 let player = (() => {
   try {
-    const p = JSON.parse(localStorage.getItem(PLAYER_KEY) || "null");
-    if (p && bySlug[p.slug] && Number.isFinite(p.pos)){
+    const p = JSON.parse(appStorage.getItem(PLAYER_KEY) || "null");
+    if (p && bySlug[p.slug] && chapterMedia(p.slug).length && Number.isFinite(p.pos)){
       const meta = metaFor(p.slug);
       const ch = savedChapter(meta, p);
       return { slug: p.slug, ch: ch.no, pos: Math.min(ch.start + ch.dur, Math.max(ch.start, p.pos)), speed: p.speed || 1, playing: false };
@@ -2556,97 +2497,103 @@ let player = (() => {
 const PROGRESS_KEY = "sdabnovel-progress";
 function readProgress(){
   try {
-    const m = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}");
-    return m && typeof m === "object" ? m : {};
+    const m = JSON.parse(appStorage.getItem(PROGRESS_KEY) || "{}");
+    return m && typeof m === "object" ? Object.fromEntries(Object.entries(m).filter(([slug])=>chapterMedia(slug).length)) : {};
   } catch { return {}; }
 }
 function writeProgress(slug, pos, speed, ch){
   const m = readProgress();
   m[slug] = { pos, speed, ch, updated: Date.now() };
-  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(m)); } catch {}
+  try { appStorage.setItem(PROGRESS_KEY, JSON.stringify(m)); } catch {}
 }
 function savePlayer(){
   if (!player) return;
-  try { localStorage.setItem(PLAYER_KEY, JSON.stringify({ slug: player.slug, ch: player.ch, pos: player.pos, speed: player.speed })); } catch {}
+  try { appStorage.setItem(PLAYER_KEY, JSON.stringify({ slug: player.slug, ch: player.ch, pos: player.pos, speed: player.speed })); } catch {}
   writeProgress(player.slug, player.pos, player.speed, player.ch);
   flushListened();
 }
 
-/* one clock for the demo: rAF while visible, a 1s interval while hidden —
-   both advance by wall-clock delta, and nothing runs when paused */
-let engineId = 0;
-let hiddenId = 0;
-let engineLast = 0;
-let clockLast = 0;
-let saveLast = 0;
-
+/* Native audio is authoritative; animation only paints its actual position. */
+let engineId=0,hiddenId=0,engineLast=0,clockLast=0,saveLast=0;
+const audio=new Audio();
+audio.preload="metadata";
+let audioKey="",audioAttempt=0,lastMediaTime=0,seekPending=null;
+function activeMedia(){
+  if(!player)return null;
+  const active=activeChapter();
+  return active.ch.audioUrl ? active : null;
+}
+function stopClock(){
+  if(engineId)cancelAnimationFrame(engineId);
+  engineId=0;
+  if(hiddenId)clearInterval(hiddenId);
+  hiddenId=0;
+}
+function playbackError(message){
+  if(!player)return;
+  player.playing=false;
+  stopEngine();keepAwake(false);savePlayer();paintPlayer();showToast(message);
+}
+function finishChapter(){
+  if(!player||!player.playing)return;
+  const active=activeChapter();
+  player.pos=active.end;
+  player.playing=false;
+  stopEngine();savePlayer();paintPlayer();keepAwake(false);
+  announce("Chapter "+active.ch.no+" finished");
+}
+function applyMediaSeek(seconds){
+  seekPending=Math.max(0,seconds);
+  if(audio.readyState>=1){
+    try{ audio.currentTime=Math.min(seekPending,Number.isFinite(audio.duration)?audio.duration:seekPending);lastMediaTime=audio.currentTime;seekPending=null; }catch{}
+  }
+}
+audio.addEventListener("loadedmetadata",()=>{if(seekPending!==null)applyMediaSeek(seekPending);});
+audio.addEventListener("ended",finishChapter);
+audio.addEventListener("error",()=>{if(player?.playing)playbackError("Audio could not load. Try again.");});
 function advance(now){
-  const dt = Math.min(3600, Math.max(0, (now - engineLast) / 1000));
-  engineLast = now;
-  if (!player || !player.playing) return false;
-  if (timerEnd && Date.now() >= timerEnd){
-    timerEnd = 0;
-    player.playing = false;
-    savePlayer();
-    paintPlayer();
-    announce("Sleep timer ended");
-    return false;
+  if(!player||!player.playing)return false;
+  if(timerEnd&&Date.now()>=timerEnd){timerEnd=0;setPlaying(false);announce("Sleep timer ended");return false;}
+  const active=activeMedia();
+  if(!active)return false;
+  const t=audio.currentTime;
+  if(seekPending===null&&!scrubbing&&audio.readyState>=2){
+    const delta=t-lastMediaTime;
+    if(!audio.paused&&!audio.seeking&&delta>0&&delta<=5*player.speed)addListened(delta/player.speed);
+    lastMediaTime=t;
+    player.pos=Math.min(active.end,active.start+t);
   }
-  const meta = metaFor(player.slug);
-  const active = activeChapter(meta);
-  player.pos = Math.min(active.end, player.pos + dt * player.speed);
-  addListened(dt);
-  if (player.pos >= active.end - .0001){
-    player.pos = active.end;
-    player.playing = false;
-    savePlayer();
-    paintPlayer();
-    keepAwake(false);
-    announce(`Chapter ${active.ch.no} finished`);
-    return false;
-  }
+  if(audio.ended){finishChapter();return false;}
   paintProgress();
-  if (now - clockLast >= 250){ clockLast = now; paintClock(); }
-  if (now - saveLast >= 2000){ saveLast = now; savePlayer(); }
+  if(now-clockLast>=250){clockLast=now;paintClock();}
+  if(now-saveLast>=2000){saveLast=now;savePlayer();}
   return true;
 }
-function frame(now){
-  if (!advance(now)){ engineId = 0; return; }
-  engineId = requestAnimationFrame(frame);
+function frame(now){if(!advance(now)){engineId=0;return;}engineId=requestAnimationFrame(frame);}
+function startClock(){
+  stopClock();clockLast=0;saveLast=performance.now();engineLast=saveLast;
+  if(document.hidden)hiddenId=setInterval(()=>{if(!advance(performance.now()))stopClock();},500);
+  else engineId=requestAnimationFrame(frame);
 }
 function startEngine(){
-  if (!player || !player.playing) return;
-  engineLast = performance.now();
-  clockLast = 0;
-  saveLast = 0;
-  if (document.hidden){
-    if (hiddenId) return;
-    hiddenId = setInterval(() => {
-      if (!advance(performance.now())) stopEngine();
-    }, 1000);
-  } else if (!engineId){
-    engineId = requestAnimationFrame(frame);
+  if(!player?.playing)return;
+  const active=activeMedia();
+  if(!active){playbackError("Audio is not available for this title yet.");return;}
+  const key=player.slug+":"+active.ch.no;
+  const attempt=++audioAttempt;
+  if(key!==audioKey){
+    audio.pause();audioKey=key;audio.src=active.ch.audioUrl;lastMediaTime=0;
   }
+  audio.playbackRate=player.speed;
+  applyMediaSeek(player.pos-active.start);
+  audio.play().then(()=>{
+    if(attempt!==audioAttempt||!player?.playing)return;
+    startClock();
+    if(backend.user)void backend.request("/api/books/"+player.slug+"/listens",{method:"POST",data:{chapter:player.ch}}).catch(()=>{});
+  }).catch(()=>{if(attempt===audioAttempt&&player?.playing)playbackError("Playback could not start. Tap play to retry.");});
 }
-function stopEngine(){
-  if (engineId) cancelAnimationFrame(engineId);
-  engineId = 0;
-  if (hiddenId) clearInterval(hiddenId);
-  hiddenId = 0;
-}
-document.addEventListener("visibilitychange", () => {
-  engineLast = performance.now();
-  if (!player || !player.playing){ stopEngine(); return; }
-  if (document.hidden){
-    if (engineId) cancelAnimationFrame(engineId);
-    engineId = 0;
-    if (!hiddenId) hiddenId = setInterval(() => { if (!advance(performance.now())) stopEngine(); }, 1000);
-  } else {
-    if (hiddenId) clearInterval(hiddenId);
-    hiddenId = 0;
-    if (!engineId) engineId = requestAnimationFrame(frame);
-  }
-});
+function stopEngine(){audioAttempt++;stopClock();audio.pause();}
+document.addEventListener("visibilitychange",()=>{if(player?.playing&&!audio.paused)startClock();else stopClock();});
 
 const playerEl = document.getElementById("player");
 const playerOpen = document.getElementById("playerOpen");
@@ -2697,12 +2644,12 @@ const tocMeta = document.getElementById("tocMeta");
 const BOOKMARKS_KEY = "sdabnovel-bookmarks";
 function readBookmarks(){
   try {
-    const m = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "{}");
+    const m = JSON.parse(appStorage.getItem(BOOKMARKS_KEY) || "{}");
     return m && typeof m === "object" ? m : {};
   } catch { return {}; }
 }
 function writeBookmarks(m){
-  try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(m)); } catch {}
+  try { appStorage.setItem(BOOKMARKS_KEY, JSON.stringify(m)); } catch {}
 }
 const bmList = document.getElementById("bmList");
 const tocBookmark = document.getElementById("tocBookmark");
@@ -2767,9 +2714,11 @@ let scrubbing = false;
 let timerMin = 0;
 let timerEnd = 0;
 
-function startDemo(slug, chNo, resume){
+function startPlayback(slug, chNo, resume){
   const b = bySlug[slug];
   if (!b) return;
+  if (!chapterMedia(slug).length){showToast("Audio not available yet. Licensed narration must be added.");return;}
+  stopEngine();
   const meta = metaFor(slug);
   const requested = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
   const same = player && player.slug === slug;
@@ -2813,7 +2762,7 @@ function setPlaying(on){
 }
 function togglePlay(){ if (player) setPlaying(!player.playing); }
 
-/* keep the screen awake while the demo "plays", like a real audiobook app */
+/* keep the screen awake while narration plays */
 let wakeLock = null;
 async function keepAwake(on){
   if (!("wakeLock" in navigator)) return;
@@ -2835,6 +2784,7 @@ function seek(pos, light){
   const meta = metaFor(player.slug);
   const active = activeChapter(meta);
   player.pos = Math.max(active.start, Math.min(active.end, pos));
+  if(audioKey===player.slug+":"+active.ch.no)applyMediaSeek(player.pos-active.start);
   if (light){ paintProgress(); paintClock(); return; }
   savePlayer();
   paintPlayer();
@@ -2845,6 +2795,8 @@ function goToChapter(no, pos, play){
   const meta = metaFor(player.slug);
   const idx = Math.min(meta.chapters.length - 1, Math.max(0, Math.round(no || 1) - 1));
   const target = meta.chapters[idx];
+  stopEngine();
+  player.playing=false;
   player.ch = target.no;
   player.pos = Math.min(target.start + target.dur, Math.max(target.start, Number.isFinite(pos) ? pos : target.start));
   if (play){
@@ -2912,11 +2864,12 @@ function paintPlayer(){
       setTimeout(() => np.classList.remove("is-turning"), 320);
     }
     setText(npLabel, `Chapter ${ch.no}, ${ch.t}`);
-    const quote = quoteFor(b.slug);
+    const quote = active.ch.hasText ? (transcripts.get(b.slug+":"+ch.no)||"Loading chapter text…") : "Chapter text is not available.";
+    if(active.ch.hasText&&!transcripts.has(b.slug+":"+ch.no))void loadTranscript(b.slug,ch.no).then(()=>{if(player?.slug===b.slug&&player.ch===ch.no)paintPlayer();}).catch(()=>{});
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
     if (npQuote) setText(npQuote, `“${quote}”`);
-    npPassageRead.style.setProperty("--read", pct.toFixed(2) + "%");
+    npPassageRead.style.setProperty("--read", "0%");
     npRange.max = String(Math.max(1, Math.round(active.dur)));
     if (!scrubbing) npRange.value = String(Math.round(elapsed));
     npRange.setAttribute("aria-valuetext", `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${ch.no}`);
@@ -2943,7 +2896,7 @@ function paintPlayer(){
         <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 8)}">
           <span class="np-ch-fill" aria-hidden="true"></span>
           <span class="np-ch-no">${c.no}</span>
-          <span class="np-ch-name">${c.t}</span>
+          <span class="np-ch-name">${escapeHTML(c.t)}</span>
           <span class="np-ch-dur">${fmt(c.dur)}</span>
         </button>`).join("");
       npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
@@ -3000,10 +2953,8 @@ function paintClock(){
   if (np.open){
     npPos.textContent = fmt(elapsed);
     npRange.setAttribute("aria-valuetext", `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${active.ch.no}`);
-    if (pageIdx === 1){
-      const rp = active.dur ? Math.min(100, Math.max(0, elapsed / active.dur * 100)) : 0;
-      npPassageRead.style.setProperty("--read", rp.toFixed(2) + "%");
-    }
+    // No word-level highlighting without timestamped narration metadata.
+    npPassageRead.style.setProperty("--read","0%");
     npTimerVal.textContent = timerEnd
       ? `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`
       : "Timer";
@@ -4405,7 +4356,7 @@ function endPlayerSwipe(e){
 function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 0){
   const wasHidden = playerEl.hidden;
   setPlaying(false);
-  try { localStorage.removeItem(PLAYER_KEY); } catch {}
+  try { appStorage.removeItem(PLAYER_KEY); } catch {}
   player = null;
   paintedSlug = "";
   npShownCh = 0;
@@ -4888,6 +4839,7 @@ npSpeed.addEventListener("click", () => {
   if (!player) return;
   const i = SPEEDS.indexOf(player.speed);
   player.speed = SPEEDS[(i + 1) % SPEEDS.length];
+  audio.playbackRate=player.speed;
   savePlayer();
   paintPlayer();
   bumpValue(npSpeedVal);
@@ -4903,6 +4855,7 @@ function restorePlayer(){
 
 /* ---------- book details sheet ---------- */
 function resumeLine(slug){
+  if(!chapterMedia(slug).length)return "Audio not yet available";
   const saved = readProgress()[slug];
   if (!saved || !Number.isFinite(saved.pos)) return "Starts at Chapter 1";
   const pt = progressPoint(metaFor(slug), saved);
@@ -4914,16 +4867,7 @@ function relatedBooks(b){
   return books.filter(x => x.slug !== b.slug && x.tags.includes(b.tags[0])).slice(0, 3);
 }
 
-/* ---------- per-book comments (kept on this device) ---------- */
-const COMMENTS_KEY = "sdabnovel-comments";
-const COMMENT_SEEDS = [
-  "Picked this up on a whim and finished it in two nights.",
-  "The middle drags a little, but the payoff is worth it.",
-  "Listened to the sample twice before starting. Hooked.",
-  "The chapter titles alone made me want to read ahead.",
-  "Started this on my commute and now I look forward to the bus.",
-  "One of those books that stays with you after the last page."
-];
+/* ---------- shared book comments ---------- */
 function agoFrom(ms){
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
   if (s < 60) return "just now";
@@ -4936,60 +4880,18 @@ function agoFrom(ms){
   if (d < 7) return d + "d ago";
   return Math.round(d / 7) + "w ago";
 }
-function readAllComments(){
-  try {
-    const o = JSON.parse(localStorage.getItem(COMMENTS_KEY) || "{}");
-    return o && typeof o === "object" ? o : {};
-  } catch { return {}; }
+/* Counts come from actual authenticated playback starts, deduplicated per day. */
+function catalogStats(b){
+  const book=backendBooks.get(b.slug);
+  const listens=book?.listens||0;
+  return {rating:book?.rating==null?"—":Number(book.rating).toFixed(1),listensN:listens,listens:String(listens),fresh:book?.chapters?.length?0:7,newCh:book?.chapters?.length||0};
 }
-function seededBookComments(slug){
-  const h0 = hashStr(slug + "cm0");
-  const h1 = hashStr(slug + "cm1");
-  const i0 = h0 % COMMENT_SEEDS.length;
-  const i1 = (i0 + 1 + (h1 % (COMMENT_SEEDS.length - 1))) % COMMENT_SEEDS.length;
-  const n0 = (h0 >> 3) % COMMUNITY_READERS.length;
-  const n1 = (n0 + 1 + ((h1 >> 5) % (COMMUNITY_READERS.length - 1))) % COMMUNITY_READERS.length;
-  return [
-    { n: COMMUNITY_READERS[n0], t: COMMENT_SEEDS[i0], at: Date.now() - (30 + (h0 >> 6) % 2400) * 60000 },
-    { n: COMMUNITY_READERS[n1], t: COMMENT_SEEDS[i1], at: Date.now() - (10 + (h1 >> 7) % 600) * 60000 }
-  ];
-}
-function bookComments(slug){
-  const all = readAllComments();
-  if (Array.isArray(all[slug]) && all[slug].length) return all[slug];
-  return seededBookComments(slug);
-}
-function addBookComment(slug, entry){
-  const all = readAllComments();
-  const list = Array.isArray(all[slug]) && all[slug].length ? all[slug].slice() : seededBookComments(slug);
-  list.push(entry);
-  all[slug] = list;
-  try { localStorage.setItem(COMMENTS_KEY, JSON.stringify(all)); } catch {}
-  return list;
-}
-
-/* deterministic sample figures for the stat strip — labelled as such under the
-   actions; a slug always shows the same numbers */
-function sampleStats(b){
-  let h = 0;
-  for (const ch of b.slug) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  h = Math.abs(h);
-  const listensN = 12 + ((h >> 4) % 380) + ((h >> 9) % 10) / 10;
-  return {
-    rating: (9 + (h % 9) / 10).toFixed(1),
-    listensN,
-    listens: Math.round(listensN) + "K",
-    fresh: hashStr(b.slug + "fresh") % 7,
-    newCh: 1 + hashStr(b.slug + "upd") % 6
-  };
-}
-
 function renderSheet(b){
   const isSaved = savedSlugs.has(b.slug);
   inner.style.setProperty("--aura", b.c);
-  const stats = sampleStats(b);
-  const chapterList = chaptersFor(b.slug);
-  const synopsis = synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}. A full synopsis has not been added.`;
+  const stats = catalogStats(b);
+  const chapterList = chapterMedia(b.slug);
+  const synopsis = backendBooks.get(b.slug)?.description || synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}. A full synopsis has not been added.`;
   inner.innerHTML = `
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="sheet-tools">
@@ -5011,8 +4913,8 @@ function renderSheet(b){
         <p class="sheet-author">${b.a}</p>
       </div>
     </div>
-    <div class="sheet-stats" role="group" aria-label="Sample figures">
-      <div class="sheet-stat"><b>${stats.rating}</b><span>Rating</span></div>
+    <div class="sheet-stats" role="group" aria-label="Book statistics">
+      <div class="sheet-stat"><b id="bookRating">${stats.rating}</b><span>Rating / 10</span></div>
       <div class="sheet-stat"><b>${stats.listens}</b><span>Listens</span></div>
       <div class="sheet-stat"><b>${chapterList.length}</b><span>Chapters</span></div>
     </div>
@@ -5021,12 +4923,17 @@ function renderSheet(b){
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
         Listen
       </button>
-      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog" aria-label="Read sample">
+      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog" aria-label="Read chapter">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.4 5.4 8.3 5 6 5c-.9 0-1.7.1-2.5.3v13c.8-.2 1.6-.3 2.5-.3 2.3 0 4.4.4 6 1.5 1.6-1.1 3.7-1.5 6-1.5.9 0 1.7.1 2.5.3v-13c-.8-.2-1.6-.3-2.5-.3-2.3 0-4.4.4-6 1.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
         <span>Read</span>
       </button>
     </div>
     <p class="resume-note">${resumeLine(b.slug)}</p>
+    <form class="book-rating" id="bookRatingForm">
+      <label for="bookRatingSelect">Your rating</label>
+      <select id="bookRatingSelect" aria-label="Rating out of 10"><option value="">Choose</option>${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' / 10</option>').join("")}</select>
+      <button type="submit">Rate</button>
+    </form>
     <p class="blurb">${synopsis}</p>
     <section class="book-comments" aria-label="Comments">
       <h3 class="sub-head">Comments <span class="bc-count" id="bookCommentCount"></span></h3>
@@ -5043,7 +4950,9 @@ function renderSheet(b){
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
   inner.querySelector("#drawerRead").addEventListener("click", () => openReader(b.slug, currentChapterNo));
-  inner.querySelector("#drawerPlay").addEventListener("click", () => openChapterPicker(b));
+  const listenButton=inner.querySelector("#drawerPlay");
+  listenButton.addEventListener("click",()=>{if(chapterMedia(b.slug).length)openChapterPicker(b);else showToast("Audio is not available for this title yet.");});
+  if(!chapterMedia(b.slug).length){listenButton.setAttribute("aria-disabled","true");listenButton.textContent="Audio unavailable";}
   inner.querySelector("#drawerSave").addEventListener("click", () => {
     const nowSaved = toggleSaved(b.slug);
     const seal = inner.querySelector("#drawerSave");
@@ -5052,6 +4961,26 @@ function renderSheet(b){
       void seal.offsetWidth;
       seal.classList.add("is-stamping");
     }
+  });
+  const ratingForm=inner.querySelector("#bookRatingForm"),ratingSelect=inner.querySelector("#bookRatingSelect");
+  const ratingValue=inner.querySelector("#bookRating");
+  const paintRating=result=>{
+    if(!ratingForm.isConnected)return;
+    ratingValue.textContent=result.average==null?"—":Number(result.average).toFixed(1);
+    if(result.mine!=null)ratingSelect.value=String(result.mine);
+    const book=backendBooks.get(b.slug);if(book){book.rating=result.average;book.ratingCount=result.count;}
+  };
+  // GET rating includes the signed-in user's choice. Fetch with POST session
+  // state protection in the new worker; old workers are not used for mutations.
+  void backend.request("/api/books/"+b.slug+"/rating",{method:"POST",data:{}}).then(paintRating).catch(()=>{});
+  ratingForm.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(!backend.user){showToast("Sign in to rate a book.");return;}
+    const rating=Number(ratingSelect.value);
+    if(!rating){showToast("Select a rating from 1 to 10.");return;}
+    const button=ratingForm.querySelector("button");button.disabled=true;
+    try{paintRating(await backend.request("/api/books/"+b.slug+"/rating",{method:"PUT",data:{rating}}));showToast("Rating saved");}
+    catch(error){showToast(error.message);}finally{button.disabled=false;}
   });
   inner.querySelector("#drawerShare").addEventListener("click", async () => {
     const url = location.origin + location.pathname + "?book=" + encodeURIComponent(b.slug);
@@ -5112,7 +5041,7 @@ function renderSheet(b){
         row.classList.toggle("is-now", now);
         if (now) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
       });
-      startDemo(b.slug, currentChapterNo);
+      startPlayback(b.slug, currentChapterNo);
     });
   });
 
@@ -5137,8 +5066,8 @@ function renderSheet(b){
   const commentForm = inner.querySelector("#bookCommentForm");
   const commentInput = inner.querySelector("#bookCommentInput");
   if (commentList && commentForm && commentInput){
-    const paintComments = () => {
-      const list = bookComments(b.slug);
+    const paintComments = (list) => {
+      if(!commentList.isConnected)return;
       commentCount.textContent = String(list.length);
       commentList.innerHTML = "";
       list.forEach(c => {
@@ -5165,16 +5094,18 @@ function renderSheet(b){
         commentList.appendChild(row);
       });
     };
-    paintComments();
-    commentForm.addEventListener("submit", e => {
+    commentList.textContent="Loading comments…";
+    void backend.request("/api/books/"+b.slug+"/comments").then(result=>paintComments(result.comments)).catch(()=>{commentList.textContent="Comments unavailable.";});
+    commentForm.addEventListener("submit", async e => {
       e.preventDefault();
-      const text = commentInput.value.trim().slice(0, 240);
-      if (!text) return;
-      addBookComment(b.slug, { n: readName(), t: text, at: Date.now() });
-      commentInput.value = "";
-      paintComments();
-      announce("Comment posted");
-      navigator.vibrate?.(6);
+      const text=commentInput.value.trim();
+      if(!text)return;
+      if(!backend.user){showToast("Sign in to post a comment.");return;}
+      const send=commentForm.querySelector("button");send.disabled=true;
+      try{
+        const result=await backend.request("/api/books/"+b.slug+"/comments",{method:"POST",data:{text}});
+        commentInput.value="";paintComments(result.comments);announce("Comment posted");
+      }catch(error){showToast(error.message);}finally{send.disabled=false;}
     });
   }
 }
@@ -5185,14 +5116,14 @@ function buildTocRows(slug, pickMode){
     <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 8)}">
       <span class="np-ch-fill" aria-hidden="true"></span>
       <span class="np-ch-no">${c.no}</span>
-      <span class="np-ch-name">${c.t}</span>
+      <span class="np-ch-name">${escapeHTML(c.t)}</span>
       <span class="np-ch-dur">${fmt(c.dur)}</span>
     </button>`).join("");
   npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
     const no = +row.dataset.ch;
     if (pickMode){
       tocPickerSlug = null;
-      startDemo(slug, no, false);
+      startPlayback(slug, no, false);
       animateClose(toc);
       if (drawer.open) animateClose(drawer);
       openNpFromMini();
@@ -5696,7 +5627,7 @@ const shortQuotes = {
   "the-adventures-of-sherlock-holmes": "You see, but you do not observe.",
   "little-women": "I am not afraid of storms, for I am learning how to sail my ship."
 };
-function quoteFor(slug){ return shortQuotes[slug] || synopses[slug] || ""; }
+function quoteFor(slug){ return shortQuotes[slug] || backendBooks.get(slug)?.description || synopses[slug] || ""; }
 const shortsFeed = document.getElementById("shortsFeed");
 const shortTotal = document.getElementById("shortTotal");
 if (shortTotal) shortTotal.textContent = "of " + books.length;
@@ -5714,7 +5645,7 @@ function buildShort(slug, i){
     <div class="short-shade" aria-hidden="true"></div>
     <img class="short-art" src="${C}${b.slug}.webp" alt="" loading="lazy" decoding="async" width="480" height="640" />
     <div class="short-copy">
-      <p class="short-kicker">Sample narration</p>
+      <p class="short-kicker">${chapterMedia(b.slug).length?"Narration available":"Audio unavailable"}</p>
       <p class="short-quote">${quoteFor(b.slug)}</p>
       <button class="short-book" data-act="info" aria-label="${b.t} by ${b.a} — open details">
         <span class="short-book-meta"><strong>${b.t}</strong><small>${b.a}, ${b.tags[0]}</small></span>
@@ -5726,14 +5657,14 @@ function buildShort(slug, i){
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>
         <span class="act-label">${savedSlugs.has(b.slug) ? "Saved" : "Save"}</span>
       </button>
-      <button class="short-act" data-act="listen" aria-label="Play simulated audio for ${b.t}">
+      <button class="short-act" data-act="listen" aria-label="Play audio for ${b.t}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg></span>
         <span class="act-label">Listen</span>
       </button>
     </div>`;
 
   el.querySelector('[data-act="save"]').addEventListener("click", () => toggleSaved(b.slug));
-  el.querySelector('[data-act="listen"]').addEventListener("click", () => startDemo(b.slug, 1, true));
+  el.querySelector('[data-act="listen"]').addEventListener("click", () => startPlayback(b.slug, 1, true));
   el.querySelectorAll('[data-act="info"]').forEach(btn => btn.addEventListener("click", () => openDrawer(b)));
   if (savedSlugs.has(b.slug)) el.querySelector('[data-act="save"]').classList.add("is-saved");
   return el;
@@ -5859,7 +5790,7 @@ let readerBook = null, readerChNo = 1;
 function readReaderPrefs(){
   const fallback = themeRoot.classList.contains("theme-dark") ? "night" : "paper";
   try {
-    const p = JSON.parse(localStorage.getItem(READER_KEY) || "null") || {};
+    const p = JSON.parse(appStorage.getItem(READER_KEY) || "null") || {};
     return {
       theme: READER_THEMES.includes(p.theme) ? p.theme : fallback,
       size: [0, 1, 2].includes(p.size) ? p.size : 1
@@ -5874,20 +5805,40 @@ function paintReaderPrefs(){
   readerTheme.querySelectorAll("[data-rtheme]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.rtheme === readerPrefs.theme)));
 }
 function saveReaderPrefs(){
-  try { localStorage.setItem(READER_KEY, JSON.stringify(readerPrefs)); } catch {}
+  try { appStorage.setItem(READER_KEY, JSON.stringify(readerPrefs)); } catch {}
   paintReaderPrefs();
 }
+const transcripts=new Map();
+const transcriptPromises=new Map();
+async function loadTranscript(slug,no){
+  const key=slug+":"+no;
+  if(transcripts.has(key))return transcripts.get(key);
+  if(!transcriptPromises.has(key)){
+    transcriptPromises.set(key,backend.request("/api/text/"+slug+"/"+no).then(r=>{
+      transcripts.set(key,r.text);return r.text;
+    }).finally(()=>transcriptPromises.delete(key)));
+  }
+  try{return await transcriptPromises.get(key);}
+  catch{const errorText="Chapter text could not load. Reopen the reader when connected.";transcripts.set(key,errorText);return errorText;}
+}
 function renderReader(){
-  if (!readerBook) return;
-  const b = bySlug[readerBook];
-  const list = chaptersFor(b.slug);
-  readerChNo = Math.min(list.length, Math.max(1, readerChNo || 1));
-  readerRun.textContent = b.t;
-  readerChapter.textContent = "Chapter " + readerChNo;
-  readerChTitle.textContent = list[readerChNo - 1];
-  readerPassage.textContent = quoteFor(b.slug);
-  readerPos.textContent = "Chapter " + readerChNo + " of " + list.length;
-  readerScroll.scrollTop = 0;
+  if(!readerBook)return;
+  const b=bySlug[readerBook],slug=b.slug;
+  const list=chaptersFor(slug);
+  readerChNo=Math.min(list.length,Math.max(1,readerChNo||1));
+  const no=readerChNo;
+  readerRun.textContent=b.t;
+  readerChapter.textContent="Chapter "+no;
+  readerChTitle.textContent=list[no-1];
+  readerPos.textContent="Chapter "+no+" of "+list.length;
+  document.getElementById("readerPrev").disabled=no<=1;
+  document.getElementById("readerNext").disabled=no>=list.length;
+  readerScroll.scrollTop=0;
+  readerPassage.textContent="Chapter text is not available yet.";
+  if(chapterMedia(slug)[no-1]?.hasText){
+    readerPassage.textContent="Loading chapter…";
+    void loadTranscript(slug,no).then(text=>{if(readerBook===slug&&readerChNo===no)readerPassage.textContent=text;});
+  }
 }
 function openReader(slug, chNo){
   const b = bySlug[slug];
@@ -5902,6 +5853,8 @@ function openReader(slug, chNo){
   openSheet(reader);
   readerScroll.focus({ preventScroll: true });
 }
+document.getElementById("readerPrev").addEventListener("click",()=>{if(readerChNo>1){readerChNo--;renderReader();}});
+document.getElementById("readerNext").addEventListener("click",()=>{if(readerBook&&readerChNo<chaptersFor(readerBook).length){readerChNo++;renderReader();}});
 readerSize.addEventListener("click", e => {
   const btn = e.target.closest("[data-rsize]");
   if (!btn) return;
@@ -5925,9 +5878,10 @@ reader.addEventListener("click", e => { if (e.target === reader) animateClose(re
 document.getElementById("readerListen").addEventListener("click", () => {
   if (!readerBook) return;
   const b = bySlug[readerBook];
+  if (!chapterMedia(b.slug).length){showToast("Audio is not available yet.");return;}
   if (player && player.slug === b.slug && player.ch === (readerChNo || 1)) setPlaying(true);
   else if (player && player.slug === b.slug) goToChapter(readerChNo, metaFor(b.slug).chapters[(readerChNo || 1) - 1].start, true);
-  else startDemo(b.slug, readerChNo, false);
+  else startPlayback(b.slug, readerChNo, false);
   animateClose(reader);
   openNpFromMini();
 });
@@ -5974,7 +5928,7 @@ motionRow.addEventListener("click", () => {
     showToast("Your system already reduces motion");
     return;
   }
-  try { localStorage.setItem(MOTION_KEY, readMotionPref() ? "full" : "reduce"); } catch {}
+  try { appStorage.setItem(MOTION_KEY, readMotionPref() ? "full" : "reduce"); } catch {}
   reduceMotion = readMotionPref();
   paintMotion();
   if (np.open && !np.classList.contains("is-bar")) endMorph(true);
@@ -5982,6 +5936,7 @@ motionRow.addEventListener("click", () => {
 });
 paintMotion();
 
+window.addEventListener("sdab-sync-error",e=>showToast(e.detail));
 /* ---------- boot ---------- */
 watchImages();
 buildGenreTabs();
@@ -6014,7 +5969,8 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
   /* the shell itself loads fresh (see sw.js), so nothing here reloads the page:
      a reload fired from a worker taking over lands in the middle of whatever the
      user is doing and reads as the app blinking out */
-  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  const registerWorker=()=>navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if(document.readyState==="complete")registerWorker();else addEventListener("load",registerWorker);
   /* an installed reading app should not lose its shelf to storage pressure */
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
@@ -6099,7 +6055,7 @@ enableDragScroll(genreRail);
 if (new URLSearchParams(location.search).has("player")){
   window.__playerShot = 1;
   setTimeout(() => {
-    try { startDemo("renegade-immortal", 1, true); } catch (e) {}
+    try { startPlayback("lantern-at-dawn", 1, true); } catch (e) {}
     setTimeout(() => { try { openNp(); } catch (e) {} }, 250);
   }, 350);
 }

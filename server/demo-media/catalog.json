@@ -1,0 +1,19 @@
+[
+  {
+    "slug": "lantern-at-dawn",
+    "chapters": [
+      {
+        "title": "The bridge",
+        "duration": 19.069388,
+        "audio": "chapter-1.mp3",
+        "text": "chapter-1.txt"
+      },
+      {
+        "title": "The morning",
+        "duration": 15.595102,
+        "audio": "chapter-2.mp3",
+        "text": "chapter-2.txt"
+      }
+    ]
+  }
+]

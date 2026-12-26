@@ -9320,3 +9320,17 @@ body.view-home .home-search:hover{ background: transparent; }
   .search-sheet .search-results{ padding-inline: 16px; }
   .genre-index{ column-gap: 16px; }
 }
+
+/* Account forms retain the app's existing theme and button treatment. */
+.signin-field{display:grid;gap:6px;margin:0 0 14px;font-size:13px;font-weight:600;color:var(--ink)}
+.signin-field input{box-sizing:border-box;inline-size:100%;min-block-size:46px;padding:10px 14px;border:1px solid currentColor;border-radius:12px;background:transparent;color:var(--ink);font:inherit}
+.signin-field input:focus-visible,.signin-register:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.signin-register{display:block;width:100%;min-height:46px;margin-top:9px;border:1px solid currentColor;border-radius:999px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.signin-form button:disabled{opacity:.55;cursor:wait}
+.reader-passage{white-space:pre-wrap}
+
+.reader-nav{min-width:36px;min-height:36px;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font-size:22px;cursor:pointer}
+.reader-nav:disabled{opacity:.3;cursor:default}
+
+.book-rating{display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px;color:var(--ink)}
+.book-rating select,.book-rating button{min-height:34px;border:1px solid currentColor;border-radius:8px;background:transparent;color:var(--ink);font:inherit;padding:4px 8px}

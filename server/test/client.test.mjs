@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createApp} from '../index.mjs';
+import {createClient} from '../../api-client.mjs';
+
+test('client account state is isolated from guest state and confirmed across sessions',async t=>{
+ const server=createApp({dbPath:':memory:'});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const fetchOrig=globalThis.fetch;
+ const previous={window:globalThis.window,localStorage:globalThis.localStorage};
+ const guest=new Map([['sdabnovel-saved','["pride-and-prejudice"]']]);
+ let cookie='';
+ globalThis.window=new EventTarget();
+ globalThis.localStorage={getItem:k=>guest.get(k)??null,setItem:(k,v)=>guest.set(k,String(v)),removeItem:k=>guest.delete(k)};
+ globalThis.fetch=async(path,options={})=>{
+   const r=await fetchOrig(origin+path,{...options,headers:{...options.headers,Origin:origin,...(cookie?{Cookie:cookie}:{})}});
+   if(r.headers.has('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];
+   return r;
+ };
+ t.after(async()=>{globalThis.fetch=fetchOrig;globalThis.window=previous.window;globalThis.localStorage=previous.localStorage;await new Promise(r=>server.close(r));});
+ const before=await createClient();
+ assert.equal(before.connected,true);
+ assert.equal(before.storage.getItem('sdabnovel-saved'),'["pride-and-prejudice"]');
+ await before.signIn('sync@example.test','correct-password-123',true);
+ const signed=await createClient();
+ assert.equal(signed.user.email,'sync@example.test');
+ assert.equal(signed.storage.getItem('sdabnovel-saved'),null);
+ signed.storage.setItem('sdabnovel-saved','["lantern-at-dawn"]');
+ signed.storage.setItem('sdabnovel-name','Test Reader');
+ signed.storage.setItem('sdabnovel-theme','dark');
+ await signed.flush();
+ assert.equal(guest.get('sdabnovel-saved'),'["pride-and-prejudice"]');
+ assert.equal(guest.get('sdabnovel-theme'),'dark');
+ const next=await createClient();
+ assert.equal(next.storage.getItem('sdabnovel-saved'),'["lantern-at-dawn"]');
+ assert.equal(next.storage.getItem('sdabnovel-name'),'Test Reader');
+ await next.signOut();
+ const after=await createClient();
+ assert.equal(after.user,null);
+ assert.equal(after.storage.getItem('sdabnovel-saved'),'["pride-and-prejudice"]');
+});

@@ -1,0 +1,15 @@
+{
+  "name": "sdabnovel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "test": "node --test server/test/*.test.mjs",
+    "check": "node --check app.js && node --check api-client.mjs && node --check server/index.mjs && node --check sw.js",
+    "test:browser": "node server/test/browser-smoke.mjs"
+  }
+}
