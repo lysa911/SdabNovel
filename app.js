@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v300";
+const APP_VERSION = "v301";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -5960,6 +5960,9 @@ const walletDialog=document.getElementById("walletSheet");
 const walletStatus=document.getElementById("walletStatus");
 const walletBalance=document.getElementById("walletBalance");
 const headerCoins=document.getElementById("headerCoins");
+const heroCoins=document.getElementById("heroCoins");
+const headerWallet=document.getElementById("walletOpen");
+const heroWallet=document.getElementById("heroWalletOpen");
 const profileCoins=document.getElementById("profileCoins");
 const walletPackages=document.getElementById("walletPackages");
 const walletOrders=document.getElementById("walletOrders");
@@ -5967,7 +5970,10 @@ const walletHistory=document.getElementById("walletHistory");
 let walletData=null,walletRequest=0,topupBusy=false;
 const coinFormat=n=>Number(n).toLocaleString();
 function setBalance(n){
-  for(const node of [walletBalance,headerCoins,profileCoins])node.textContent=coinFormat(n)+" coins";
+  const value=coinFormat(n),label=value+" coins";
+  for(const node of [walletBalance,headerCoins,profileCoins])node.textContent=label;
+  heroCoins.textContent=value;
+  for(const button of [headerWallet,heroWallet])button.setAttribute("aria-label","Open wallet, "+label+" available");
 }
 function walletRow(parent,label,detail){
   const row=document.createElement("div");row.className="wallet-row";
@@ -5982,7 +5988,11 @@ function paintWallet(data){
   walletPackages.replaceChildren();
   for(const p of data.packages){
     const button=document.createElement("button");button.type="button";button.className="wallet-package";
-    button.textContent=coinFormat(p.coins)+" coins · $"+(p.amountCents/100).toFixed(2);
+    const icon=document.createElement("span");icon.className="wallet-coin";icon.setAttribute("aria-hidden","true");
+    const copy=document.createElement("span");copy.className="wallet-package-copy";
+    const count=document.createElement("strong");count.textContent=coinFormat(p.coins)+" coins";
+    const amount=document.createElement("small");amount.textContent="$"+(p.amountCents/100).toFixed(2);
+    copy.append(count,amount);button.append(icon,copy);
     button.disabled=!data.paymentsEnabled||topupBusy;
     button.addEventListener("click",()=>void createTopup(p));walletPackages.append(button);
   }
@@ -6063,7 +6073,8 @@ async function unlockContent(slug,no){
   })();
   unlockFlights.set(key,run);try{return await run;}finally{unlockFlights.delete(key);}
 }
-document.getElementById("walletOpen").addEventListener("click",openWallet);
+headerWallet.addEventListener("click",openWallet);
+heroWallet.addEventListener("click",openWallet);
 document.getElementById("profileWallet").addEventListener("click",openWallet);
 document.getElementById("walletClose").addEventListener("click",()=>closeSheet(walletDialog));
 document.getElementById("walletRefresh").addEventListener("click",()=>void refreshWallet().catch(()=>{}));
@@ -6071,7 +6082,11 @@ walletDialog.addEventListener("cancel",e=>{e.preventDefault();closeSheet(walletD
 walletDialog.addEventListener("click",e=>{if(e.target===walletDialog)closeSheet(walletDialog);});
 window.addEventListener("focus",()=>{if(backend.user)void refreshWallet().catch(()=>{});});
 if(backend.user)void refreshWallet().catch(()=>{});
-else headerCoins.textContent="Coins";
+else {
+  headerCoins.textContent="Coins";
+  heroCoins.textContent="—";
+  for(const button of [headerWallet,heroWallet])button.setAttribute("aria-label","Sign in to view your coin balance");
+}
 
 /* ---------- boot ---------- */
 watchImages();

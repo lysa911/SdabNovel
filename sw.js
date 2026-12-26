@@ -3,7 +3,7 @@
    deadline — a launch runs the build that is live now — and falls back to the
    precached copy when the network is slow or gone. Covers and icons are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v300";
+const CACHE = "sdabnovel-v301";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "api-client.mjs", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
@@ -54,6 +54,7 @@ const EXTRA = [
   "assets/icons/maskable-512-v2.png",
   "assets/icons/apple-touch-icon-v2.png",
   "assets/icons/brand.svg",
+  "assets/icons/sdab-mark.svg",
   "assets/icons/favicon.svg"
 ];
 

@@ -12,12 +12,42 @@ try{
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  await page.goto(origin+'/?view=profile');
+  // Mobile home: the overlay opens sign-in for a guest, then shows live
+  // account coins and opens the existing wallet rather than a decorative mock.
+  await page.goto(origin+'/?theme=light');
+  await page.locator('#heroWalletOpen').waitFor({state:'visible'});
+  assert.equal(await page.locator('#heroCoins').textContent(),'—');
+  assert.equal(await page.locator('#walletOpen').isVisible(),false);
+  await page.locator('#heroWalletOpen').click();
+  await page.locator('#signinEmail').waitFor({state:'visible'});
   await page.locator('#signinEmail').fill('smoke@example.test');
   await page.locator('#signinPassword').fill('smoke-password-12345');
   await page.locator('#registerSubmit').click();
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libEmail').textContent(),'smoke@example.test');
+  await page.waitForFunction(()=>document.getElementById('profileCoins').textContent==='0 coins');
+  await page.goto(origin+'/?theme=light');
+  await page.waitForFunction(()=>document.getElementById('heroCoins').textContent==='0');
+  assert.equal(await page.locator('#heroWalletOpen').getAttribute('aria-label'),'Open wallet, 0 coins available');
+  const coinMask=await page.locator('#heroWalletOpen .wallet-coin').evaluate(el=>getComputedStyle(el,'::after').maskImage);
+  assert.match(coinMask,/sdab-mark\.svg/);
+  for(const width of [320,390,810]){
+    await page.setViewportSize({width,height:844});
+    await page.locator('#heroWalletOpen').waitFor({state:'visible'});
+    assert.equal(await page.locator('#walletOpen').isVisible(),false);
+    const [widget,hero]=await Promise.all([page.locator('#heroWalletOpen').boundingBox(),page.locator('#trendSec').boundingBox()]);
+    assert(widget.x>=hero.x-1&&widget.y>=hero.y-1&&widget.x+widget.width<=hero.x+hero.width+1&&widget.y+widget.height<=hero.y+hero.height+1,'wallet widget stays inside hero');
+  }
+  await page.setViewportSize({width:1280,height:844});
+  await page.locator('#walletOpen').waitFor({state:'visible'});
+  assert.equal(await page.locator('#heroWalletOpen').isVisible(),false);
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#heroWalletOpen').click();
+  await page.locator('#walletSheet').waitFor({state:'visible'});
+  assert.equal(await page.locator('#walletBalance').textContent(),'0 coins');
+  await page.locator('#walletClose').click();
+  await page.locator('#walletSheet').waitFor({state:'hidden'});
+
   await page.goto(origin+'/?book=lantern-at-dawn');
   await page.locator('#bookDetailTitle').waitFor({state:'visible'});
   assert.equal(await page.locator('#bookDetailTitle').textContent(),'The Lantern at Dawn');
@@ -42,7 +72,7 @@ try{
   await page.locator('#libSignOut').click();
   await page.locator('#signinEmail').waitFor({state:'visible'});
   assert.deepEqual(errors,[]);
-  console.log('PASS: registration, saved library, comments, reader, native playback, progress and logout');
+  console.log('PASS: responsive coin widget, live wallet balance, registration, saved library, comments, reader, native playback, progress and logout');
 }finally{
   if(browser)await browser.close();
   await new Promise(resolve=>server.close(resolve));

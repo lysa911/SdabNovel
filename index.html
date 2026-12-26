@@ -62,7 +62,7 @@
     <button class="glyph-btn" id="barSearch" type="button" aria-label="Search" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg>
     </button>
-    <button class="wallet-pill" id="walletOpen" type="button" aria-haspopup="dialog"><span class="wallet-coin" aria-hidden="true">◉</span><span id="headerCoins">Coins</span></button>
+    <button class="wallet-pill" id="walletOpen" type="button" aria-label="Open coin wallet" aria-haspopup="dialog"><span class="wallet-coin" aria-hidden="true"></span><span id="headerCoins">Coins</span></button>
     <button class="glyph-btn" id="settingsBtn" aria-label="Settings" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg>
     </button>
@@ -75,6 +75,11 @@
     <section class="sec trend-sec" id="trendSec" aria-label="Trending novels">
       <div class="trend-deck" id="trendRail"></div>
       <div class="trend-dots" id="trendDots" aria-hidden="true"></div>
+      <button class="wallet-float" id="heroWalletOpen" type="button" aria-label="Open coin wallet" aria-haspopup="dialog">
+        <span class="wallet-coin" aria-hidden="true"></span>
+        <strong class="wallet-float-value" id="heroCoins">—</strong>
+        <span class="wallet-float-label">Coins</span>
+      </button>
     </section>
 
     <section class="sec" id="topSec" aria-labelledby="topTitle">
@@ -173,7 +178,7 @@
       <div class="me-stat"><b class="me-stat-v" id="libStreakDays">0d</b><span class="me-stat-k">Streak</span></div>
     </section>
 
-    <button type="button" class="wallet-profile" id="profileWallet"><span><small>Coin balance</small><strong id="profileCoins">Loading…</strong></span><span>Top up ›</span></button>
+    <button type="button" class="wallet-profile" id="profileWallet" aria-haspopup="dialog"><span class="wallet-profile-main"><span class="wallet-coin" aria-hidden="true"></span><span class="wallet-copy"><small>Coin balance</small><strong id="profileCoins">Loading…</strong></span></span><span class="wallet-topup-label">Top up ›</span></button>
     <section class="prof-top4" id="profTop4" aria-label="Top 4 books">
       <div class="prof-shelf-head">
         <h2 class="prof-h">Top 4</h2>
@@ -236,7 +241,7 @@
 <dialog class="sheet wallet-sheet" id="walletSheet" aria-labelledby="walletTitle">
   <div class="wallet-panel">
     <div class="wallet-heading"><h2 id="walletTitle">My wallet</h2><button type="button" id="walletClose" aria-label="Close wallet">×</button></div>
-    <div class="wallet-total"><span>Available balance</span><strong id="walletBalance">Loading…</strong></div>
+    <div class="wallet-total"><span class="wallet-coin" aria-hidden="true"></span><span class="wallet-copy"><small>Available balance</small><strong id="walletBalance">Loading…</strong></span></div>
     <p class="wallet-status" id="walletStatus" role="status">Loading wallet…</p>
     <h3>Top up</h3><div id="walletPackages" class="wallet-packages"></div>
     <div class="wallet-heading"><h3>Payment orders</h3><button type="button" id="walletRefresh">Refresh</button></div><div id="walletOrders" class="wallet-list"></div>
