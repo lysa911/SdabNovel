@@ -1,0 +1,83 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+const SLUG=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const fail=(message)=>Object.assign(new Error(message),{status:503});
+const isPrice=n=>Number.isInteger(n)&&n>=0&&n<=100000000;
+const clean=(s,max)=>typeof s==='string'&&s.trim()&&s.length<=max?s.trim():null;
+const idOf=x=>typeof x==='object'&&x?x.id:x;
+
+export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECTUS_READ_TOKEN,ttl=30000}={}){
+  if(!url&&!token)return null;
+  if(!url||!token)throw Error('DIRECTUS_URL and DIRECTUS_READ_TOKEN are both required');
+  const base=new URL(url);if(!['http:','https:'].includes(base.protocol)||base.username||base.password||base.search||base.hash)throw Error('Invalid Directus URL');
+  const endpoint=path=>base.href.replace(/\/$/,'')+path;
+  const request=(path,options={})=>fetch(endpoint(path),{...options,headers:{Authorization:'Bearer '+token,...options.headers},redirect:'error',signal:options.signal||AbortSignal.timeout(12000)});
+  async function list(collection,fields){
+    const result=[];const limit=250;
+    for(let offset=0;offset<150000;offset+=limit){
+      const query=new URLSearchParams({fields,limit:String(limit),offset:String(offset),sort:'id','filter[status][_eq]':'published'});
+      const r=await request('/items/'+collection+'?'+query);
+      if(!r.ok)throw fail('Content service unavailable');
+      const {data}=await r.json();if(!Array.isArray(data))throw fail('Invalid content response');
+      result.push(...data);if(data.length<limit)return result;
+    }
+    throw fail('Content limit reached');
+  }
+  let cache=null,expires=0,flight=null;
+  async function load(){
+    const [novels,chapters]=await Promise.all([list('sdab_novels','id,slug,title,author,description,tags,color,cover,book_price,status'),list('sdab_chapters','id,novel,number,title,duration,price,audio,has_text,status')]);
+    const books=new Map(),media=new Map(),covers=new Map(),byId=new Map();
+    for(const n of novels){
+      if(n.status!=='published'||typeof n.slug!=='string'||!SLUG.test(n.slug)||n.slug.length>140||n.slug==='lantern-at-dawn'||!clean(n.title,200)||!clean(n.author,200)||books.has(n.slug))continue;
+      const tags=Array.isArray(n.tags)?n.tags.map(t=>clean(t,60)).filter(Boolean).slice(0,12):[];
+      const book={slug:n.slug,t:n.title.trim(),a:n.author.trim(),description:clean(n.description,10000)||'',tags:tags.length?tags:['Fiction'],c:/^#[a-f0-9]{6}$/i.test(n.color)?n.color:'#685443',chapters:[],bookPrice:isPrice(n.book_price)?n.book_price:null,coverUrl:UUID.test(idOf(n.cover))?'/api/covers/'+n.slug:null};
+      books.set(n.slug,book);byId.set(n.id,book);
+      if(book.coverUrl)covers.set(n.slug,idOf(n.cover));
+    }
+    const grouped=new Map();
+    for(const c of chapters){
+      const book=byId.get(idOf(c.novel));if(!book||c.status!=='published'||!Number.isInteger(c.number)||c.number<1||c.number>10000||!clean(c.title,200)||!Number.isFinite(Number(c.duration))||Number(c.duration)<=0||Number(c.duration)>86400||!isPrice(c.price)||!UUID.test(idOf(c.audio)))continue;
+      if(!grouped.has(book.slug))grouped.set(book.slug,[]);
+      grouped.get(book.slug).push(c);
+    }
+    for(const book of books.values()){
+      const rows=(grouped.get(book.slug)||[]).sort((a,b)=>a.number-b.number);
+      // Only publish a contiguous chapter prefix, with immutable numbering.
+      for(let i=0;i<rows.length;i++){
+        const c=rows[i];if(c.number!==i+1||rows[i+1]?.number===c.number)break;
+        const key=book.slug+'/'+c.number;const hasText=c.has_text===true;
+        book.chapters.push({no:c.number,title:c.title.trim(),duration:Number(c.duration),price:c.price,audioUrl:'/api/media/'+key,hasText});
+        media.set(key,{asset:idOf(c.audio),chapterId:c.id,hasText});
+      }
+    }
+    return {books,media,covers};
+  }
+  async function refresh(){
+    if(cache&&Date.now()<expires)return cache;
+    if(!flight)flight=load().then(x=>{cache=x;expires=Date.now()+ttl;return x;}).catch(()=>{cache=null;throw fail('Content service unavailable. Try again shortly.');}).finally(()=>flight=null);
+    return flight;
+  }
+  async function stream(req,res,id,kind){
+    if(!UUID.test(id))throw fail('Invalid content file');
+    const headers={'Accept-Encoding':'identity',...(req.headers.range?{Range:req.headers.range}:{})};
+    const upstream=await request('/assets/'+id,{method:req.method,headers,signal:AbortSignal.timeout(300000)});
+    const type=(upstream.headers.get('content-type')||'').split(';')[0];
+    const allowed=kind==='cover'?['image/jpeg','image/png','image/webp','image/avif']:['audio/mpeg','audio/mp4','audio/x-m4a','audio/ogg','application/ogg','audio/wav','audio/x-wav','audio/wave'];
+    if(upstream.status===416){const range=upstream.headers.get('content-range');await upstream.body?.cancel();res.writeHead(416,range?{'Content-Range':range}:{});return res.end();}
+    if(![200,206].includes(upstream.status)||!allowed.includes(type)){await upstream.body?.cancel();throw fail('Content file unavailable');}
+    const output={'Content-Type':type,'Cache-Control':'private, no-store','Accept-Ranges':'bytes'};
+    for(const h of ['content-length','content-range'])if(upstream.headers.has(h))output[h]=upstream.headers.get(h);
+    res.writeHead(upstream.status,output);
+    if(req.method==='HEAD'||!upstream.body)return res.end();
+    await pipeline(Readable.fromWeb(upstream.body),res).catch(()=>res.destroy());
+  }
+  async function transcript(item){
+    if(!item.hasText)return null;
+    const r=await request('/items/sdab_chapters/'+encodeURIComponent(item.chapterId)+'?fields=transcript,status');
+    if(!r.ok)throw fail('Content service unavailable');
+    const {data}=await r.json();return data?.status==='published'?clean(data.transcript,1024*1024):null;
+  }
+  return {refresh,stream,transcript};
+}

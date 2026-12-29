@@ -3,12 +3,13 @@
    deadline — a launch runs the build that is live now — and falls back to the
    precached copy when the network is slow or gone. Covers and icons are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v297";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest"];
+const CACHE = "sdabnovel-v302";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "api-client.mjs", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
    a cold offline boot renders with real art */
 const EXTRA = [
+  "assets/covers/lantern-at-dawn.webp",
   "assets/covers/renegade-immortal.webp",
   "assets/covers/remarried-empress.webp",
   "assets/covers/my-vampire-system.webp",
@@ -53,6 +54,7 @@ const EXTRA = [
   "assets/icons/maskable-512-v2.png",
   "assets/icons/apple-touch-icon-v2.png",
   "assets/icons/brand.svg",
+  "assets/icons/sdab-mark.svg",
   "assets/icons/favicon.svg"
 ];
 
@@ -118,7 +120,7 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   const sameOrigin = url.origin === self.location.origin;
-  if (!sameOrigin) return;
+  if (!sameOrigin || url.pathname.startsWith("/api/")) return;
 
   const shell = request.mode === "navigate" || SHELL_PATHS.has(url.pathname);
   event.respondWith(shell ? shellResponse(request) : staleWhileRevalidate(request));

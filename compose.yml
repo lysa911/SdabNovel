@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: directus
+      POSTGRES_USER: directus
+      POSTGRES_PASSWORD: ${DIRECTUS_DB_PASSWORD:?set DIRECTUS_DB_PASSWORD}
+    volumes:
+      - directus-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U directus -d directus"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  directus:
+    image: directus/directus:${DIRECTUS_VERSION:-12.8.0}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8055:8055"
+    volumes:
+      - directus-uploads:/directus/uploads
+    environment:
+      SECRET: ${DIRECTUS_SECRET:?set DIRECTUS_SECRET}
+      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL:?set DIRECTUS_ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD:?set DIRECTUS_ADMIN_PASSWORD}
+      DB_CLIENT: pg
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: directus
+      DB_USER: directus
+      DB_PASSWORD: ${DIRECTUS_DB_PASSWORD:?set DIRECTUS_DB_PASSWORD}
+      PUBLIC_URL: ${DIRECTUS_PUBLIC_URL:-http://localhost:8055}
+      STORAGE_LOCATIONS: local
+      STORAGE_LOCAL_DRIVER: local
+      STORAGE_LOCAL_ROOT: /directus/uploads
+      FILES_MAX_UPLOAD_SIZE: "500mb"
+      MAX_PAYLOAD_SIZE: "2mb"
+      RATE_LIMITER_ENABLED: "true"
+      QUERY_LIMIT_MAX: 250
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - directus
+    ports:
+      - "127.0.0.1:4176:4176"
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4176
+      DB_PATH: /data/sdabnovel.sqlite
+      NODE_ENV: ${NODE_ENV:-development}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:4176}
+      DIRECTUS_URL: http://directus:8055
+      DIRECTUS_READ_TOKEN: ${DIRECTUS_READ_TOKEN:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+      PAYMENT_BRIDGE_URL: ${PAYMENT_BRIDGE_URL:-}
+      PAYMENT_BRIDGE_TOKEN: ${PAYMENT_BRIDGE_TOKEN:-}
+      COIN_PACKAGES: ${COIN_PACKAGES:-}
+      PAYWAY_PAYMENT_LINK: ${PAYWAY_PAYMENT_LINK:-}
+      PAYWAY_QR_ENABLED: "${PAYWAY_QR_ENABLED:-false}"
+      PAYMENT_BRIDGE_STATUS_URL: ${PAYMENT_BRIDGE_STATUS_URL:-}
+      PAYMENT_MERCHANT_ID: ${PAYMENT_MERCHANT_ID:-}
+      PAYWAY_MANUAL_ENABLED: "${PAYWAY_MANUAL_ENABLED:-false}"
+    volumes:
+      - app-data:/data
+volumes:
+  directus-db:
+  directus-uploads:
+  app-data:

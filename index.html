@@ -5,7 +5,7 @@
 <meta name="view-transition" content="same-origin" />
 <meta name="color-scheme" content="light dark" />
 <title>SdabNovel — Read and listen</title>
-<meta name="description" content="A reading app demo: 39 novels and classics, a personal shelf, listening history and sample narration." />
+<meta name="description" content="Audiobook and reading app with a personal shelf, accounts, and actual chapter playback." />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 <meta name="format-detection" content="telephone=no" />
 <meta name="application-name" content="SdabNovel" />
@@ -62,6 +62,7 @@
     <button class="glyph-btn" id="barSearch" type="button" aria-label="Search" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m15.8 15.8 4.4 4.4"/></svg>
     </button>
+    <button class="wallet-pill" id="walletOpen" type="button" aria-label="Open coin wallet" aria-haspopup="dialog"><span class="wallet-coin" aria-hidden="true"></span><span id="headerCoins">Coins</span></button>
     <button class="glyph-btn" id="settingsBtn" aria-label="Settings" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18.5 7H20M4 17h2.5M11 17h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></svg>
     </button>
@@ -74,6 +75,11 @@
     <section class="sec trend-sec" id="trendSec" aria-label="Trending novels">
       <div class="trend-deck" id="trendRail"></div>
       <div class="trend-dots" id="trendDots" aria-hidden="true"></div>
+      <button class="wallet-float" id="heroWalletOpen" type="button" aria-label="Open coin wallet" aria-haspopup="dialog">
+        <span class="wallet-coin" aria-hidden="true"></span>
+        <strong class="wallet-float-value" id="heroCoins">—</strong>
+        <span class="wallet-float-label">Coins</span>
+      </button>
     </section>
 
     <section class="sec" id="topSec" aria-labelledby="topTitle">
@@ -129,12 +135,15 @@
     <section class="signin" id="profileSignin" aria-labelledby="signinTitle" hidden>
       <div class="signin-inner">
         <h1 class="signin-title" id="signinTitle" tabindex="-1">Sign in</h1>
-        <p class="signin-lede">Keep your shelf, listening progress and Top 4 on this device.</p>
+        <p class="signin-lede">Sign in to sync your shelf, listening progress and Top 4 across devices.</p>
         <form class="signin-form" id="signinForm" novalidate>
+          <label class="signin-field">Email <input type="email" id="signinEmail" autocomplete="email" maxlength="254" required></label>
+          <label class="signin-field">Password <input type="password" id="signinPassword" autocomplete="current-password" minlength="12" maxlength="128" required></label>
           <p class="signin-error" id="signinError" role="alert" hidden></p>
           <button class="signin-submit" id="signinSubmit" type="submit">Sign in</button>
+          <button class="signin-register" id="registerSubmit" type="submit">Create account</button>
         </form>
-        <p class="signin-note">No password or email needed.</p>
+        <p class="signin-note">Use a password with at least 12 characters. Your signed-out shelf stays on this device.</p>
       </div>
     </section>
 
@@ -169,6 +178,7 @@
       <div class="me-stat"><b class="me-stat-v" id="libStreakDays">0d</b><span class="me-stat-k">Streak</span></div>
     </section>
 
+    <button type="button" class="wallet-profile" id="profileWallet" aria-haspopup="dialog"><span class="wallet-profile-main"><span class="wallet-coin" aria-hidden="true"></span><span class="wallet-copy"><small>Coin balance</small><strong id="profileCoins">Loading…</strong></span></span><span class="wallet-topup-label">Top up ›</span></button>
     <section class="prof-top4" id="profTop4" aria-label="Top 4 books">
       <div class="prof-shelf-head">
         <h2 class="prof-h">Top 4</h2>
@@ -228,6 +238,16 @@
   <div class="search-results" id="searchResults" role="listbox" aria-label="Search results"></div>
 </dialog>
 
+<dialog class="sheet wallet-sheet" id="walletSheet" aria-labelledby="walletTitle">
+  <div class="wallet-panel">
+    <div class="wallet-heading"><h2 id="walletTitle">My wallet</h2><button type="button" id="walletClose" aria-label="Close wallet">×</button></div>
+    <div class="wallet-total"><span class="wallet-coin" aria-hidden="true"></span><span class="wallet-copy"><small>Available balance</small><strong id="walletBalance">Loading…</strong></span></div>
+    <p class="wallet-status" id="walletStatus" role="status">Loading wallet…</p>
+    <h3>Top up</h3><div id="walletPackages" class="wallet-packages"></div>
+    <div class="wallet-heading"><h3>Payment orders</h3><button type="button" id="walletRefresh">Refresh</button></div><div id="walletOrders" class="wallet-list"></div>
+    <h3>Transaction history</h3><div id="walletHistory" class="wallet-list"></div>
+  </div>
+</dialog>
 <dialog class="sheet" id="drawer" aria-labelledby="bookDetailTitle"><div class="sheet-inner" id="drawerInner"></div></dialog>
 <div class="dr-scrim" id="drawerScrim" aria-hidden="true"></div>
 
@@ -328,7 +348,7 @@
       <div class="np-page" id="pageText" aria-label="Text" aria-hidden="true">
         <p class="np-label" id="npLabel"></p>
         <p class="np-passage" id="npPassage"><span class="np-passage-base" id="npPassageBase"></span><span class="np-passage-read" id="npPassageRead" aria-hidden="true"></span></p>
-        <p class="np-note">Sample narration</p>
+        <p class="np-note">Chapter narration</p>
       </div>
     </div>
     <h2 id="npTitle"></h2>
@@ -478,7 +498,7 @@
       <div class="set-row"><span>Version</span><small id="appVersion"></small></div>
     </div>
 
-    <p class="settings-note">Audio is simulated for this demo. Ratings and listens are sample figures.</p>
+    <p class="settings-note">Available narration plays real audio. Catalogue titles without licensed media cannot be played. Listen counts are authenticated chapter starts, not ratings.</p>
   </div>
 </dialog>
 
@@ -498,7 +518,7 @@
   </div>
 </dialog>
 
-<dialog class="sheet reader" id="reader" aria-label="Sample reader">
+<dialog class="sheet reader" id="reader" aria-label="Chapter reader">
   <div class="reader-inner">
     <header class="reader-bar">
       <button class="reader-btn" id="readerClose" type="button" aria-label="Close reader">
@@ -530,11 +550,13 @@
         <p class="reader-chapter" id="readerChapter"></p>
         <h2 class="reader-chtitle" id="readerChTitle"></h2>
         <p class="reader-passage" id="readerPassage"></p>
-        <p class="reader-end">End of sample</p>
+        <p class="reader-end">End of chapter</p>
       </article>
     </div>
     <footer class="reader-foot">
+      <button class="reader-nav" id="readerPrev" type="button" aria-label="Previous chapter">‹</button>
       <span class="reader-pos" id="readerPos"></span>
+      <button class="reader-nav" id="readerNext" type="button" aria-label="Next chapter">›</button>
       <button class="reader-listen" id="readerListen" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
         <span>Listen</span>
@@ -545,6 +567,6 @@
 
 <p class="sr-only" id="status" role="status"></p>
 
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

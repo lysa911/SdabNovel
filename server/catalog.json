@@ -1,0 +1,469 @@
+[
+  {
+    "slug": "lantern-at-dawn",
+    "t": "The Lantern at Dawn",
+    "a": "SdabNovel original sample",
+    "tags": [
+      "Fiction",
+      "Short Story"
+    ],
+    "c": "#95713c",
+    "description": "An original short story about a small act of kindness, created to demonstrate real narration and reading."
+  },
+  {
+    "slug": "pride-and-prejudice",
+    "t": "Pride and Prejudice",
+    "a": "Jane Austen",
+    "tags": [
+      "Classics",
+      "Romance"
+    ],
+    "c": "#7a563f",
+    "mins": 720,
+    "description": "Elizabeth Bennet has a sharp wit and no patience for pride. Fitzwilliam Darcy has a fortune, a family name and a great deal to learn about first impressions."
+  },
+  {
+    "slug": "the-richest-man-in-babylon",
+    "t": "The Richest Man in Babylon",
+    "a": "George S. Clason",
+    "tags": [
+      "Business",
+      "Finance"
+    ],
+    "c": "#10243a",
+    "mins": 240,
+    "description": "In ancient Babylon, a poor scribe asks a wealthy merchant a simple question: how does money work? The answer becomes a set of enduring lessons in saving, investing and living below your means."
+  },
+  {
+    "slug": "as-a-man-thinketh",
+    "t": "As a Man Thinketh",
+    "a": "James Allen",
+    "tags": [
+      "Motivation",
+      "Mindset"
+    ],
+    "c": "#c84a2f",
+    "mins": 60,
+    "description": "James Allen's 1903 essay on how thought shapes character, circumstance and purpose."
+  },
+  {
+    "slug": "renegade-immortal",
+    "t": "Renegade Immortal",
+    "a": "Er Gen",
+    "tags": [
+      "Xianxia",
+      "Adventure"
+    ],
+    "c": "#3a6c50",
+    "description": "A boy with mediocre talent claws his way onto the path of immortality."
+  },
+  {
+    "slug": "the-science-of-getting-rich",
+    "t": "The Science of Getting Rich",
+    "a": "Wallace D. Wattles",
+    "tags": [
+      "Business",
+      "Wealth",
+      "Motivation"
+    ],
+    "c": "#0b2b27",
+    "mins": 150,
+    "description": "Wallace D. Wattles makes a New Thought case that clear thought, gratitude and purposeful action are the mechanics of getting rich."
+  },
+  {
+    "slug": "meditations",
+    "t": "Meditations",
+    "a": "Marcus Aurelius",
+    "tags": [
+      "Classics",
+      "Motivation",
+      "Stoicism"
+    ],
+    "c": "#6e4b3e",
+    "mins": 450,
+    "description": "Private notes from a Roman emperor to himself: practical reflections on discipline, mortality, duty and keeping the mind steady in a turbulent world."
+  },
+  {
+    "slug": "my-vampire-system",
+    "t": "My Vampire System",
+    "a": "Jksmanga",
+    "tags": [
+      "Action",
+      "Sci-fi"
+    ],
+    "c": "#633d36",
+    "description": "Everyone gets a vampire-like system at sixteen. Quinn gets the weakest one on record."
+  },
+  {
+    "slug": "the-art-of-money-getting",
+    "t": "The Art of Money Getting",
+    "a": "P. T. Barnum",
+    "tags": [
+      "Business",
+      "Wealth"
+    ],
+    "c": "#5a351f",
+    "mins": 180,
+    "description": "P. T. Barnum distills a lifetime of showmanship and enterprise into plain rules for choosing work, avoiding debt and building a reputation worth keeping."
+  },
+  {
+    "slug": "the-great-gatsby",
+    "t": "The Great Gatsby",
+    "a": "F. Scott Fitzgerald",
+    "tags": [
+      "Classics",
+      "Fiction"
+    ],
+    "c": "#1d5c82",
+    "mins": 285,
+    "description": "Jay Gatsby fills his Long Island mansion with music and strangers, all for a green light across the bay."
+  },
+  {
+    "slug": "the-prophet",
+    "t": "The Prophet",
+    "a": "Kahlil Gibran",
+    "tags": [
+      "Motivation",
+      "Poetry",
+      "Classics"
+    ],
+    "c": "#5c2b27",
+    "mins": 120,
+    "description": "Kahlil Gibran's sequence of poems on love, work, freedom and loss, given as a farewell before a ship returns to sea."
+  },
+  {
+    "slug": "frankenstein",
+    "t": "Frankenstein",
+    "a": "Mary Shelley",
+    "tags": [
+      "Classics",
+      "Sci-fi"
+    ],
+    "c": "#5b3140",
+    "mins": 510,
+    "description": "Victor Frankenstein gives life to a creature made from death, then abandons it. What follows is less a monster story than a reckoning with creation and responsibility."
+  },
+  {
+    "slug": "remarried-empress",
+    "t": "Remarried Empress",
+    "a": "Alpha Tart",
+    "tags": [
+      "Drama",
+      "Josei"
+    ],
+    "c": "#ae6b31",
+    "description": "Navier was the perfect empress: poised, dutiful and unloved. When the emperor brings a mistress into the palace, she accepts an offer of divorce and a new crown."
+  },
+  {
+    "slug": "the-art-of-war",
+    "t": "The Art of War",
+    "a": "Sun Tzu",
+    "tags": [
+      "Business",
+      "Strategy",
+      "Classics"
+    ],
+    "c": "#a57634",
+    "mins": 90,
+    "description": "Sun Tzu's thirteen compact chapters on preparation, position and psychology remain a sharp manual for strategy far beyond the battlefield."
+  },
+  {
+    "slug": "the-game-of-life-and-how-to-play-it",
+    "t": "The Game of Life and How to Play It",
+    "a": "Florence Scovel Shinn",
+    "tags": [
+      "Motivation",
+      "Mindset"
+    ],
+    "c": "#2a4265",
+    "mins": 120,
+    "description": "Florence Scovel Shinn's 1925 classic applies intuition, speech and faith to everyday life, arguing that what we habitually expect becomes the pattern we live."
+  },
+  {
+    "slug": "the-picture-of-dorian-gray",
+    "t": "The Picture of Dorian Gray",
+    "a": "Oscar Wilde",
+    "tags": [
+      "Classics",
+      "Philosophy"
+    ],
+    "c": "#59412f",
+    "mins": 540,
+    "description": "A beautiful young man wishes that his portrait would age instead of him. As the painting records every choice, Dorian tests how far a charmed life can go."
+  },
+  {
+    "slug": "hidden-marriage",
+    "t": "Hidden Marriage",
+    "a": "Jiong Jiong You Yao",
+    "tags": [
+      "Drama",
+      "Mature"
+    ],
+    "c": "#364db5",
+    "description": "A stay-at-home mother returns to the spotlight, hiding the father of her children from the entire entertainment industry."
+  },
+  {
+    "slug": "acres-of-diamonds",
+    "t": "Acres of Diamonds",
+    "a": "Russell H. Conwell",
+    "tags": [
+      "Business",
+      "Motivation"
+    ],
+    "c": "#1f6f68",
+    "mins": 75,
+    "description": "Russell H. Conwell's famous lecture argues that opportunity is usually found by looking closely at the ground already under our feet."
+  },
+  {
+    "slug": "essays",
+    "t": "Essays",
+    "a": "Ralph Waldo Emerson",
+    "tags": [
+      "Motivation",
+      "Philosophy",
+      "Classics"
+    ],
+    "c": "#657048",
+    "mins": 600,
+    "description": "Ralph Waldo Emerson's essential essays, including ‘Self-Reliance’ and ‘Compensation’, on trusting conscience and living by principle."
+  },
+  {
+    "slug": "damn-reincarnation",
+    "t": "Damn Reincarnation",
+    "a": "Mogma",
+    "tags": [
+      "Fantasy",
+      "Action"
+    ],
+    "c": "#835f1e",
+    "description": "A demon king killed at the height of his power wakes in a body barely strong enough to lift a sword, and starts over."
+  },
+  {
+    "slug": "short-works",
+    "t": "Short Works",
+    "a": "Epictetus",
+    "tags": [
+      "Motivation",
+      "Stoicism",
+      "Classics"
+    ],
+    "c": "#7b5a43",
+    "mins": 360,
+    "description": "George Long's translation of Epictetus gathers the Enchiridion and related writings into a practical manual for separating what is in our power from what is not."
+  },
+  {
+    "slug": "jane-eyre",
+    "t": "Jane Eyre",
+    "a": "Charlotte Brontë",
+    "tags": [
+      "Classics",
+      "Romance"
+    ],
+    "c": "#4d4f44",
+    "mins": 1140,
+    "description": "Orphaned and overlooked, Jane Eyre takes a post as a governess at Thornfield Hall, where she falls for a man with a secret locked in the attic."
+  },
+  {
+    "slug": "the-martial-unity",
+    "t": "The Martial Unity",
+    "a": "Lord_Streak",
+    "tags": [
+      "Martial Arts",
+      "Xuanhuan"
+    ],
+    "c": "#76523f",
+    "description": "A young fighter is reborn into a world where martial arts rule everything and experience is the only currency of survival."
+  },
+  {
+    "slug": "the-way-to-wealth",
+    "t": "The Way to Wealth",
+    "a": "Benjamin Franklin",
+    "tags": [
+      "Business",
+      "Finance",
+      "Strategy"
+    ],
+    "c": "#2b4058",
+    "mins": 45,
+    "description": "Benjamin Franklin's Poor Richard turns thrift, industry and patience into a brisk set of maxims for getting ahead."
+  },
+  {
+    "slug": "moby-dick",
+    "t": "Moby-Dick",
+    "a": "Herman Melville",
+    "tags": [
+      "Classics",
+      "Adventure"
+    ],
+    "c": "#71734d",
+    "mins": 1260,
+    "description": "Ishmael signs aboard the Pequod under Captain Ahab, whose hunt for the white whale turns the open sea into an obsession with no horizon."
+  },
+  {
+    "slug": "armipotent",
+    "t": "Armipotent",
+    "a": "HotIce",
+    "tags": [
+      "Action",
+      "Adventure"
+    ],
+    "c": "#a94a25",
+    "description": "A soldier killed in a doomed last stand wakes in a magical world with a system, a weapon and a second chance."
+  },
+  {
+    "slug": "the-adventures-of-sherlock-holmes",
+    "t": "The Adventures of Sherlock Holmes",
+    "a": "Arthur Conan Doyle",
+    "tags": [
+      "Classics",
+      "Mystery"
+    ],
+    "c": "#6d2c23",
+    "mins": 660,
+    "description": "Twelve cases from Baker Street: Holmes reads clues that others miss, while Dr. Watson turns each puzzle into one of literature's great adventures."
+  },
+  {
+    "slug": "master-of-none",
+    "t": "Master Of None",
+    "a": "1King_Rep1",
+    "tags": [
+      "Fantasy",
+      "Comedy"
+    ],
+    "c": "#854747",
+    "description": "Rein solves other people's impossible quests for a price, and every price is paid in full."
+  },
+  {
+    "slug": "little-women",
+    "t": "Little Women",
+    "a": "Louisa May Alcott",
+    "tags": [
+      "Classics",
+      "Drama"
+    ],
+    "c": "#8b5a44",
+    "mins": 1080,
+    "description": "Meg, Jo, Beth and Amy grow up poor, proud and close in a New England household, through work, art, friendship and loss."
+  },
+  {
+    "slug": "the-god-eater",
+    "t": "The God Eater",
+    "a": "DMadLord",
+    "tags": [
+      "Sci-fi",
+      "Dark"
+    ],
+    "c": "#ca4f21",
+    "description": "In a world devoured by gods, one boy is born to bite back."
+  },
+  {
+    "slug": "reborn-as-an-extra",
+    "t": "Reborn as an Extra",
+    "a": "Calm_Mountains",
+    "tags": [
+      "Action",
+      "School Life"
+    ],
+    "c": "#ae4b20",
+    "description": "Reborn into the story he was reading, an overlooked extra starts changing the scenes he knows by heart."
+  },
+  {
+    "slug": "death-and-me",
+    "t": "Death… And Me",
+    "a": "Suiyan",
+    "tags": [
+      "Fantasy",
+      "Reincarnation"
+    ],
+    "c": "#824846",
+    "description": "Reincarnated as twins with a system built for two, death is the only thing they cannot outrun."
+  },
+  {
+    "slug": "the-first-legendary-beast-master",
+    "t": "The First Legendary Beast Master",
+    "a": "Aoki_Aku",
+    "tags": [
+      "Adventure",
+      "Beasts"
+    ],
+    "c": "#7f4744",
+    "description": "Eusebio awakens the power to command beasts in a world that hunts them."
+  },
+  {
+    "slug": "reincarnated-as-a-fox-with-system",
+    "t": "Reincarnated As a Fox With System",
+    "a": "Godadi",
+    "tags": [
+      "Fantasy",
+      "System"
+    ],
+    "c": "#1a1da0",
+    "description": "A man dies and wakes as a fox in a world where only humans get stronger. Then his system says otherwise."
+  },
+  {
+    "slug": "warlock-of-the-magus-world",
+    "t": "Warlock of the Magus World",
+    "a": "Wen Chao Gong",
+    "tags": [
+      "Sci-fi",
+      "Cultivation"
+    ],
+    "c": "#2e2e6b",
+    "description": "A scientist's mind in a cruel magus world treats power as an experiment and every rival as a variable."
+  },
+  {
+    "slug": "the-knights-mysterious-maid",
+    "t": "The Knight's Mysterious Maid",
+    "a": "Violet_167",
+    "tags": [
+      "Romance",
+      "Historical"
+    ],
+    "c": "#703829",
+    "description": "A knight returns from war to find a maid who knows more about his estate than he does."
+  },
+  {
+    "slug": "sleeping-with-the-ceo",
+    "t": "Sleeping With The CEO",
+    "a": "cai_hong",
+    "tags": [
+      "Romance",
+      "Drama"
+    ],
+    "c": "#a47045",
+    "description": "One reckless contract, one ruthless CEO, and a deal that was never supposed to become a life."
+  },
+  {
+    "slug": "alchemy-emperor-of-the-divine-dao",
+    "t": "Alchemy Emperor of the Divine Dao",
+    "a": "Flying Alone",
+    "tags": [
+      "Xianxia",
+      "Alchemy"
+    ],
+    "c": "#804e91",
+    "description": "An alchemy emperor reborn in the body of a discarded heir turns pills into a kingdom."
+  },
+  {
+    "slug": "path-to-immortality-begins-with-marriage",
+    "t": "Path to Immortality Begins With Marriage",
+    "a": "imakeussob",
+    "tags": [
+      "Xianxia",
+      "Romance"
+    ],
+    "c": "#633654",
+    "description": "In a world where cultivation demands a partner, the weakest candidate proposes to the strongest enemy."
+  },
+  {
+    "slug": "reincarnation-of-the-strongest-sword-god",
+    "t": "Reincarnation of the Strongest Sword God",
+    "a": "Lucky Old Cat",
+    "tags": [
+      "Action",
+      "VRMMO"
+    ],
+    "c": "#8f4c33",
+    "description": "The game that ruled a generation shuts down, and its greatest player wakes up ten years in the past."
+  }
+]
