@@ -24,7 +24,7 @@ export async function runRestoreDrill() {
     server = createApp({
       dbPath: liveDb,
       cmsOptions: { url: '', token: '' },
-      paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true },
+      paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true, qrEnabled: false, statusUrl: '', merchantId: '' },
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -66,7 +66,7 @@ export async function runRestoreDrill() {
     server = createApp({
       dbPath: restoredDb,
       cmsOptions: { url: '', token: '' },
-      paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true },
+      paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true, qrEnabled: false, statusUrl: '', merchantId: '' },
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
