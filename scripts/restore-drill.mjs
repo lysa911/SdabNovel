@@ -23,6 +23,9 @@ export async function runRestoreDrill() {
   try {
     server = createApp({
       dbPath: liveDb,
+      origin: null,
+      production: false,
+      trustProxy: false,
       cmsOptions: { url: '', token: '' },
       paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true, qrEnabled: false, statusUrl: '', merchantId: '' },
     });
@@ -65,6 +68,9 @@ export async function runRestoreDrill() {
 
     server = createApp({
       dbPath: restoredDb,
+      origin: null,
+      production: false,
+      trustProxy: false,
       cmsOptions: { url: '', token: '' },
       paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true, qrEnabled: false, statusUrl: '', merchantId: '' },
     });
