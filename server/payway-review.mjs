@@ -12,7 +12,7 @@ if(!existsSync(path))throw Error('Application database does not exist. Set DB_PA
 const db=new DatabaseSync(path);
 try{
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  const wallet=createWallet(db,{secret:'',bridgeUrl:'',bridgeToken:'',paywayLink:'',manualEnabled:false});
+  const wallet=createWallet(db,{secret:'',bridgeUrl:'',bridgeToken:'',paywayLink:'',manualEnabled:false,qrEnabled:false,statusUrl:'',merchantId:''});
   if(command==='list'){
     console.table(wallet.reviewQueue());
   }else if(command==='approve'){

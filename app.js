@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v301";
+const APP_VERSION = "v303";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -5967,7 +5967,7 @@ const profileCoins=document.getElementById("profileCoins");
 const walletPackages=document.getElementById("walletPackages");
 const walletOrders=document.getElementById("walletOrders");
 const walletHistory=document.getElementById("walletHistory");
-let walletData=null,walletRequest=0,topupBusy=false,walletPolling=false;
+let walletData=null,walletRequest=0,topupBusy=false,walletPolling=false,walletNotice="";
 let customTopupAmount="";
 const coinFormat=n=>Number(n).toLocaleString();
 function setBalance(n){
@@ -5985,7 +5985,7 @@ function walletRow(parent,label,detail){
 function paintWallet(data){
   walletData=data;setBalance(data.balance);
   if(!walletDialog.open)return;
-  walletStatus.textContent=data.paymentMode==="payway-qr"?"100 coins = $1 USD. Choose an amount, scan the unique ABA QR, and wait for automatic payment confirmation.":data.paymentMode==="payway-manual"?"100 coins = $1 USD. Pay the exact order amount in ABA PayWay and submit the transaction reference. Coins are credited after staff review.":data.paymentsEnabled?"Coins are credited only after verified payment.":"Top-ups are not available yet. Payment setup is pending.";
+  walletStatus.textContent=walletNotice||(data.paymentMode==="payway-qr"?"100 coins = $1 USD. Choose an amount, scan the unique ABA QR, and wait for automatic payment confirmation.":data.paymentMode==="payway-manual"?"100 coins = $1 USD. Pay the exact order amount in ABA PayWay and submit the transaction reference. Coins are credited after staff review.":data.paymentsEnabled?"Coins are credited only after verified payment.":"Top-ups are not available yet. Payment setup is pending.");
   walletPackages.replaceChildren();
   for(const p of data.packages){
     const button=document.createElement("button");button.type="button";button.className="wallet-package";
@@ -6032,12 +6032,13 @@ function paintWallet(data){
     if(o.status==="pending"&&o.checkoutUrl&&data.paymentsEnabled&&o.channel===data.paymentMode&&(!manual||!o.reviewStatus)&&(!qr||!!o.qrImage)){
       const link=document.createElement("a");link.href=o.checkoutUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent=manual?"Pay $"+(o.amountCents/100).toFixed(2)+" via ABA PayWay":qr?"Open secure ABA checkout":"Open payment";row.append(link);
     }
-    if(o.status==="pending"&&manual){
+    const qrFallback=qr&&["verifying","expired","failed"].includes(o.qrStatus);
+    if(o.status==="pending"&&(manual||qrFallback)){
       if(o.reviewStatus==="submitted"){
         const details=document.createElement("small");details.className="wallet-claim-note";details.textContent="Reference "+o.transactionRef+" · Awaiting merchant verification";row.append(details);
       }else{
         const form=document.createElement("form");form.className="wallet-claim";
-        const instructions=document.createElement("small");instructions.textContent=o.reviewStatus==="rejected"?"Reference rejected. Contact support if you paid; you may submit a corrected reference.":"Already paid the exact USD amount? Enter the transaction reference from your ABA receipt.";
+        const instructions=document.createElement("small");instructions.textContent=o.reviewStatus==="rejected"?"Reference rejected. Contact support if you paid; you may submit a corrected reference.":qrFallback?"Already paid for this QR and auto-verification did not complete? Enter the transaction reference from your ABA receipt.":"Already paid the exact USD amount? Enter the transaction reference from your ABA receipt.";
         const input=document.createElement("input");input.type="text";input.name="transactionRef";input.placeholder="ABA transaction reference";input.setAttribute("aria-label","ABA transaction reference");input.autocomplete="off";input.required=true;input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:\\-]{4,160}";
         const submit=document.createElement("button");submit.type="submit";submit.textContent="Submit for review";
         form.append(instructions,input,submit);row.append(form);
@@ -6064,18 +6065,19 @@ async function refreshWallet(){
   try{const data=await backend.request("/api/wallet");if(request===walletRequest)paintWallet(data);return data;}
   catch(error){if(walletDialog.open)walletStatus.textContent=error.message;throw error;}
 }
-function openWallet(){
+function openWallet(notice=""){
   if(!backend.user){showToast("Sign in to use your coin wallet.");setView("profile");return;}
-  openSheet(walletDialog);walletStatus.textContent="Loading wallet…";
+  walletNotice=typeof notice==="string"?notice:"";
+  openSheet(walletDialog);walletStatus.textContent=walletNotice||"Loading wallet…";
   if(walletData)paintWallet(walletData);
   void refreshWallet().catch(()=>{});
 }
 async function createTopup(p){
   if(topupBusy||(walletData?.paymentMode!=="payway-qr"&&!confirm("Top up "+coinFormat(p.coins)+" coins for $"+(p.amountCents/100).toFixed(2)+"?")))return;
-  topupBusy=true;
+  topupBusy=true;walletNotice="";
   if(walletData)paintWallet(walletData);
   try{
-    await backend.request("/api/wallet/topups",{method:"POST",data:{packageId:p.id,...(p.id==="custom"?{amountCents:p.amountCents}:{})},timeout:16000});
+    await backend.request("/api/wallet/topups",{method:"POST",data:{packageId:p.id,...(p.id==="custom"?{amountCents:p.amountCents}:{})},timeout:50000});
     topupBusy=false;await refreshWallet();walletStatus.textContent=walletData?.paymentMode==="payway-qr"?"Your QR is ready below. Scan it to pay; no transaction reference is needed.":walletData?.paymentMode==="payway-manual"?"Open the ABA PayWay link below, pay exactly $"+(p.amountCents/100).toFixed(2)+" USD, then submit the transaction reference.":"Open the pending payment below. Refresh after completing payment.";
   }catch(error){topupBusy=false;try{await refreshWallet();}catch{}walletStatus.textContent=error.message;}
 }
@@ -6091,7 +6093,12 @@ async function unlockContent(slug,no){
       if(item.unlocked)return true;
       if(!backend.user){showToast("Sign in to unlock paid chapters.");return false;}
       const data=await refreshWallet();
-      if(data.balance<item.price){openWallet();walletStatus.textContent="You need "+coinFormat(item.price)+" coins to unlock this content.";return false;}
+      if(data.balance<item.price){
+        const shortfall=item.price-data.balance;
+        if(data.paymentMode==="payway-qr")customTopupAmount=(Math.max(100,shortfall)/100).toFixed(2);
+        openWallet("You need "+coinFormat(item.price)+" coins to unlock this content.");
+        return false;
+      }
       const label=no===0?"the entire novel, including future chapters":"chapter "+no;
       if(!confirm("Unlock "+label+" of "+bySlug[slug].t+" for "+coinFormat(item.price)+" coins?"))return false;
       const result=await backend.request("/api/purchases",{method:"POST",data:{slug,chapter:no,expectedPrice:item.price}});
@@ -6104,7 +6111,7 @@ headerWallet.addEventListener("click",openWallet);
 heroWallet.addEventListener("click",openWallet);
 document.getElementById("profileWallet").addEventListener("click",openWallet);
 document.getElementById("walletClose").addEventListener("click",()=>closeSheet(walletDialog));
-document.getElementById("walletRefresh").addEventListener("click",()=>void refreshWallet().catch(()=>{}));
+document.getElementById("walletRefresh").addEventListener("click",()=>{walletNotice="";void refreshWallet().catch(()=>{});});
 walletDialog.addEventListener("cancel",e=>{e.preventDefault();closeSheet(walletDialog);});
 walletDialog.addEventListener("click",e=>{if(e.target===walletDialog)closeSheet(walletDialog);});
 // The server continues polling after the dialog or browser is closed.

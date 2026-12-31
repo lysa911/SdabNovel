@@ -3,7 +3,7 @@
    deadline — a launch runs the build that is live now — and falls back to the
    precached copy when the network is slow or gone. Covers and icons are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v302";
+const CACHE = "sdabnovel-v303";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "api-client.mjs", "manifest.webmanifest"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
@@ -103,7 +103,7 @@ async function shellResponse(request){
     network,
     new Promise(resolve => setTimeout(() => resolve(null), SHELL_DEADLINE))
   ]);
-  return winner || cached;
+  return (winner && winner.ok) ? winner : cached;
 }
 
 async function staleWhileRevalidate(request){

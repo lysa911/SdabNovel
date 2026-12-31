@@ -16,7 +16,7 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
   const request=(path,options={})=>fetch(endpoint(path),{...options,headers:{Authorization:'Bearer '+token,...options.headers},redirect:'error',signal:options.signal||AbortSignal.timeout(12000)});
   async function list(collection,fields){
     const result=[];const limit=250;
-    for(let offset=0;offset<150000;offset+=limit){
+    for(let offset=0;offset<=150000;offset+=limit){
       const query=new URLSearchParams({fields,limit:String(limit),offset:String(offset),sort:'id','filter[status][_eq]':'published'});
       const r=await request('/items/'+collection+'?'+query);
       if(!r.ok)throw fail('Content service unavailable');

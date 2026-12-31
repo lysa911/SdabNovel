@@ -41,20 +41,33 @@ services:
       MAX_PAYLOAD_SIZE: "2mb"
       RATE_LIMITER_ENABLED: "true"
       QUERY_LIMIT_MAX: 250
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8055/server/ping').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
   app:
     build: .
     restart: unless-stopped
     depends_on:
-      - directus
+      directus:
+        condition: service_healthy
     ports:
       - "127.0.0.1:4176:4176"
     environment:
       HOST: 0.0.0.0
       PORT: 4176
       DB_PATH: /data/sdabnovel.sqlite
-      NODE_ENV: ${NODE_ENV:-development}
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:4176}
-      DIRECTUS_URL: http://directus:8055
+      MEDIA_DIR: ${MEDIA_DIR:-/media}
+      TRUST_PROXY: "${TRUST_PROXY:-true}"
+      NODE_ENV: ${NODE_ENV:-production}
+      APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN}
+      DIRECTUS_URL: ${DIRECTUS_URL:-}
       DIRECTUS_READ_TOKEN: ${DIRECTUS_READ_TOKEN:-}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       PAYMENT_BRIDGE_URL: ${PAYMENT_BRIDGE_URL:-}
@@ -67,7 +80,19 @@ services:
       PAYWAY_MANUAL_ENABLED: "${PAYWAY_MANUAL_ENABLED:-false}"
     volumes:
       - app-data:/data
+      - media-data:/media
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4176/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 volumes:
   directus-db:
   directus-uploads:
   app-data:
+  media-data:
