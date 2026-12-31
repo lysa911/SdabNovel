@@ -47,6 +47,7 @@ try{
   assert.equal(await page.locator('#walletBalance').textContent(),'0 coins');
   await page.locator('#walletClose').click();
   await page.locator('#walletSheet').waitFor({state:'hidden'});
+  await page.waitForFunction(()=>!history.state?.sdabModal);
 
   await page.goto(origin+'/?book=lantern-at-dawn');
   await page.locator('#bookDetailTitle').waitFor({state:'visible'});

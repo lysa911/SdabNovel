@@ -1,0 +1,154 @@
+# ==============================================================================
+# Production Nginx reference for sdabnovel.com & admin.sdabnovel.com
+# Place at /etc/nginx/conf.d/sdabnovel.conf (included inside http {}).
+# Backup the previous file, run `nginx -t`, then `systemctl reload nginx`.
+# ==============================================================================
+
+# Rate-limit zones (inside http {} via conf.d include).
+limit_req_zone $binary_remote_addr zone=sdab_auth:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=sdab_api:10m rate=30r/s;
+limit_req_zone $binary_remote_addr zone=sdab_admin_auth:10m rate=10r/m;
+
+# HTTP -> HTTPS (public site + www)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name sdabnovel.com www.sdabnovel.com;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://sdabnovel.com$request_uri;
+    }
+}
+
+# HTTP -> HTTPS (Directus admin)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name admin.sdabnovel.com;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://admin.sdabnovel.com$request_uri;
+    }
+}
+
+# HTTPS: public site + API backend (127.0.0.1:4176)
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name sdabnovel.com;
+
+    ssl_certificate /etc/letsencrypt/live/sdabnovel.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sdabnovel.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    client_max_body_size 10M;
+
+    # Credential endpoints get a stricter per-IP limit (app also enforces its own limiter).
+    location ~ ^/api/auth/(login|register)$ {
+        limit_req zone=sdab_auth burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:4176;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /api/ {
+        limit_req zone=sdab_api burst=60 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:4176;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:4176;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+
+# HTTPS: www -> canonical apex
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name www.sdabnovel.com;
+
+    ssl_certificate /etc/letsencrypt/live/sdabnovel.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sdabnovel.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    return 301 https://sdabnovel.com$request_uri;
+}
+
+# HTTPS: Directus admin portal (127.0.0.1:8056:8055 in compose.prod.yml)
+# Publicly reachable by design (password-protected Directus with login rate limiting;
+# no IP allow-listing per operator decision).
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name admin.sdabnovel.com;
+
+    ssl_certificate /etc/letsencrypt/live/sdabnovel.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/sdabnovel.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    client_max_body_size 500M;
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+
+    # Directus login endpoint rate limit.
+    location = /auth/login {
+        limit_req zone=sdab_admin_auth burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8056;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8056;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+    }
+}

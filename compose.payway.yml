@@ -1,0 +1,36 @@
+# docker compose -f compose.yml -f compose.payway.yml up -d --build
+services:
+  payway-bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile.bridge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4177:4177"
+    environment:
+      BRIDGE_HOST: 0.0.0.0
+      BRIDGE_PORT: 4177
+      BRIDGE_DB_PATH: /bridge-data/payway-bridge.sqlite
+      PAYMENT_BRIDGE_TOKEN: ${PAYMENT_BRIDGE_TOKEN:?set PAYMENT_BRIDGE_TOKEN}
+      PAYWAY_PAYMENT_LINK: ${PAYWAY_PAYMENT_LINK:?set PAYWAY_PAYMENT_LINK}
+      PAYMENT_MERCHANT_ID: ${PAYMENT_MERCHANT_ID:?set PAYMENT_MERCHANT_ID}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?set PAYMENT_WEBHOOK_SECRET}
+      PAYMENT_INTERNAL_WEBHOOK_URL: http://app:4176/api/payment/webhook
+    volumes:
+      - payway-bridge-data:/bridge-data
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+  app:
+    depends_on:
+      directus:
+        condition: service_healthy
+      payway-bridge:
+        condition: service_healthy
+    environment:
+      PAYWAY_QR_ENABLED: "${PAYWAY_QR_ENABLED:-true}"
+      PAYMENT_BRIDGE_URL: ${PAYMENT_BRIDGE_URL:-http://payway-bridge:4177/checkout}
+      PAYMENT_BRIDGE_STATUS_URL: ${PAYMENT_BRIDGE_STATUS_URL:-http://payway-bridge:4177/status}
+volumes:
+  payway-bridge-data:

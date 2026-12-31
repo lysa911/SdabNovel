@@ -116,8 +116,16 @@ function body(req,limit=1024*1024) {
   });
 }
 
-export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',cmsOptions={},paymentOptions={}}={}) {
-  if(production && (!origin || new URL(origin).protocol!=='https:'))throw Error('Production requires an HTTPS APP_ORIGIN');
+export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},paymentOptions={}}={}) {
+  let normalizedOrigin=null;
+  if(origin){
+    const u=new URL(origin);
+    if(u.pathname!=='/'||u.search||u.hash)throw Error('APP_ORIGIN must be an origin without path, query, or hash');
+    if(production&&u.protocol!=='https:')throw Error('Production requires an HTTPS APP_ORIGIN');
+    normalizedOrigin=u.origin;
+  }else if(production){
+    throw Error('Production requires an HTTPS APP_ORIGIN');
+  }
   const local=loadCatalog(mediaDir);
   const cms=createCMS(cmsOptions);
   if(dbPath!==':memory:')mkdirSync(dirname(resolve(dbPath)),{recursive:true,mode:0o700});
@@ -159,10 +167,26 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
     res.end(JSON.stringify(value));
   };
+  const isTrustedProxyAddr=addr=>{
+    if(typeof addr!=='string')return false;
+    const ip=addr.startsWith('::ffff:')?addr.slice(7):addr;
+    return ip==='127.0.0.1'||ip==='::1'||/^10\./.test(ip)||/^192\.168\./.test(ip)||/^172\.(1[6-9]|2\d|3[01])\./.test(ip)||/^f[cd]/i.test(ip);
+  };
+  const clientIp=req=>{
+    const remote=req.socket.remoteAddress||'unknown';
+    if(!trustProxy||!isTrustedProxyAddr(remote))return remote;
+    const realIp=typeof req.headers['x-real-ip']==='string'?req.headers['x-real-ip'].trim():'';
+    if(realIp&&/^[0-9a-f:.]{3,45}$/i.test(realIp)&&!isTrustedProxyAddr(realIp))return realIp;
+    const xff=typeof req.headers['x-forwarded-for']==='string'?req.headers['x-forwarded-for'].split(',').map(s=>s.trim()).filter(Boolean):[];
+    for(let i=xff.length-1;i>=0;i--){
+      if(/^[0-9a-f:.]{3,45}$/i.test(xff[i])&&!isTrustedProxyAddr(xff[i]))return xff[i];
+    }
+    return realIp||xff.at(-1)||remote;
+  };
   const verifyOrigin=req=>{
     const provided=req.headers.origin;
     const scheme=production?'https':'http';
-    const expected=origin||scheme+'://'+req.headers.host;
+    const expected=normalizedOrigin||scheme+'://'+req.headers.host;
     // Browser mutations need same-origin. Non-browser clients must also send Origin.
     assert(provided===expected && req.headers['sec-fetch-site']!=='cross-site',403,'Invalid request origin');
   };
@@ -183,22 +207,38 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     if(req.method==='HEAD'||!size)return res.end();
     const file=createReadStream(path,{start,end});file.on('error',()=>res.destroy());res.on('close',()=>file.destroy());file.pipe(res);
   }
+  let knownRemoteCatalog=null;
+  const csp="default-src 'self'; script-src 'self' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
   const server=createServer(async(req,res)=>{
-    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');res.setHeader('X-Frame-Options','SAMEORIGIN');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','same-origin');
+    res.setHeader('X-Frame-Options','SAMEORIGIN');
+    res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy',csp);
     try{
       const {pathname}=new URL(req.url,'http://localhost');
       const method=req.method;
       if(!pathname.startsWith('/api/')){
         assert(['GET','HEAD'].includes(method),405,'Method not allowed');
-        const path=decodeURIComponent(pathname).replace(/^\//,'')||'index.html';
-        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','demo.html'].includes(path)||/^assets\/(covers|icons)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
+        let decodedPath;
+        try{decodedPath=decodeURIComponent(pathname);}catch{throw fail(400,'Invalid URL encoding');}
+        const path=decodedPath.replace(/^\//,'')||'index.html';
+        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','demo.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
         return stream(req,res,file,'no-cache');
       }
       // The only non-browser mutation: authenticated, timestamped payment bridge webhook.
       if(pathname==='/api/payment/webhook'&&method==='POST'){
-        limiter('payment-webhook:'+req.socket.remoteAddress,180,60000);
-        return send(res,200,wallet.settle(await rawBody(req),req.headers));
+        const ip=clientIp(req);
+        const raw=await rawBody(req);
+        try{
+          const settled=wallet.settle(raw,req.headers);
+          limiter('payment-webhook-ok:'+ip,600,60000);
+          return send(res,200,settled);
+        }catch(err){
+          if(err?.status===401)limiter('payment-webhook-bad:'+ip,60,60000);
+          throw err;
+        }
       }
       if(!['GET','HEAD'].includes(method))verifyOrigin(req);
       if(pathname==='/api/wallet'&&method==='GET')return send(res,200,wallet.snapshot(requireUser(req).id));
@@ -211,16 +251,37 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const user=requireUser(req);limiter('topup-claim:'+user.id,10,60000);
         const {transactionRef}=await body(req,2048);return send(res,200,wallet.claim(user.id,claimMatch[1],transactionRef));
       }
-      // Resolve the current published catalogue before each content operation.
-      // No stale content/price fallback when configured CMS is unavailable.
+      // Resolve live published catalogue for CMS-dependent catalog/pricing/remote-media operations.
+      // Keep local state, comments, ratings, and bundled demo playback decoupled from CMS outages.
       let catalog=local.catalog,media=local.media,covers=new Map();
-      if(cms&&(/^\/api\/(catalog|state|purchases|books|media|text|covers)(?:\/|$)/.test(pathname))){
+      const applyRemote=remote=>{
+        const merged=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[],bookPrice:null}]));
+        const mergedMedia=new Map([...local.media].filter(([key])=>key.startsWith('lantern-at-dawn/')));
+        for(const [slug,b] of remote.books)merged.set(slug,b);
+        for(const [key,item] of remote.media)mergedMedia.set(key,item);
+        return {catalog:merged,media:mergedMedia,covers:remote.covers};
+      };
+      const match=pathname.startsWith('/api/')?/^\/api\/(media|text|books)\/([a-z0-9-]+)(?:\/(\d+|comments|listens|rating|access))?$/.exec(pathname):null;
+      const isLocalDemoSlug=match&&match[2]==='lantern-at-dawn';
+      const isSocialOnly=match&&match[1]==='books'&&(match[3]==='comments'||match[3]==='rating');
+      const needsStrictCms=!!cms&&(
+        pathname==='/api/catalog'||
+        pathname==='/api/purchases'||
+        pathname.startsWith('/api/covers/')||
+        (match&&!isLocalDemoSlug&&!isSocialOnly)
+      );
+      if(needsStrictCms){
         const remote=await cms.refresh();
-        catalog=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[],bookPrice:null}]));
-        media=new Map([...local.media].filter(([key])=>key.startsWith('lantern-at-dawn/')));
-        for(const [slug,b] of remote.books)catalog.set(slug,b);
-        for(const [key,item] of remote.media)media.set(key,item);
-        covers=remote.covers;
+        knownRemoteCatalog=remote;
+        ({catalog,media,covers}=applyRemote(remote));
+      }else if(cms&&(pathname==='/api/state'||isSocialOnly)){
+        try{
+          const remote=await cms.refresh();
+          knownRemoteCatalog=remote;
+          ({catalog,media,covers}=applyRemote(remote));
+        }catch{
+          if(knownRemoteCatalog)({catalog,media,covers}=applyRemote(knownRemoteCatalog));
+        }
       }
       const checkAccess=(book,chapter)=>{
         const item=book.chapters.find(c=>c.no===chapter);assert(item,404,'Chapter not available');
@@ -248,7 +309,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const user=getUser(req);return send(res,200,{user,state:user?state(user.id):{}});
       }
       if(['/api/auth/register','/api/auth/login'].includes(pathname)&&method==='POST'){
-        const ip=req.socket.remoteAddress||'unknown';limiter('auth-ip:'+ip,30,15*60000);
+        const ip=clientIp(req);limiter('auth-ip:'+ip,30,15*60000);
         const {email:raw,password}=await body(req,8192);
         const email=typeof raw==='string'?raw.trim().toLowerCase():'';
         assert(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&typeof password==='string'&&password.length<=128&&password.length>=12,400,'Enter an email and a password of 12–128 characters');
@@ -284,10 +345,10 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         }catch(e){db.exec('ROLLBACK');throw e}
         return send(res,200,{ok:true});
       }
-      const match=/^\/api\/(media|text|books)\/([a-z0-9-]+)(?:\/(\d+|comments|listens|rating|access))?$/.exec(pathname);
+      const routeMatch=/^\/api\/(media|text|books)\/([a-z0-9-]+)(?:\/(\d+|comments|listens|rating|access))?$/.exec(pathname);
       if(pathname==='/api/community'&&method==='GET')return send(res,200,{comments:comments(null)});
-      if(match){
-        const [,kind,slug,part]=match;assert(catalog.has(slug),404,'Book not found');
+      if(routeMatch){
+        const [,kind,slug,part]=routeMatch;assert(catalog.has(slug),404,'Book not found');
         if(kind==='media'||kind==='text'){
           assert(['GET','HEAD'].includes(method),405,'Method not allowed');
           const item=media.get(slug+'/'+part);assert(item,404,'Chapter not available');
