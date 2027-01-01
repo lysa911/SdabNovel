@@ -1,7 +1,9 @@
 {
   "name": "SdabNovel",
   "short_name": "SdabNovel",
-  "description": "39 novels and classics, a saved shelf, listening history and sample narration.",
+  "description": "ប្រលោមលោក និងសៀវភៅបុរាណចំនួន ៣៩ ក្បាល ជាមួយធ្នើរក្សាទុក ប្រវត្តិការស្តាប់ និងសំឡេងអានគំរូ។",
+  "lang": "km",
+  "dir": "ltr",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -86,14 +88,14 @@
       "sizes": "780x1688",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Home: trending novels and Top today"
+      "label": "ទំព័រដើម៖ ប្រលោមលោកពេញនិយម និងកំពូលប្រចាំថ្ងៃ"
     },
     {
       "src": "assets/screenshots/notes.png",
       "sizes": "780x1688",
       "type": "image/png",
       "form_factor": "narrow",
-      "label": "Community reader notes"
+      "label": "កំណត់សម្គាល់អ្នកអានក្នុងសហគមន៍"
     }
   ]
 }

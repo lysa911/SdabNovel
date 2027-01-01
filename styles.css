@@ -1,6 +1,18 @@
 /* SdabNovel — single-file stylesheet. Tokens first, then base, then components.
    Base rules must precede media queries; late base rules silently beat them. */
 
+/* Self-hosted Khmer face (Noto Sans Khmer, variable weight 100–900, Khmer subset).
+   Licensed under SIL OFL 1.1 — see /assets/fonts/OFL.txt. The Khmer unicode-range
+   means Latin/mixed text falls through to the existing system stack untouched. */
+@font-face{
+  font-family: "Noto Sans Khmer";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("assets/fonts/noto-sans-khmer-khmer-variable.woff2") format("woff2");
+  unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC;
+}
+
 :root{
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans Khmer", Arial, sans-serif;
   --font-display: var(--font);
@@ -10050,3 +10062,1051 @@ body.view-home .home-search:hover{ background: transparent; }
   .pass-sheet .pass-spinner{animation:none;}
   .pass-profile-btn{transition:none;}
 }
+
+/* ========================================================================
+   Khmer localization (Phase 3 / 6 / 8) — font, typography & responsive layout.
+   Everything here is scoped to html[lang="km"] (plus the Khmer label of the
+   new Settings language control) so the English interface stays unchanged.
+   Khmer stacks subscript consonants (coeng) and vowel signs below/above the
+   base line: no negative tracking, generous line-height and auto-growing
+   heights keep every cluster unclipped.
+   ======================================================================== */
+
+/* ---- Settings → Language segmented control (English | ភាសាខ្មែរ) ---- */
+/* Khmer label must render in Noto Sans Khmer even while the UI language is EN. */
+#langSeg [lang="km"],
+.lang-seg [lang="km"]{
+  font-family: "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  letter-spacing: normal;
+  line-height: 1.55;
+}
+.seg.lang-seg{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+.seg.lang-seg button{
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: 44px;
+  padding: 9px 12px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: center;
+}
+.seg.lang-seg button[lang="km"]{
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.seg.lang-seg button:focus-visible{
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+  z-index: 2;
+}
+@media (prefers-reduced-motion: reduce){
+  .seg.lang-seg .seg-thumb.is-ready{ transition: none; }
+}
+
+/* ---- Khmer tokens, base rhythm and universal tracking reset ---- */
+html[lang="km"]{
+  --font: "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Noto Sans Khmer", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html[lang="km"] body{
+  font-family: var(--font);
+  line-height: 1.65;
+  letter-spacing: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-break: auto;
+  -webkit-line-break: normal;
+  hyphens: none;
+}
+/* 102 rules in the English sheet use negative letter-spacing to tighten Latin;
+   on Khmer that clips/overlaps vowels and coeng stacks, so cancel tracking. */
+html[lang="km"] body *,
+html[lang="km"] body *::before,
+html[lang="km"] body *::after{
+  letter-spacing: normal !important;
+  line-height: 1.6 !important;
+}
+html[lang="km"] :is(button, input, select, textarea){
+  font-family: var(--font);
+}
+html[lang="km"] .view-me{
+  --f-display: var(--font);
+  --f-ui: var(--font);
+  --font-display: var(--font);
+  font-family: var(--font);
+}
+/* Serif display stacks keep their English serif; Khmer glyphs come from Noto. */
+html[lang="km"] :is(.reader-chtitle, .reader-passage, .search-intro-title, .search-sheet .search-empty strong){
+  font-family: "Noto Sans Khmer", ui-serif, "New York", "Iowan Old Style", Georgia, "Times New Roman", serif;
+}
+html[lang="km"] .search-intro-title em{
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* Numeric / monogram display values keep their tight single-line rhythm. */
+html[lang="km"] :is(.acct-mono, .me-stat-v, .chart-rank, .ep-ava, .top4-plus, .pass-price-amount, .pass-profile-amount, .np-skip15-n, .np-times, .acct-day em){
+  line-height: 1.15 !important;
+}
+html[lang="km"] :is(.acct-mono, .me-stat-v, .chart-rank, .ep-ava, .top4-plus, .np-skip15-n){
+  line-height: 1 !important;
+}
+/* These carry localized Khmer labels (not bare numbers), so keep a safe leading. */
+html[lang="km"] .reader-pos{ line-height: 1.5 !important; }
+html[lang="km"] .genre-count{ line-height: 1.45 !important; }
+html[lang="km"] .recent-val{ line-height: 1.45 !important; }
+
+/* ---- Headings & display titles: 1.45–1.55 so coeng stacks never clip ---- */
+html[lang="km"] :is(
+  .bar-title, .large-title, .signin-title, .me-name, .sheet-meta h2, .toc-title,
+  .np h2, .sec-head h2, #viewHome .sec-head h2,
+  .comm-trending-title, .feature-title, #viewHome .feature-title,
+  .pass-title, .pass-lock-title, .pass-profile-name, .pass-brand-name,
+  .reader-chtitle, .search-intro-title, .search-sheet .search-empty strong,
+  .search-sheet .search-main strong, .collection-main strong, .collection-kicker,
+  .prof-h, .pass-sec-title, .pass-acc-title, .pass-entry-head strong,
+  .comm-shorts-copy strong, .me-badge, .grid-title, #viewHome .grid-title,
+  .cover-title, .recent-title, .chart-main strong, #viewHome .chart-main strong,
+  .feature-blurb, #viewHome .feature-blurb, .top4-opt span, .mini-title,
+  #viewHome .trend-title, #viewHome .trend-quote, .np-quote,
+  .short-quote, #viewShorts .short-quote, .comm-quote,
+  .search-main strong, .collection-blurb, .ctx-meta strong,
+  .pass-toc-copy strong, .pass-book-title, .pass-method-copy strong,
+  .pass-price-period, .pass-total span, .pass-total strong,
+  .pass-status-label, .pass-entry-head strong
+){
+  line-height: 1.55 !important;
+}
+html[lang="km"] :is(
+  .large-title, .bar-title, .sheet-meta h2, .toc-title, .np h2,
+  .signin-title, .reader-chtitle, .search-intro-title,
+  .search-sheet .search-empty strong, .pass-title, .pass-lock-title,
+  #viewHome .trend-title, #viewHome .sec-head h2,
+  #drawer .sheet-meta h2, #editProfile .toc-title, .feature-title,
+  #viewHome .feature-title, .comm-trending-title, .pass-profile-name
+){
+  line-height: 1.45 !important;
+}
+html[lang="km"] #viewHome .sec-head h2,
+html[lang="km"] #viewHome #freshSec .sec-head h2,
+html[lang="km"] #viewHome #topSec .sec-head h2,
+html[lang="km"] #viewHome .genre-sec .sec-head h2,
+html[lang="km"] #viewHome #recentSec .sec-head h2,
+html[lang="km"] #viewHome #moreSec .sec-head h2{
+  line-height: 1.45 !important;
+}
+
+/* ---- Prose & reading blocks: 1.65–1.9 for comfortable Khmer reading ---- */
+html[lang="km"] :is(
+  .blurb, #drawer .blurb, .reader-passage, .np-passage, .np-quote, #viewHome .trend-quote,
+  .comm-quote, .short-quote, #viewShorts .short-quote,
+  .pass-acc-inner p, .pass-hero-note, .signin-lede, .signin-note, .signin-error,
+  .settings-note, .lib-sub, .page-note, .install-steps li, .collection-blurb,
+  .pass-entry-copy, .pass-entry-terms, .pass-lock-sub, .pass-profile-access,
+  .pass-profile-counts, .pass-profile-terms, .pass-book-title, .pass-book-meta,
+  .pass-method-copy span, .pass-muted-note, .pass-legal-row, .pass-refund-note,
+  .pass-claim-help, .pass-pending, .pass-error, .pass-acc-sub, .toc-meta,
+  #viewProfile .me-bio, .pass-toc-copy small, .ctx-meta small,
+  .search-intro-sub, .search-sheet .search-empty span,
+  #drawer .bc-text, .me-bio
+){
+  line-height: 1.7 !important;
+}
+html[lang="km"] .reader-passage{
+  line-height: 1.9 !important;
+}
+html[lang="km"] .np-passage{
+  line-height: 1.85 !important;
+}
+
+/* ---- Let previously nowrap/ellipsis labels wrap instead of truncating ---- */
+html[lang="km"] :is(
+  .sec-link, .me-name, .me-badge, .me-handle,
+  .pass-profile-name, .pass-profile-status, .pass-profile-period,
+  .pass-status-pill, .pass-toc-btn, .pass-sec-meta,
+  .np-author #npAuthor, .np-author #npChapter, .np-ch-name,
+  #drawer .sheet-tags span,
+  .short-book-meta strong, .short-book-meta small,
+  .cover-update, .grid-author, .chart-main strong, .chart-main small, .chart-listens,
+  .collection-main strong, .collection-main small,
+  .comm-shorts-copy span, .comm-book-name strong, .comm-book-name small, .comm-acts,
+  .comm-trend-copy strong, .comm-trend-copy small,
+  .search-main small, .recent-sub, .mini-title, .mini-author,
+  .ctx-meta strong, .ctx-meta small,
+  .player-meta strong, .player-meta small,
+  .prof-account-email, .top4-opt span,
+  .feature-foot, #viewHome .feature-foot, #viewHome .t-chip,
+  .grid-title, #viewHome .grid-title, .cover-title, .recent-title,
+  #viewHome .genre-tab, .genre-tab, .comm-who strong, .comm-who small,
+  .pass-toc-copy strong, .pass-toc-copy small, .pass-sec-title
+){
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+html[lang="km"] :is(
+  .me-name, .pass-profile-name, .pass-profile-status, .pass-profile-period,
+  .pass-sec-meta, .ctx-meta strong, .ctx-meta small, .chart-listens,
+  .prof-account-email, #viewProfile .me-stat, .me-badge
+){
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* ---- Card / list clamps: Khmer strings run longer than English ---- */
+html[lang="km"] :is(.grid-title, #viewHome .grid-title, .cover-title){
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+html[lang="km"] :is(.recent-title, .chart-main strong, #viewHome .chart-main strong,
+  .feature-title, #viewHome .feature-title, .feature-blurb, #viewHome .feature-blurb,
+  .top4-opt span, #viewHome .trend-title, #viewHome .trend-quote, .np-quote,
+  .mini-title, .short-book-meta strong){
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+html[lang="km"] .feature-rail{ padding-block-end: 12px; }
+html[lang="km"] #viewHome .feature-foot{ flex-wrap: wrap; }
+
+/* ---- Header, dock & desktop navigation ---- */
+html[lang="km"] .bar-row{ min-inline-size: 0; }
+html[lang="km"] .home-search{ min-inline-size: 0; font-size: 13px; }
+html[lang="km"] .home-search > span{
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[lang="km"] .dock-items{
+  block-size: auto;
+  min-block-size: 60px;
+  padding-block: 4px;
+}
+html[lang="km"] .dock-item{
+  margin-block: 3px;
+  min-inline-size: 0;
+  padding-inline: 2px;
+}
+html[lang="km"] .dock-label{
+  font-size: 10px;
+  line-height: 1.4 !important;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 380px){
+  html[lang="km"] .home-search{ font-size: 12px; }
+}
+@media (min-width: 960px){
+  html[lang="km"] .bar-row{ gap: 8px 10px; padding-inline: 24px; }
+  html[lang="km"] .brand-name{ white-space: nowrap; }
+  html[lang="km"] .desk-nav{
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: 0 2px;
+    margin-inline-start: 4px;
+  }
+  html[lang="km"] .desk-link{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    block-size: auto;
+    min-block-size: 44px;
+    padding: 6px 10px;
+    line-height: 1.45 !important;
+    white-space: normal;
+    text-align: center;
+  }
+  html[lang="km"] body.view-home .home-search{
+    flex: 1 1 160px;
+    min-inline-size: 130px;
+    max-inline-size: 288px;
+    margin-inline-start: auto;
+  }
+}
+
+/* ---- Section heads & home shelves ---- */
+html[lang="km"] .sec-head{
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+html[lang="km"] .sec-tail{ flex-wrap: wrap; gap: 4px 12px; }
+html[lang="km"] :is(.sec-link, .genre-all){
+  white-space: normal;
+  line-height: 1.5 !important;
+  text-align: end;
+}
+html[lang="km"] .more-btn{
+  block-size: auto;
+  min-block-size: 46px;
+  padding-block: 9px;
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .chip{
+  block-size: auto;
+  min-block-size: 36px;
+  padding-block: 7px;
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .grid-author, html[lang="km"] .cover-update{
+  line-height: 1.5 !important;
+}
+html[lang="km"] #viewHome .genre-tab,
+html[lang="km"] .genre-tab{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 8px;
+  line-height: 1.45 !important;
+  text-align: center;
+}
+html[lang="km"] #viewHome .t-chip{
+  line-height: 1.4 !important;
+  text-align: center;
+}
+html[lang="km"] .chart-row{ align-items: start; padding-block: 10px; }
+html[lang="km"] .chart-rank{ align-self: center; }
+html[lang="km"] .chart-listens{ text-align: end; }
+html[lang="km"] #viewHome .chart-main small{ text-wrap: pretty; }
+@media (max-width: 959px){
+  html[lang="km"] #viewHome .chart-row{
+    grid-template-columns: 20px 36px minmax(0, 1fr) minmax(0, 64px);
+    align-items: center;
+  }
+}
+@media (min-width: 960px){
+  html[lang="km"] #viewHome .chart-row{
+    grid-template-columns: 36px 46px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  html[lang="km"] #viewHome .chart-thumb{ inline-size: 46px; block-size: 61px; }
+  html[lang="km"] #viewHome .chart-rank{ font-size: 28px; }
+}
+
+/* Trending hero stage: Khmer title/byline/quote/chips need more vertical room,
+   so the stage grows instead of clipping the lockup. */
+@media (max-width: 759px){
+  html[lang="km"] #viewHome .trend-panel{
+    aspect-ratio: auto;
+    block-size: auto;
+    min-block-size: clamp(470px, 132vw, 600px);
+  }
+  html[lang="km"] #viewHome .trend-body{ padding: 0 20px 22px; }
+  html[lang="km"] #viewHome .trend-title{
+    font-size: clamp(24px, 7.2vw, 34px);
+    line-height: 1.45 !important;
+    text-wrap: pretty;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+  html[lang="km"] #viewHome .trend-byline{ line-height: 1.5 !important; }
+  html[lang="km"] #viewHome .trend-meta{ line-height: 1.5 !important; }
+  html[lang="km"] #viewHome .trend-cta{
+    block-size: auto;
+    min-block-size: 48px;
+    padding-block: 9px;
+    white-space: normal;
+    text-align: start;
+    line-height: 1.45 !important;
+  }
+}
+@media (min-width: 760px){
+  html[lang="km"] #viewHome .trend-panel{
+    block-size: auto;
+    min-block-size: 400px;
+    padding-block: 24px;
+  }
+  html[lang="km"] #viewHome .trend-title{
+    line-height: 1.45 !important;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+  html[lang="km"] #viewHome .trend-byline{ line-height: 1.5 !important; }
+  html[lang="km"] #viewHome .trend-cta{
+    block-size: auto;
+    min-block-size: 48px;
+    padding-block: 9px;
+    white-space: normal;
+    line-height: 1.45 !important;
+  }
+}
+@media (min-width: 960px){
+  html[lang="km"] #viewHome .trend-panel{
+    min-block-size: clamp(420px, 36vw, 470px);
+  }
+  html[lang="km"] #viewHome .trend-title{ font-size: clamp(30px, 3.3vw, 42px); }
+}
+
+/* ---- Profile / account ---- */
+html[lang="km"] .me-name-row{
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+  margin-block-start: 16px;
+}
+html[lang="km"] .me-name{
+  font-size: clamp(24px, 6.8vw, 30px);
+  line-height: 1.5 !important;
+}
+html[lang="km"] .me-badge{
+  line-height: 1.45 !important;
+  text-align: center;
+}
+html[lang="km"] .me-handle{ line-height: 1.55 !important; }
+html[lang="km"] #viewProfile .me-statsrow{ margin-block-start: 16px; }
+html[lang="km"] #viewProfile .me-stat{
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0;
+  column-gap: 6px;
+  padding: 12px;
+}
+html[lang="km"] #viewProfile .me-stat-v{ line-height: 1.2 !important; }
+html[lang="km"] #viewProfile .me-stat-k{ line-height: 1.4 !important; }
+html[lang="km"] .me-cta{ gap: 8px; }
+html[lang="km"] .me-pill{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 9px;
+  line-height: 1.45 !important;
+  white-space: normal;
+  text-align: center;
+}
+html[lang="km"] .me-pill--circle{
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+}
+html[lang="km"] .prof-link{ white-space: normal; line-height: 1.45 !important; }
+html[lang="km"] .prof-empty{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 9px;
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .prof-account{ flex-wrap: wrap; gap: 10px 12px; }
+html[lang="km"] .prof-signout{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 8px;
+  line-height: 1.45 !important;
+  white-space: normal;
+}
+
+/* ---- Edit profile & Top 4 picker ---- */
+html[lang="km"] .ep-top{ align-items: flex-start; }
+html[lang="km"] .ep-btn{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 9px;
+  line-height: 1.45 !important;
+  white-space: normal;
+  text-align: center;
+}
+html[lang="km"] .ep-field > span{ line-height: 1.5 !important; }
+html[lang="km"] .ep-input{
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: 11px;
+  line-height: 1.5 !important;
+}
+html[lang="km"] .ep-cover-upload{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 8px;
+  line-height: 1.45 !important;
+  white-space: normal;
+}
+html[lang="km"] .ep-actions{
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+html[lang="km"] .ep-actions .btn-demo{
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: 10px;
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .top4-opt span{ line-height: 1.5 !important; }
+html[lang="km"] .top4-slot.is-empty{ line-height: 1.4 !important; }
+html[lang="km"] .top4-remove{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 8px;
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+
+/* ---- Sign-in ---- */
+html[lang="km"] .signin-inner{ max-inline-size: 380px; padding-inline: 22px; }
+html[lang="km"] .signin-title{ line-height: 1.45 !important; }
+html[lang="km"] .signin-field{ font-size: 13.5px; line-height: 1.5 !important; }
+html[lang="km"] .signin-field input{
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: 11px;
+  line-height: 1.5 !important;
+}
+html[lang="km"] :is(.signin-submit, .signin-register){
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: 10px;
+  line-height: 1.45 !important;
+  white-space: normal;
+}
+
+/* ---- Monthly Pass: profile card, entry points and modal ---- */
+html[lang="km"] .pass-profile-head{
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
+}
+html[lang="km"] .pass-profile-title{
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 2px;
+}
+html[lang="km"] .pass-profile-name{ line-height: 1.45 !important; }
+html[lang="km"] .pass-profile-status{
+  flex: 0 1 auto;
+  align-items: flex-start;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .pass-profile-dot{ margin-block-start: .45em; }
+html[lang="km"] .pass-profile-price{ row-gap: 2px; }
+html[lang="km"] .pass-profile-amount{ line-height: 1.1 !important; }
+html[lang="km"] .pass-profile-period{ line-height: 1.45 !important; }
+html[lang="km"] .pass-profile-btn{
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: 11px;
+  line-height: 1.45 !important;
+  text-align: start;
+}
+html[lang="km"] .pass-profile-btn-label{ flex: 1 1 auto; }
+html[lang="km"] .pass-title{ font-size: 25px; line-height: 1.45 !important; }
+html[lang="km"] .pass-brand-name{ line-height: 1.45 !important; }
+html[lang="km"] .pass-price-amount{ line-height: 1.05 !important; }
+html[lang="km"] .pass-price-period{ line-height: 1.45 !important; }
+html[lang="km"] .pass-status{ line-height: 1.6 !important; }
+html[lang="km"] .pass-status-label{ line-height: 1.45 !important; }
+html[lang="km"] .pass-sec-head{
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+html[lang="km"] .pass-sec-title{ line-height: 1.45 !important; }
+html[lang="km"] .pass-sec-meta{ line-height: 1.5 !important; }
+html[lang="km"] .pass-status-pill{
+  white-space: normal;
+  text-align: center;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .pass-books{ max-block-size: 220px; }
+html[lang="km"] .pass-book-title{
+  overflow-wrap: break-word;
+  word-break: normal;
+  line-height: 1.55 !important;
+}
+html[lang="km"] .pass-method-copy strong{ line-height: 1.5 !important; }
+html[lang="km"] .pass-acc-btn{
+  block-size: auto;
+  min-block-size: 56px;
+  padding-block: 14px;
+}
+html[lang="km"] .pass-acc-title{ line-height: 1.45 !important; }
+html[lang="km"] .pass-acc-sub{ line-height: 1.55 !important; }
+html[lang="km"] .pass-acc-inner p{ line-height: 1.7 !important; }
+html[lang="km"] .pass-total{
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+html[lang="km"] .pass-total span,
+html[lang="km"] .pass-total strong{ line-height: 1.45 !important; }
+html[lang="km"] .pass-sheet .pass-primary-btn.pass-cta{
+  block-size: auto;
+  min-block-size: 54px;
+  padding-block: 13px;
+  line-height: 1.4 !important;
+  white-space: normal;
+  text-align: center;
+}
+html[lang="km"] .pass-footer-links{ line-height: 1.6 !important; row-gap: 4px; }
+html[lang="km"] .pass-pending{
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  line-height: 1.6 !important;
+}
+html[lang="km"] .pass-pending a{ flex: 0 1 auto; white-space: normal; }
+html[lang="km"] .pass-legal-row,
+html[lang="km"] .pass-refund-note,
+html[lang="km"] .pass-claim-help{ line-height: 1.65 !important; }
+html[lang="km"] :is(.pass-primary-btn, .pass-entry-btn, .pass-toc-btn, .pass-secondary-btn, .pass-back-btn, .pass-sandbox-btn){
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 10px;
+  white-space: normal;
+  line-height: 1.45 !important;
+  text-align: center;
+}
+html[lang="km"] .pass-checkout-link{
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .pass-entry-btn{ justify-self: start; }
+html[lang="km"] .pass-toc-slot p{ line-height: 1.55 !important; }
+html[lang="km"] .pass-lock-card{ padding: 16px; }
+@media (max-width: 359px){
+  html[lang="km"] .pass-chrome{ padding-inline: 16px; }
+  html[lang="km"] .pass-sheet .pass-body{ padding-inline: 16px; }
+  html[lang="km"] .pass-sheet .pass-footer{ padding-inline: 16px; }
+}
+
+/* ---- Details sheet, chapters sheet, comments ---- */
+html[lang="km"] :is(
+  #toc .toc-title, #genresSheet .toc-title, #collectionSheet .toc-title,
+  #settingsSheet .toc-title, #editProfile .toc-title, #top4Sheet .toc-title,
+  #installSheet .toc-title
+){
+  padding-inline-end: 52px;
+}
+html[lang="km"] .collection-kicker{ padding-inline-end: 52px; }
+html[lang="km"] .toc-inner{ max-block-size: 78dvh; }
+html[lang="km"] .genres-inner{ max-block-size: 78dvh; }
+html[lang="km"] .toc-title{ line-height: 1.45 !important; }
+html[lang="km"] .toc-bookmark{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 8px;
+  white-space: normal;
+  line-height: 1.5 !important;
+  text-align: start;
+}
+html[lang="km"] .sub-head{ line-height: 1.5 !important; }
+html[lang="km"] .chapter{
+  block-size: auto;
+  min-block-size: 48px;
+  padding-block: 10px;
+}
+html[lang="km"] .chapter-name{ line-height: 1.55 !important; }
+html[lang="km"] .np-ch{
+  block-size: auto;
+  min-block-size: 44px;
+  padding-block: 6px;
+}
+html[lang="km"] .np-ch-name{ line-height: 1.5 !important; }
+html[lang="km"] .bm-row{ min-block-size: 48px; }
+html[lang="km"] #drawer .sheet-hero{
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 14px;
+  align-items: end;
+}
+html[lang="km"] #drawer .sheet-meta h2{
+  font-size: 25px;
+  line-height: 1.45 !important;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+html[lang="km"] #drawer .sheet-author{
+  line-height: 1.55 !important;
+  white-space: normal;
+}
+html[lang="km"] #drawer .sheet-tags{ row-gap: 6px; }
+html[lang="km"] #drawer .sheet-tags span{
+  text-align: center;
+  line-height: 1.45 !important;
+}
+html[lang="km"] #drawer .sheet-stat{ line-height: 1.45 !important; }
+html[lang="km"] #drawer .sheet-stat b{ line-height: 1.4 !important; }
+html[lang="km"] #drawer .sheet-stat span{ line-height: 1.45 !important; }
+html[lang="km"] #drawer .sheet-actions .btn-demo,
+html[lang="km"] #drawer .sheet-actions .sheet-read{
+  block-size: auto;
+  min-block-size: 52px;
+  padding-block: 10px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4 !important;
+}
+html[lang="km"] #drawer .resume-note{ line-height: 1.55 !important; }
+html[lang="km"] #drawer .blurb{ line-height: 1.75 !important; }
+html[lang="km"] #drawer .bc-head{
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+html[lang="km"] #drawer .bc-head strong,
+html[lang="km"] #drawer .bc-head small{ line-height: 1.45 !important; }
+html[lang="km"] #drawer .bc-compose{
+  border-radius: 22px;
+  padding: 6px 6px 6px 14px;
+}
+html[lang="km"] #drawer .bc-input{
+  block-size: auto;
+  min-block-size: 42px;
+  padding-block: 8px;
+  font-size: 15px;
+  line-height: 1.5 !important;
+}
+@media (max-width: 380px){
+  html[lang="km"] #drawer .sheet-hero{
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 12px;
+  }
+  html[lang="km"] #drawer .sheet-meta h2{ font-size: 22px; }
+}
+
+/* ---- Reader: no drop cap on Khmer; generous leading ---- */
+html[lang="km"] .reader-chapter{ line-height: 1.5 !important; }
+html[lang="km"] .reader-chtitle{
+  font-size: clamp(23px, 6.4vw, 31px);
+  line-height: 1.55 !important;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+html[lang="km"] .reader-passage{
+  line-height: 1.9 !important;
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-align: start;
+}
+html[lang="km"] .reader-passage::first-letter{
+  float: none;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+  padding-inline-end: 0;
+}
+html[lang="km"] .reader-end{ line-height: 1.6 !important; }
+html[lang="km"] .reader-bar{
+  min-block-size: 48px;
+  padding-block: 2px;
+}
+html[lang="km"] .reader-run{
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  padding-inline: 4px;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .reader-aa{ line-height: 1 !important; }
+html[lang="km"] .reader-lab{ line-height: 1.5 !important; }
+html[lang="km"] .reader-opts{
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html[lang="km"] .reader-opts button{
+  block-size: auto;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  white-space: normal;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .reader-foot{
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+html[lang="km"] .reader-listen{
+  block-size: auto;
+  min-block-size: 44px;
+  padding: 9px 16px;
+  white-space: normal;
+  line-height: 1.4 !important;
+}
+
+/* ---- Now Playing full player ---- */
+html[lang="km"] .np-inner{
+  --np-rows: 405px;
+  padding-inline: 20px;
+}
+html[lang="km"] .np-dot{ line-height: 1.45 !important; }
+html[lang="km"] .np h2{
+  font-size: 23px;
+  line-height: 1.45 !important;
+  overflow-wrap: break-word;
+}
+html[lang="km"] .np-author{
+  flex-wrap: wrap;
+  row-gap: 2px;
+  line-height: 1.5 !important;
+}
+html[lang="km"] .np-author #npAuthor,
+html[lang="km"] .np-author #npChapter{ line-height: 1.5 !important; }
+html[lang="km"] .np-quote{
+  line-height: 1.6 !important;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+html[lang="km"] .np-actions{
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+html[lang="km"] .np-pill{
+  block-size: auto;
+  min-block-size: 42px;
+  padding: 8px 12px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .np-passage{ font-size: 18px; }
+html[lang="km"] .np-label,
+html[lang="km"] .np-note{ line-height: 1.5 !important; }
+html[lang="km"] .np-list{ max-block-size: max(132px, calc(70dvh - 280px)); }
+@media (max-width: 380px){
+  html[lang="km"] .np-pill{ padding-inline: 10px; font-size: 12px; }
+}
+@media (max-height: 640px){
+  html[lang="km"] .np-inner{ --np-rows: 372px; }
+  html[lang="km"] .np h2{ font-size: 21px; margin-block-start: 10px; }
+  html[lang="km"] .np-quote{
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  html[lang="km"] .np-controls{ margin-block-end: 12px; }
+}
+@media (max-height: 560px){
+  html[lang="km"] .np-inner{ --np-rows: 345px; }
+  html[lang="km"] .np-inner > .np-pages{ min-block-size: 140px; }
+  html[lang="km"] .np-actions{ margin-block-start: 6px; }
+}
+
+/* ---- Mini player & toast ---- */
+html[lang="km"] .player{
+  block-size: auto;
+  min-block-size: 62px;
+  padding-block: 6px;
+}
+html[lang="km"] .player-meta strong{
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .player-meta small{
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .player-slot{
+  block-size: auto;
+  min-block-size: 112px;
+}
+@media (min-width: 960px){
+  html[lang="km"] .player-slot{
+    block-size: auto;
+    min-block-size: 94px;
+  }
+  html[lang="km"] .player{ min-block-size: 66px; }
+}
+html[lang="km"] .toast{
+  inline-size: max-content;
+  max-inline-size: min(92vw, 440px);
+  block-size: auto;
+  padding: 10px 16px;
+  border-radius: 20px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.5 !important;
+}
+
+/* ---- Search sheet ---- */
+html[lang="km"] .search-bar{ gap: 8px; }
+html[lang="km"] .search-sheet .search-field{ min-inline-size: 0; }
+html[lang="km"] .search-sheet .search-field-hit{ min-inline-size: 0; }
+html[lang="km"] #searchCancel{ flex: 0 0 auto; }
+html[lang="km"] .search-field input{
+  font-size: 15px;
+  line-height: 1.45 !important;
+}
+html[lang="km"] :is(#searchCancel, .text-btn){
+  white-space: normal;
+  padding-block: 6px;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .search-intro-title{
+  font-size: clamp(26px, 7.4vw, 36px);
+  line-height: 1.45 !important;
+}
+html[lang="km"] .search-sheet .search-empty strong{ line-height: 1.45 !important; }
+html[lang="km"] .search-sheet .search-main strong{
+  line-height: 1.45 !important;
+  white-space: normal;
+}
+html[lang="km"] .search-sheet .recent .chip,
+html[lang="km"] .search-sheet .sug-chip{
+  block-size: auto;
+  min-block-size: 38px;
+  padding: 7px 14px;
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .search-sheet .recent-head > span{ line-height: 1.45 !important; }
+html[lang="km"] .search-sheet .recent-clear{
+  white-space: normal;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .search-sheet .sug-row{
+  flex-wrap: wrap;
+  align-items: center;
+}
+html[lang="km"] .search-sheet .sug-label{
+  min-inline-size: 0;
+  flex: 0 0 auto;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .genre-row{
+  padding-block: 8px;
+  line-height: 1.5 !important;
+  white-space: normal;
+}
+html[lang="km"] .search-meta{
+  flex-wrap: wrap;
+  line-height: 1.5 !important;
+}
+
+/* ---- Community & Shorts ---- */
+html[lang="km"] .comm-shorts{ padding-block: 14px; }
+html[lang="km"] .comm-shorts-copy strong{ line-height: 1.4 !important; }
+html[lang="km"] .comm-who{
+  flex-wrap: wrap;
+  row-gap: 1px;
+  align-items: baseline;
+}
+html[lang="km"] .comm-who strong,
+html[lang="km"] .comm-who small{ line-height: 1.45 !important; }
+html[lang="km"] .comm-foot{
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
+}
+html[lang="km"] .comm-acts{
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin-inline-start: auto;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .comm-trending-title{ line-height: 1.45 !important; }
+html[lang="km"] .comm-trend-copy strong,
+html[lang="km"] .comm-trend-copy small{ line-height: 1.45 !important; }
+html[lang="km"] .comm-post{ padding-block: 16px; }
+html[lang="km"] .shorts-hint{
+  white-space: nowrap;
+  line-height: 1.4 !important;
+}
+html[lang="km"] .short-copy{ gap: 10px; }
+html[lang="km"] .short-kicker{
+  flex-wrap: wrap;
+  line-height: 1.45 !important;
+}
+html[lang="km"] .short-quote,
+html[lang="km"] #viewShorts .short-quote{
+  font-size: clamp(20px, 5.8vw, 28px);
+  line-height: 1.55 !important;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+html[lang="km"] .short-book-meta strong{ line-height: 1.4 !important; }
+html[lang="km"] .short-book-meta small{ line-height: 1.4 !important; }
+html[lang="km"] .short-act{
+  min-inline-size: 50px;
+  font-size: 11.5px;
+  text-align: center;
+  line-height: 1.35 !important;
+}
+@media (max-height: 680px){
+  html[lang="km"] .short-quote,
+  html[lang="km"] #viewShorts .short-quote{
+    font-size: clamp(18px, 5.2vw, 24px);
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
+}
+
+/* ---- Settings sheet ---- */
+html[lang="km"] .settings-inner{ max-block-size: 82dvh; }
+html[lang="km"] .set-row{
+  min-block-size: 50px;
+  padding-block: 11px;
+  gap: 8px 12px;
+  align-items: center;
+}
+html[lang="km"] .set-row > span:first-child{
+  min-inline-size: 0;
+  line-height: 1.5 !important;
+}
+html[lang="km"] .set-row small{
+  flex: 0 0 auto;
+  line-height: 1.45 !important;
+}
+html[lang="km"] label.set-row{ flex-wrap: wrap; }
+html[lang="km"] .set-input{
+  flex: 0 1 150px;
+  inline-size: min(150px, 46%);
+  min-inline-size: 0;
+  min-block-size: 34px;
+  line-height: 1.5 !important;
+}
+html[lang="km"] .seg button{
+  block-size: auto;
+  min-block-size: 44px;
+  padding: 9px 10px;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.45 !important;
+}
+html[lang="km"] #langSeg button[lang="km"]{ line-height: 1.55 !important; }
+html[lang="km"] .seg-thumb{ top: 3px; bottom: 3px; }
+html[lang="km"] .settings-note{ margin-top: 20px; }
+
+/* ---- Shared sheets, install, genres, collections, context menu ---- */
+html[lang="km"] .install-steps{ padding-inline-start: 22px; }
+html[lang="km"] .install-steps li + li{ margin-block-start: 8px; }
+html[lang="km"] .collection-row{
+  min-block-size: 58px;
+  padding-block: 8px;
+}
+html[lang="km"] .collection-chev{
+  flex: 0 0 auto;
+  align-self: center;
+}
+html[lang="km"] .ctx-head{ align-items: flex-start; }
+html[lang="km"] .ctx-row{
+  block-size: auto;
+  min-block-size: 54px;
+  padding: 12px 14px;
+  white-space: normal;
+  text-align: start;
+  line-height: 1.5 !important;
+}
+html[lang="km"] .page-note{ line-height: 1.65 !important; }
+html[lang="km"] .lib-sub{ line-height: 1.6 !important; }
+

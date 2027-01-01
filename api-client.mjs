@@ -1,12 +1,16 @@
 // Same-origin API and account-isolated persistence. A signed-out visitor keeps
 // their own local shelf; account data never overwrites that browser storage.
+import { tText, getLanguage } from './i18n/index.mjs';
 const DEVICE_KEYS=new Set(['sdabnovel-theme','sdabnovel-motion']);
-const ACCOUNT_KEYS=new Set(['sdabnovel-saved','sdabnovel-progress','sdabnovel-player','sdabnovel-days','sdabnovel-goal','sdabnovel-name','sdabnovel-cover','sdabnovel-avatar','sdabnovel-bio','sdabnovel-top4','sdabnovel-bookmarks','sdabnovel-recent-opened','sdabnovel-recent','sdabnovel-reader']);
+const ACCOUNT_KEYS=new Set(['sdabnovel-lang','sdabnovel-saved','sdabnovel-progress','sdabnovel-player','sdabnovel-days','sdabnovel-goal','sdabnovel-name','sdabnovel-cover','sdabnovel-avatar','sdabnovel-bio','sdabnovel-top4','sdabnovel-bookmarks','sdabnovel-recent-opened','sdabnovel-recent','sdabnovel-reader']);
 
 async function request(path,{method='GET',data,keepalive=false,timeout=10000}={}){
-  const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),keepalive,signal:AbortSignal.timeout(timeout)});
+  const lang=getLanguage()==='en'?'en':'km';
+  const headers={'Accept-Language':lang,'X-Sdab-Lang':lang};
+  if(data!==undefined)headers['Content-Type']='application/json';
+  const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',headers,body:data===undefined?undefined:JSON.stringify(data),keepalive,signal:AbortSignal.timeout(timeout)});
   const result=await res.json().catch(()=>null);
-  if(!res.ok||!result)throw Object.assign(new Error(result?.error||'Server unavailable. Please try again.'),{status:res.status});
+  if(!res.ok||!result)throw Object.assign(new Error(result?.error||tText('errors.serverUnavailable',undefined,{fallback:'Server unavailable. Please try again.'})),{status:res.status});
   return result;
 }
 
@@ -39,7 +43,7 @@ export async function createClient(){
     try{
       await flight;for(const [key,v] of batch)if(dirty.get(key)===v)dirty.delete(key);retry=0;
     }catch(err){
-      retry++;notify(err.status===401?'Your session expired. Sign in again to sync.':err.status===400?'A change could not be saved. Please review your settings.':'Changes are not synced yet. Retrying when connected.');
+      retry++;notify(err.status===401?tText('sync.sessionExpired',undefined,{fallback:'Your session expired. Sign in again to sync.'}):err.status===400?tText('sync.saveFailed',undefined,{fallback:'A change could not be saved. Please review your settings.'}):tText('sync.retrying',undefined,{fallback:'Changes are not synced yet. Retrying when connected.'}));
       if(err.status!==401&&err.status!==400)schedule(Math.min(30000,1500*2**Math.min(retry,4)));
       throw err;
     }finally{flight=null;}

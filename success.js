@@ -1,3 +1,8 @@
+/* SdabNovel payment status page — ទំព័រស្ថានភាពការបង់ប្រាក់ (English / ភាសាខ្មែរ).
+   All visible copy comes from the shared dictionaries through /i18n/index.mjs
+   (via /i18n/page.mjs); this file keeps no second translation dictionary.
+   The same script also boots the language switcher on the static legal pages
+   (terms/privacy/refund/support) when <body data-page="legal"> is present. */
 (() => {
   "use strict";
 
@@ -31,16 +36,40 @@
   // once Store settings has the success/failure URLs, so accept reference_id too.
   const orderId = (params.get("order") || "").trim() || (params.get("reference_id") || "").trim();
   const ORDER_RE = /^[A-Za-z0-9_-]{1,100}$/;
+  const isLegalPage = !!(document.body && document.body.dataset && document.body.dataset.page === "legal");
+
+  let i18n = null;
+  let activeLang = "en";
+  let paymentReady = false;
 
   let order = null;
   let lastKey = "";
   let currentState = "";
+  let currentMetaKey = "success.meta.title";
+  let viewMode = ""; // "loading" | "standalone" | "order"
+  let lastStandalone = null;
   let busy = false;
   let retrying = false;
-  let retryError = "";
+  let retryError = null; // { key, en? }
+  let networkError = null; // { serverMessage, status }
+  let noticeKey = "";
   let pollTimer = 0;
   let countdownTimer = 0;
   let expiryRefreshTriggered = false;
+
+  function currentLang() {
+    if (i18n && typeof i18n.getLanguage === "function") return i18n.getLanguage();
+    return activeLang;
+  }
+
+  function isEnglish() {
+    return currentLang() === "en";
+  }
+
+  function tr(key, values) {
+    if (i18n && typeof i18n.tText === "function") return i18n.tText(key, values);
+    return "";
+  }
 
   function h(tag, attrs, ...children) {
     const node = document.createElement(tag);
@@ -83,11 +112,43 @@
     return h("span", { class: "sx-badge sx-badge--" + kind }, text);
   }
 
+  /* Internal links keep the selected language and the order reference so
+     moving between payment, profile, support, refund and legal pages never
+     drops the user's context. External checkout URLs are left untouched. */
+  const INTERNAL_PATHS = new Set(["/", "/terms", "/privacy", "/refund", "/support"]);
+  function localizedHref(rawHref) {
+    if (typeof rawHref !== "string" || !rawHref.startsWith("/") || rawHref.startsWith("//")) return rawHref;
+    let url;
+    try { url = new URL(rawHref, location.origin); } catch { return rawHref; }
+    if (url.origin !== location.origin) return rawHref;
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    if (!INTERNAL_PATHS.has(path)) return rawHref;
+    const q = url.searchParams;
+    const selected = currentLang();
+    if (selected === "en" || selected === "km") q.set("lang", selected);
+    if ((path === "/support" || path === "/refund") && orderId && ORDER_RE.test(orderId) && !q.has("order")) {
+      q.set("order", orderId);
+    }
+    const search = q.toString();
+    return url.pathname + (search ? "?" + search : "") + url.hash;
+  }
+
+  function localizeStaticLinks() {
+    try {
+      for (const link of document.querySelectorAll('a[href^="/"]')) {
+        const href = link.getAttribute("href");
+        if (!href) continue;
+        const next = localizedHref(href);
+        if (next && next !== href) link.setAttribute("href", next);
+      }
+    } catch {}
+  }
+
   function actionBtn(label, opts = {}) {
     const variant = opts.variant || "primary";
     const cls = "sx-btn sx-btn--" + variant;
     if (opts.href) {
-      const attrs = { class: cls, href: opts.href };
+      const attrs = { class: cls, href: localizedHref(opts.href) };
       if (opts.newTab) {
         attrs.target = "_blank";
         attrs.rel = "noopener noreferrer";
@@ -110,6 +171,8 @@
     }
   }
 
+  /* USD amounts are never converted or localized: `$2.00 USD` is identical
+     in English and Khmer. */
   function amountLabel(o) {
     const cents = Number.isFinite(o?.amountCents) ? o.amountCents : 200;
     return "$" + (cents / 100).toFixed(2) + " " + (o?.currency || "USD");
@@ -124,8 +187,13 @@
     return null;
   }
 
-  function formatDate(ms) {
+  /* Timestamps stay in UTC; only the month/day wording follows the locale. */
+  function fmtDate(ms) {
     if (!Number.isFinite(ms)) return "—";
+    if (i18n && typeof i18n.formatDateTime === "function") {
+      const formatted = i18n.formatDateTime(ms, { lang: currentLang(), timeZone: "UTC" });
+      if (formatted) return formatted;
+    }
     const d = new Date(ms);
     const datePart = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(d);
     const timePart = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).format(d);
@@ -141,23 +209,34 @@
     return minutes + ":" + String(seconds).padStart(2, "0");
   }
 
-  function supportNote(text) {
+  function supportNote(noteKey) {
     const p = h("p", { class: "sx-note" });
+    const text = noteKey ? tr(noteKey) : "";
     if (text) p.append(document.createTextNode(text + " "));
-    p.append(h("a", { href: "/support" }, "Contact support"));
+    p.append(h("a", { href: localizedHref("/support") }, tr("success.contactSupport")));
     p.append(document.createTextNode("."));
     return p;
   }
 
-  function setNotice(text) {
+  function applyNotice() {
     if (!noticeEl) return;
-    if (text) {
-      noticeEl.textContent = text;
+    if (noticeKey) {
+      noticeEl.textContent = tr(noticeKey);
       noticeEl.hidden = false;
     } else {
       noticeEl.textContent = "";
       noticeEl.hidden = true;
     }
+  }
+
+  function setNotice(key) {
+    noticeKey = key || "";
+    applyNotice();
+  }
+
+  function applyTitle() {
+    const title = tr(currentMetaKey);
+    if (title) document.title = title;
   }
 
   function clearPoll() {
@@ -172,6 +251,7 @@
   }
 
   function renderCard(spec) {
+    if (!card) return;
     card.setAttribute("aria-busy", "false");
     card.replaceChildren();
     card.append(h("div", { class: "sx-hero" },
@@ -201,73 +281,89 @@
     }
   }
 
-  function renderStandalone(key, spec, title) {
+  function renderStandalone(key, spec, metaKey, rerender) {
     clearTimers();
     lastKey = key;
     currentState = "meta";
-    document.title = title || "Payment status — SdabNovel";
+    viewMode = "standalone";
+    lastStandalone = { key, rerender };
+    currentMetaKey = metaKey || "success.meta.title";
+    applyTitle();
     renderCard(spec);
   }
 
   function renderLoading() {
+    if (!card) return;
+    viewMode = "loading";
+    lastStandalone = null;
     card.setAttribute("aria-busy", "true");
     card.replaceChildren(h("div", { class: "sx-loading", role: "status" },
       h("span", { class: "sx-spinner", "aria-hidden": "true" }),
-      h("p", null, "Checking your payment…")
+      h("p", null, tr("success.loading"))
     ));
   }
 
   function renderInvalid() {
     renderStandalone("invalid", {
       icon: "info",
-      title: "Payment link incomplete",
-      subtitle: "This page needs an order reference. Open your pass again from your profile to check a payment.",
+      title: tr("success.invalid.title"),
+      subtitle: tr("success.invalid.subtitle"),
       actions: [
-        actionBtn("Open profile", { variant: "primary", href: "/?view=profile" }),
-        actionBtn("Back to SdabNovel", { variant: "secondary", href: "/" })
+        actionBtn(tr("success.openProfile"), { variant: "primary", href: "/?view=profile" }),
+        actionBtn(tr("success.backHome"), { variant: "secondary", href: "/" })
       ]
-    }, "Payment link incomplete — SdabNovel");
+    }, "success.meta.invalid", renderInvalid);
   }
 
-  function renderNetworkError(message) {
+  function networkErrorText() {
+    if (networkError && networkError.serverMessage && isEnglish()) return networkError.serverMessage;
+    return tr("success.network.defaultError");
+  }
+
+  function renderNetworkError() {
     renderStandalone("network", {
       icon: "error",
-      title: "Couldn't check your payment",
-      subtitle: "Check your connection and try again. If you already paid, your pass will still activate once KHQRPay confirms it.",
-      inlineError: message || "We could not check this payment right now.",
+      title: tr("success.network.title"),
+      subtitle: tr("success.network.subtitle"),
+      inlineError: networkErrorText(),
       actions: [
-        actionBtn("Try again", { variant: "primary", onClick: () => void load(true) }),
-        actionBtn("Back to SdabNovel", { variant: "secondary", href: "/" })
+        actionBtn(tr("success.tryAgain"), { variant: "primary", onClick: () => void load(true) }),
+        actionBtn(tr("success.backHome"), { variant: "secondary", href: "/" })
       ],
-      note: supportNote("Still having trouble?")
-    }, "Payment status — SdabNovel");
+      note: supportNote("success.network.note")
+    }, "success.meta.title", renderNetworkError);
+  }
+
+  function showNetworkError(serverMessage, status) {
+    networkError = { serverMessage: serverMessage || "", status: status || 0 };
+    renderNetworkError();
   }
 
   function renderSignedOut() {
     order = null;
     renderStandalone("signed-out", {
       icon: "info",
-      title: "Sign in to view this payment",
-      subtitle: "This payment is linked to your SdabNovel account. Sign in with the same account to see its status.",
+      title: tr("success.signedOut.title"),
+      subtitle: tr("success.signedOut.subtitle"),
       actions: [
-        actionBtn("Sign in", { variant: "primary", href: "/?view=profile" }),
-        actionBtn("Back to SdabNovel", { variant: "secondary", href: "/" })
+        actionBtn(tr("success.signIn"), { variant: "primary", href: "/?view=profile" }),
+        actionBtn(tr("success.backHome"), { variant: "secondary", href: "/" })
       ],
-      note: "After signing in, open this payment link again or check your pass in Profile."
-    }, "Sign in — SdabNovel");
+      note: tr("success.signedOut.note")
+    }, "success.meta.signedOut", renderSignedOut);
   }
 
   function renderNotFound() {
     order = null;
     renderStandalone("not-found", {
       icon: "info",
-      title: "Order not found",
-      subtitle: "We couldn't find this order for your account. Make sure you're signed in to the account that started the checkout.",
+      title: tr("success.notFound.title"),
+      subtitle: tr("success.notFound.subtitle"),
       actions: [
-        actionBtn("Open profile", { variant: "primary", href: "/?view=profile" }),
-        actionBtn("Contact support", { variant: "secondary", href: "/support" })
+        actionBtn(tr("success.openProfile"), { variant: "primary", href: "/?view=profile" }),
+        actionBtn(tr("success.contactSupport"), { variant: "secondary", href: "/support" })
       ]
-    }, "Order not found — SdabNovel");
+    }, "success.meta.notFound", renderNotFound);
   }
 
   function stateOf(o) {
@@ -298,34 +394,37 @@
     return "preparing";
   }
 
-  const STATE_TITLES = {
-    paid: "Payment complete — SdabNovel",
-    waiting: "Complete your payment — SdabNovel",
-    scanned: "Confirm your payment — SdabNovel",
-    preparing: "Preparing your payment — SdabNovel",
-    expired_confirming: "Payment expired — SdabNovel",
-    expired: "Payment expired — SdabNovel",
-    confirming: "Confirming your payment — SdabNovel",
-    held: "Payment under review — SdabNovel",
-    cancelled: "Order cancelled — SdabNovel",
-    refunded: "Payment refunded — SdabNovel",
-    legacy: "Order status — SdabNovel",
-    unknown: "Payment status — SdabNovel"
+  const STATE_META = {
+    paid: "success.meta.paid",
+    waiting: "success.meta.waiting",
+    scanned: "success.meta.scanned",
+    preparing: "success.meta.preparing",
+    expired_confirming: "success.meta.expired",
+    expired: "success.meta.expired",
+    confirming: "success.meta.confirming",
+    held: "success.meta.held",
+    cancelled: "success.meta.cancelled",
+    refunded: "success.meta.refunded",
+    legacy: "success.meta.legacy",
+    unknown: "success.meta.title"
   };
 
   function statusBadgeFor(o, state) {
     switch (state) {
-      case "paid": return badge("Active", "ok");
-      case "waiting": return badge("Waiting for payment", "info");
-      case "scanned": return badge("QR scanned", "info");
-      case "preparing": return badge("Preparing", "info");
-      case "expired_confirming": return badge("Final check pending", "warn");
-      case "expired": return badge("Expired", "warn");
-      case "confirming": return badge("Confirming", "info");
-      case "held": return badge("Under review", "warn");
-      case "cancelled": return badge("Cancelled", "muted");
-      case "refunded": return badge("Refunded", "muted");
-      default: return badge(o.status === "paid" ? "Paid" : String(o.status || "Pending"), "muted");
+      case "paid": return badge(tr("success.badge.active"), "ok");
+      case "waiting": return badge(tr("success.badge.waiting"), "info");
+      case "scanned": return badge(tr("success.badge.scanned"), "info");
+      case "preparing": return badge(tr("success.badge.preparing"), "info");
+      case "expired_confirming": return badge(tr("success.badge.finalCheck"), "warn");
+      case "expired": return badge(tr("success.badge.expired"), "warn");
+      case "confirming": return badge(tr("success.badge.confirming"), "info");
+      case "held": return badge(tr("success.badge.underReview"), "warn");
+      case "cancelled": return badge(tr("success.badge.cancelled"), "muted");
+      case "refunded": return badge(tr("success.badge.refunded"), "muted");
+      default:
+        if (o.status === "paid") return badge(tr("success.badge.paid"), "muted");
+        if (o.status && typeof o.status === "string") return badge(o.status, "muted");
+        return badge(tr("success.badge.pending"), "muted");
     }
   }
 
@@ -335,32 +434,48 @@
     void load(false);
   }
 
+  function retryErrorText() {
+    if (!retryError) return "";
+    if (retryError.en && isEnglish()) return retryError.en;
+    return tr(retryError.key);
+  }
+
+  function paymentRefNode(o) {
+    const ref = o && (o.paymentId || o.paymentRef || o.providerPaymentId);
+    if (typeof ref !== "string" || !ref.trim()) return null;
+    return h("span", { class: "sx-mono" }, ref.trim());
+  }
+
   function buildSpec(o, state) {
     const idNode = h("span", { class: "sx-mono" }, o.id || "—");
     const amount = amountLabel(o);
-    const orderRow = ["Order ID", idNode];
-    const amountRow = ["Amount", amount];
+    const orderRow = [tr("success.row.orderId"), idNode];
+    const amountRow = [tr("success.row.amount"), amount];
+    const paymentRef = paymentRefNode(o);
 
     if (state === "paid") {
       const end = o.subscription?.active && Number.isFinite(o.subscription.expiresAt)
         ? o.subscription.expiresAt
         : (Number.isFinite(o.periodEnd) ? o.periodEnd : o.subscription?.expiresAt);
+      const rows = [
+        [tr("success.row.plan"), tr("success.planName")],
+        amountRow,
+        [tr("success.row.status"), badge(tr("success.badge.active"), "ok")],
+        [tr("success.row.activeUntil"), end ? fmtDate(end) : tr("success.oneCalendarMonth")]
+      ];
+      if (Number.isFinite(o.paidAt)) rows.push([tr("success.row.paidOn"), fmtDate(o.paidAt)]);
+      if (paymentRef) rows.push([tr("success.row.paymentRef"), paymentRef]);
+      rows.push(orderRow);
       return {
         icon: "success",
-        title: "You're all set.",
-        subtitle: "Your SdabNovel Monthly Pass is active.",
-        rows: [
-          ["Plan", "SdabNovel Monthly Pass"],
-          amountRow,
-          ["Status", badge("Active", "ok")],
-          ["Active until", end ? formatDate(end) : "1 calendar month"],
-          orderRow
-        ],
+        title: tr("success.paid.title"),
+        subtitle: tr("success.paid.subtitle"),
+        rows,
         actions: [
-          actionBtn("Start reading", { variant: "primary", href: "/" }),
-          actionBtn("View pass in profile", { variant: "secondary", href: "/?view=profile" })
+          actionBtn(tr("success.paid.startReading"), { variant: "primary", href: "/" }),
+          actionBtn(tr("success.paid.viewPass"), { variant: "secondary", href: "/?view=profile" })
         ],
-        note: "Manual renewal — your pass ends on this date unless you renew."
+        note: tr("success.paid.note")
       };
     }
 
@@ -368,146 +483,162 @@
       const checkout = safeHttpsUrl(o.checkoutUrl);
       const scanned = state === "scanned";
       const countdown = h("div", { class: "sx-countdown", id: "sxCountdown" },
-        h("span", { class: "sx-countdown-label" }, "QR expires in"),
+        h("span", { class: "sx-countdown-label" }, tr("success.waiting.qrExpiresIn")),
         h("strong", { id: "sxCountdownValue" }, "--:--")
       );
       const actions = [];
-      if (checkout) actions.push(actionBtn("Open secure checkout", { variant: "primary", href: checkout, newTab: true }));
-      actions.push(actionBtn("Check status", { variant: "secondary", onClick: checkStatus }));
+      if (checkout) actions.push(actionBtn(tr("success.waiting.openCheckout"), { variant: "primary", href: checkout, newTab: true }));
+      actions.push(actionBtn(tr("success.checkStatus"), { variant: "secondary", onClick: checkStatus }));
       return {
         icon: "waiting",
-        title: scanned ? "Confirm your payment" : "Complete your payment",
+        title: scanned ? tr("success.scanned.title") : tr("success.waiting.title"),
         subtitle: scanned
-          ? "Your payment request was scanned. Confirm " + amount + " in your banking app to activate your pass."
-          : "Open the secure KHQRPay checkout and scan the QR with any Cambodian banking app.",
+          ? tr("success.scanned.subtitle", { amount })
+          : tr("success.waiting.subtitle"),
         extra: countdown,
         rows: [
           amountRow,
           orderRow,
-          ["Status", statusBadgeFor(o, state)]
+          [tr("success.row.status"), statusBadgeFor(o, state)]
         ],
         actions,
-        note: "This page updates automatically once KHQRPay confirms your payment. You can close the checkout tab after paying."
+        note: tr("success.waiting.note")
       };
     }
 
     if (state === "preparing") {
       return {
         icon: "waiting",
-        title: "Preparing your payment",
-        subtitle: "Creating a secure KHQRPay checkout. This only takes a moment.",
-        rows: [amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
-        actions: [actionBtn("Check status", { variant: "secondary", onClick: checkStatus })],
-        note: "This page updates automatically."
+        title: tr("success.preparing.title"),
+        subtitle: tr("success.preparing.subtitle"),
+        rows: [amountRow, orderRow, [tr("success.row.status"), statusBadgeFor(o, state)]],
+        actions: [actionBtn(tr("success.checkStatus"), { variant: "secondary", onClick: checkStatus })],
+        note: tr("success.preparing.note")
       };
     }
 
     if (state === "expired_confirming") {
       return {
         icon: "expired",
-        title: "This payment request has expired",
-        subtitle: "We're finishing a final confirmation check with KHQRPay. If you already paid, your pass will activate automatically — please don't pay again while this check is running.",
-        rows: [amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
-        actions: [actionBtn("Check status", { variant: "secondary", onClick: checkStatus })],
-        note: supportNote("You can start a new payment here once this attempt is closed.")
+        title: tr("success.expiredConfirming.title"),
+        subtitle: tr("success.expiredConfirming.subtitle"),
+        rows: [amountRow, orderRow, [tr("success.row.status"), statusBadgeFor(o, state)]],
+        actions: [actionBtn(tr("success.checkStatus"), { variant: "secondary", onClick: checkStatus })],
+        note: supportNote("success.expiredConfirming.note")
       };
     }
 
     if (state === "expired") {
       return {
         icon: "expired",
-        title: "This payment request expired",
-        subtitle: "No pass was activated from this attempt. If you already paid, don't pay again — we may still confirm it automatically.",
-        rows: [amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
-        inlineError: retryError || null,
+        title: tr("success.expired.title"),
+        subtitle: tr("success.expired.subtitle"),
+        rows: [amountRow, orderRow, [tr("success.row.status"), statusBadgeFor(o, state)]],
+        inlineError: retryErrorText(),
         actions: [
-          actionBtn(retrying ? "Starting new payment…" : "Try again · " + amount, { variant: "primary", onClick: () => void startRetry(), disabled: retrying }),
-          actionBtn("Check status", { variant: "secondary", onClick: checkStatus })
+          actionBtn(
+            retrying ? tr("success.expired.retrying") : tr("success.expired.tryAgain", { amount }),
+            { variant: "primary", onClick: () => void startRetry(), disabled: retrying }
+          ),
+          actionBtn(tr("success.checkStatus"), { variant: "secondary", onClick: checkStatus })
         ],
-        note: supportNote("Only start a new payment if you did not complete the previous one. Need help?")
+        note: supportNote("success.expired.note")
       };
     }
 
     if (state === "confirming") {
       return {
         icon: "confirming",
-        title: "We're confirming your payment",
-        subtitle: "KHQRPay is still confirming this payment with the bank. Please don't pay again — this page updates automatically once it's verified.",
-        rows: [amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
-        actions: [actionBtn("Check status", { variant: "secondary", onClick: checkStatus })],
-        note: supportNote("It can take a little while — keep this order ID handy.")
+        title: tr("success.confirming.title"),
+        subtitle: tr("success.confirming.subtitle"),
+        rows: [amountRow, orderRow, [tr("success.row.status"), statusBadgeFor(o, state)]],
+        actions: [actionBtn(tr("success.checkStatus"), { variant: "secondary", onClick: checkStatus })],
+        note: supportNote("success.confirming.note")
       };
     }
 
     if (state === "held") {
       return {
         icon: "held",
-        title: "Payment under review",
-        subtitle: "Our team is reviewing this order before it is confirmed. Please don't start another payment.",
-        rows: [amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
+        title: tr("success.held.title"),
+        subtitle: tr("success.held.subtitle"),
+        rows: [amountRow, orderRow, [tr("success.row.status"), statusBadgeFor(o, state)]],
         actions: [
-          actionBtn("Check status", { variant: "secondary", onClick: checkStatus }),
-          actionBtn("Contact support", { variant: "secondary", href: "/support" })
+          actionBtn(tr("success.checkStatus"), { variant: "secondary", onClick: checkStatus }),
+          actionBtn(tr("success.contactSupport"), { variant: "secondary", href: "/support" })
         ],
-        note: "This page updates automatically if the review is completed."
+        note: tr("success.held.note")
       };
     }
 
     if (state === "cancelled") {
       return {
         icon: "cancelled",
-        title: "Order cancelled",
-        subtitle: "This checkout was cancelled and should not be paid. No pass was activated by this order.",
-        rows: [amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
+        title: tr("success.cancelled.title"),
+        subtitle: tr("success.cancelled.subtitle"),
+        rows: [amountRow, orderRow, [tr("success.row.status"), statusBadgeFor(o, state)]],
         actions: [
-          actionBtn("Back to SdabNovel", { variant: "primary", href: "/" }),
-          actionBtn("Contact support", { variant: "secondary", href: "/support" })
+          actionBtn(tr("success.backHome"), { variant: "primary", href: "/" }),
+          actionBtn(tr("success.contactSupport"), { variant: "secondary", href: "/support" })
         ],
-        note: supportNote("If you already paid, contact us with your order ID.")
+        note: supportNote("success.cancelled.note")
       };
     }
 
     if (state === "refunded") {
-      const rows = [["Plan", "SdabNovel Monthly Pass"], amountRow, ["Status", statusBadgeFor(o, state)]];
-      if (Number.isFinite(o.refundedAt)) rows.push(["Refunded on", formatDate(o.refundedAt)]);
+      const rows = [
+        [tr("success.row.plan"), tr("success.planName")],
+        amountRow,
+        [tr("success.row.status"), statusBadgeFor(o, state)]
+      ];
+      if (Number.isFinite(o.refundedAt)) rows.push([tr("success.row.refundedOn"), fmtDate(o.refundedAt)]);
+      if (Number.isFinite(o.paidAt)) rows.push([tr("success.row.paidOn"), fmtDate(o.paidAt)]);
+      if (paymentRef) rows.push([tr("success.row.paymentRef"), paymentRef]);
       rows.push(orderRow);
       return {
         icon: "refunded",
-        title: "Payment refunded",
-        subtitle: "This order was refunded and the Monthly Pass from it is no longer active.",
+        title: tr("success.refunded.title"),
+        subtitle: tr("success.refunded.subtitle"),
         rows,
         actions: [
-          actionBtn("Back to SdabNovel", { variant: "primary", href: "/" }),
-          actionBtn("Refund Policy", { variant: "secondary", href: "/refund" })
+          actionBtn(tr("success.backHome"), { variant: "primary", href: "/" }),
+          actionBtn(tr("success.nav.refund"), { variant: "secondary", href: "/refund" })
         ],
-        note: supportNote("Questions about this refund?")
+        note: supportNote("success.refunded.note")
       };
     }
 
     if (state === "legacy") {
+      const rows = [
+        [tr("success.row.plan"), tr("success.planName")],
+        amountRow,
+        orderRow
+      ];
+      if (paymentRef) rows.push([tr("success.row.paymentRef"), paymentRef]);
+      rows.push([tr("success.row.status"), statusBadgeFor(o, state)]);
       return {
         icon: "info",
-        title: "Older order",
+        title: tr("success.legacy.title"),
         subtitle: o.status === "pending"
-          ? "This order was created with our previous payment provider and can no longer be paid online. Contact support if you already paid."
-          : "This order uses our previous payment records.",
-        rows: [["Plan", "SdabNovel Monthly Pass"], amountRow, orderRow, ["Status", statusBadgeFor(o, state)]],
+          ? tr("success.legacy.subtitlePending")
+          : tr("success.legacy.subtitleOther"),
+        rows,
         actions: [
-          actionBtn("Back to SdabNovel", { variant: "primary", href: "/" }),
-          actionBtn("Contact support", { variant: "secondary", href: "/support" })
+          actionBtn(tr("success.backHome"), { variant: "primary", href: "/" }),
+          actionBtn(tr("success.contactSupport"), { variant: "secondary", href: "/support" })
         ],
-        note: "Your account and any active Monthly Pass are unchanged."
+        note: tr("success.legacy.note")
       };
     }
 
     return {
       icon: "info",
-      title: "Payment status unavailable",
-      subtitle: "We couldn't determine the status of this order. Contact support with your order ID and we'll check it for you.",
+      title: tr("success.unknown.title"),
+      subtitle: tr("success.unknown.subtitle"),
       rows: [orderRow],
       actions: [
-        actionBtn("Contact support", { variant: "primary", href: "/support" }),
-        actionBtn("Back to SdabNovel", { variant: "secondary", href: "/" })
+        actionBtn(tr("success.contactSupport"), { variant: "primary", href: "/support" }),
+        actionBtn(tr("success.backHome"), { variant: "secondary", href: "/" })
       ]
     };
   }
@@ -552,6 +683,8 @@
 
   function renderOrder(o, opts = {}) {
     const state = stateOf(o);
+    viewMode = "order";
+    lastStandalone = null;
     const key = [
       state,
       o.id || "",
@@ -566,7 +699,7 @@
       o.subscription?.active ? 1 : 0,
       o.subscription?.expiresAt || 0,
       retrying ? 1 : 0,
-      retryError || ""
+      retryError ? retryError.key + "|" + (retryError.en || "") : ""
     ].join("|");
     if (key === lastKey && !opts.force) {
       scheduleForState(state);
@@ -577,7 +710,8 @@
     currentState = state;
     expiryRefreshTriggered = false;
     clearTimers();
-    document.title = STATE_TITLES[state] || "Payment status — SdabNovel";
+    currentMetaKey = STATE_META[state] || "success.meta.title";
+    applyTitle();
     renderCard(buildSpec(o, state));
     if (state === "waiting" || state === "scanned") startCountdown();
     scheduleForState(state);
@@ -586,6 +720,25 @@
         const title = document.getElementById("sxTitle");
         if (title) title.focus({ preventScroll: true });
       });
+    }
+  }
+
+  function rerenderForLanguage() {
+    localizeStaticLinks();
+    if (!paymentReady) return;
+    if (noticeKey) applyNotice();
+    if (viewMode === "order" && order) {
+      renderOrder(order, { force: true });
+      return;
+    }
+    if (viewMode === "standalone" && lastStandalone && typeof lastStandalone.rerender === "function") {
+      lastStandalone.rerender();
+      return;
+    }
+    if (viewMode === "loading") {
+      const keepBusy = true;
+      renderLoading();
+      if (keepBusy && card) card.setAttribute("aria-busy", "true");
     }
   }
 
@@ -624,31 +777,41 @@
         return;
       }
       if (!res.ok || !data || typeof data !== "object") {
-        throw Object.assign(new Error(data?.error || "We could not check this payment right now."), { status: res.status });
+        throw Object.assign(new Error(data?.error || "We could not check this payment right now."), {
+          status: res.status,
+          serverMessage: typeof data?.error === "string" ? data.error : ""
+        });
       }
       order = data;
-      retryError = "";
+      retryError = null;
       setNotice("");
       renderOrder(order, { force: showLoading });
     } catch (error) {
       busy = false;
       if (order) {
-        setNotice("Connection issue — retrying automatically…");
+        setNotice("success.notice.connection");
         clearPoll();
         pollTimer = setTimeout(() => {
           pollTimer = 0;
           if (!document.hidden) void load(false);
         }, 5000);
       } else {
-        renderNetworkError(error?.message || "We could not check this payment right now.");
+        showNetworkError(error?.serverMessage || "", error?.status || 0);
       }
     }
+  }
+
+  function retryErrorSpec(status, serverMessage) {
+    let key = "success.retry.failed";
+    if (status === 429) key = "success.retry.rateLimited";
+    else if (status === 503) key = "success.retry.unavailable";
+    return { key, en: serverMessage || "" };
   }
 
   async function startRetry() {
     if (retrying || busy || !order || !order.id) return;
     retrying = true;
-    retryError = "";
+    retryError = null;
     // Reserve the checkout tab on the click so popup blockers allow it.
     let popup = null;
     try {
@@ -675,7 +838,10 @@
         return;
       }
       if (!res.ok || !data || typeof data !== "object") {
-        throw Object.assign(new Error(data?.error || "We couldn't start a new secure checkout. Please try again."), { status: res.status });
+        throw Object.assign(new Error(data?.error || "We couldn't start a new secure checkout. Please try again."), {
+          status: res.status,
+          serverMessage: typeof data?.error === "string" ? data.error : ""
+        });
       }
       retrying = false;
       setNotice("");
@@ -686,12 +852,12 @@
       } else if (popup) {
         try { popup.close(); } catch {}
       }
-      if (!url) retryError = "The new checkout didn't return a secure payment link. Please try again.";
+      if (!url) retryError = { key: "success.retry.noLink" };
       renderOrder(order, { force: true });
     } catch (error) {
       if (popup) { try { popup.close(); } catch {} }
       retrying = false;
-      retryError = error?.message || "We couldn't start a new secure checkout. Please try again.";
+      retryError = retryErrorSpec(error?.status, error?.serverMessage || "");
       renderOrder(order, { force: true });
       if (error?.status === 409) {
         clearPoll();
@@ -703,21 +869,68 @@
     }
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      clearPoll();
-      return;
+  function startPaymentPage() {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearPoll();
+        return;
+      }
+      if (order && !busy) void load(false);
+    });
+    window.addEventListener("focus", () => {
+      if (!document.hidden && order && !busy) void load(false);
+    });
+    if (!orderId || !ORDER_RE.test(orderId)) {
+      renderInvalid();
+    } else {
+      renderLoading();
+      void load(true);
     }
-    if (order && !busy) void load(false);
-  });
-  window.addEventListener("focus", () => {
-    if (!document.hidden && order && !busy) void load(false);
-  });
-
-  if (!orderId || !ORDER_RE.test(orderId)) {
-    renderInvalid();
-  } else {
-    renderLoading();
-    void load(true);
   }
+
+  /* If the shared i18n module itself cannot load (e.g. first visit offline
+     before the service worker cached it), show a minimal English-only notice
+     instead of a blank card. All normal rendering uses the shared dictionary. */
+  function renderModuleFailure() {
+    if (!card) return;
+    card.setAttribute("aria-busy", "false");
+    card.replaceChildren();
+    card.append(h("div", { class: "sx-hero" },
+      icon("error"),
+      h("h1", { class: "sx-title", id: "sxTitle", tabindex: "-1" }, "Payment status unavailable"),
+      h("p", { class: "sx-sub" }, "We couldn't load the payment status page. Please check your connection and try again.")
+    ));
+    card.append(h("div", { class: "sx-actions" },
+      h("a", { class: "sx-btn sx-btn--primary", href: "/?view=profile" }, "Open profile"),
+      h("a", { class: "sx-btn sx-btn--secondary", href: "/" }, "Back to SdabNovel")
+    ));
+  }
+
+  async function boot() {
+    try {
+      const [, pageI18n] = await Promise.all([
+        import("/i18n/index.mjs"),
+        import("/i18n/page.mjs")
+      ]);
+      i18n = pageI18n;
+      i18n.initPageI18n();
+      activeLang = typeof i18n.getLanguage === "function" ? i18n.getLanguage() : activeLang;
+      i18n.onLanguageChange(next => {
+        activeLang = next || (typeof i18n.getLanguage === "function" ? i18n.getLanguage() : activeLang);
+        rerenderForLanguage();
+      });
+      localizeStaticLinks();
+      if (isLegalPage) {
+        paymentReady = false;
+        return;
+      }
+      paymentReady = true;
+      startPaymentPage();
+    } catch (error) {
+      if (isLegalPage) return; // static English fallback stays readable
+      renderModuleFailure();
+    }
+  }
+
+  void boot();
 })();

@@ -1,13 +1,35 @@
 /* SdabNovel offline shell.
-   The shell (page, styles, script, manifest) is network-first with a short
-   deadline — a launch runs the build that is live now — and falls back to the
-   precached copy when the network is slow or gone. Covers and icons are
+   The shell (page, styles, script, manifest, legal pages, i18n dictionaries)
+   is network-first with a short deadline — a launch runs the build that is
+   live now — and falls back to the precached copy when the network is slow or
+   gone. Covers, icons and the self-hosted Khmer webfont are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v310";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "api-client.mjs", "manifest.webmanifest", "success.html", "success.js", "success.css"];
+const CACHE = "sdabnovel-v311";
+const SHELL = [
+  "./",
+  "index.html",
+  "styles.css",
+  "app.js",
+  "api-client.mjs",
+  "manifest.webmanifest",
+  "success.html",
+  "success.js",
+  "success.css",
+  "terms.html",
+  "privacy.html",
+  "refund.html",
+  "support.html",
+  "i18n/index.mjs",
+  "i18n/page.mjs",
+  "i18n/boot.mjs",
+  "i18n/prepaint.js",
+  "i18n/locales/en.json",
+  "i18n/locales/km.json"
+];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
-   a cold offline boot renders with real art */
+   a cold offline boot renders with real art. The Khmer webfont and its
+   license are precached too so Khmer text renders offline. */
 const EXTRA = [
   "assets/covers/lantern-at-dawn.webp",
   "assets/covers/renegade-immortal.webp",
@@ -55,7 +77,9 @@ const EXTRA = [
   "assets/icons/apple-touch-icon-v2.png",
   "assets/icons/brand.svg",
   "assets/icons/sdab-mark.svg",
-  "assets/icons/favicon.svg"
+  "assets/icons/favicon.svg",
+  "assets/fonts/noto-sans-khmer-khmer-variable.woff2",
+  "assets/fonts/OFL.txt"
 ];
 
 self.addEventListener("install", event => {
@@ -93,11 +117,26 @@ function revalidate(request, cache){
 const SHELL_DEADLINE = 1200;
 async function shellResponse(request){
   const cache = await caches.open(CACHE);
-  const index = new URL("index.html", self.location.href).pathname;
-  const success = new URL("success.html", self.location.href).pathname;
+  const cachedPage = name => new URL(name, self.location.href).pathname;
+  const fallbackPages = {
+    "/": cachedPage("index.html"),
+    "/index.html": cachedPage("index.html"),
+    "/payment/success": cachedPage("success.html"),
+    "/success": cachedPage("success.html"),
+    "/success.html": cachedPage("success.html"),
+    "/terms": cachedPage("terms.html"),
+    "/terms.html": cachedPage("terms.html"),
+    "/privacy": cachedPage("privacy.html"),
+    "/privacy.html": cachedPage("privacy.html"),
+    "/refund": cachedPage("refund.html"),
+    "/refund.html": cachedPage("refund.html"),
+    "/support": cachedPage("support.html"),
+    "/support.html": cachedPage("support.html")
+  };
   const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
-  const fallback = path === "/payment/success" || path === "/success.html" ? success : index;
-  // deep links (?book=…), /payment/success?order=… and a bare "/" resolve to the cached shell page
+  const fallback = fallbackPages[path] || cachedPage("index.html");
+  // deep links (?book=…), /payment/success?order=…, /terms?lang=km and a bare "/"
+  // resolve to the matching cached shell page
   const cached = await cache.match(request)
     || (request.mode === "navigate" ? await cache.match(fallback) : null);
   const network = revalidate(request, cache);

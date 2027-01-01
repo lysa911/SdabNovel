@@ -4,6 +4,7 @@ COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --chown=node:node index.html success.html demo.html app.js api-client.mjs success.js styles.css success.css sw.js manifest.webmanifest terms.html privacy.html refund.html support.html ./
 COPY --chown=node:node assets ./assets
+COPY --chown=node:node i18n ./i18n
 COPY --chown=node:node server ./server
 COPY --chown=node:node scripts ./scripts
 RUN mkdir -p /data /media && chown node:node /data /media

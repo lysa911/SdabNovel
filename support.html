@@ -1,68 +1,114 @@
 <!doctype html>
+<!-- Localization note: the Khmer copy on this page is machine-assisted and
+     must be reviewed by a qualified human Khmer legal translator before public
+     release. English copy remains the reference text. -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Support — SdabNovel</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title data-i18n="legal.support.metaTitle">Support — SdabNovel</title>
   <style>
     :root { color-scheme: light; --bg: #f6f1e7; --card: #fffdf8; --ink: #241c14; --muted: #6b5e50; --line: #e4d9c8; --accent: #8c4f24; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
     main { max-width: 740px; margin: 0 auto; padding: 32px 20px 64px; }
-    nav { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; font-size: 14px; }
-    nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    .legal-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 24px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 14px; }
+    nav a { color: var(--accent); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; padding: 2px 0; }
     nav a:hover, nav a:focus-visible { text-decoration: underline; outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 3px; }
+    .lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: #efe6d7; border: 1px solid var(--line); }
+    .lang-switch button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; letter-spacing: 0; padding: 6px 10px; min-height: 34px; border-radius: 999px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+    .lang-switch button[lang="en"] { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .lang-switch button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(36, 28, 20, 0.14); }
+    .lang-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     article { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 28px 24px; box-shadow: 0 8px 24px rgba(36, 28, 20, 0.06); }
     h1 { margin: 0 0 8px; font-size: 1.8rem; line-height: 1.2; }
     h2 { margin: 24px 0 8px; font-size: 1.15rem; }
+    p, li { color: var(--ink); }
     .meta { color: var(--muted); font-size: 14px; margin-top: 0; }
     ul { padding-left: 20px; }
+    li + li { margin-top: 6px; }
     code { background: #f0e7d8; padding: 2px 6px; border-radius: 6px; font-size: 0.92em; }
     .box { background: #f8f0e3; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 14px 0; }
     a { color: var(--accent); }
     footer { margin-top: 20px; color: var(--muted); font-size: 13px; text-align: center; }
+    footer a { padding: 6px 4px; display: inline-block; }
+    @media (max-width: 480px) {
+      main { padding: 20px 14px 48px; }
+      article { padding: 22px 16px; border-radius: 16px; }
+      h1 { font-size: 1.6rem; }
+    }
+    /* Khmer typography — self-hosted Noto Sans Khmer (SIL OFL 1.1, see
+       /assets/fonts/OFL.txt). Layout-only rules; colours stay untouched. */
+    @font-face {
+      font-family: "Noto Sans Khmer";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/assets/fonts/noto-sans-khmer-khmer-variable.woff2") format("woff2");
+      unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC;
+    }
+    [lang="km"] { font-family: "Noto Sans Khmer", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: normal; line-height: 1.55; }
+    html[lang="km"] body { font-family: "Noto Sans Khmer", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.65; letter-spacing: normal; word-break: normal; overflow-wrap: break-word; line-break: auto; hyphens: none; }
+    html[lang="km"] :is(h1, h2, h3, nav a, .lang-switch button, p, li, .meta, small, footer) { letter-spacing: normal; }
+    html[lang="km"] h1 { line-height: 1.5; overflow-wrap: break-word; }
+    html[lang="km"] h2 { line-height: 1.55; overflow-wrap: break-word; }
+    html[lang="km"] p, html[lang="km"] li { line-height: 1.75; }
+    html[lang="km"] nav a, html[lang="km"] footer a { line-height: 1.5; }
+    html[lang="km"] .meta, html[lang="km"] small { line-height: 1.7; }
+    html[lang="km"] .box { line-height: 1.7; }
+    html[lang="km"] code { overflow-wrap: anywhere; }
+    html[lang="km"] .lang-switch button { line-height: 1.4; min-height: 36px; padding: 6px 10px; }
   </style>
+  <script src="/success.js" defer></script>
 </head>
-<body>
+<body data-page="legal">
   <main>
-    <nav aria-label="SdabNovel policies">
-      <a href="/">← SdabNovel</a>
-      <a href="/terms">Terms of Service</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/refund">Refund Policy</a>
-      <a href="/support" aria-current="page">Support</a>
-    </nav>
+    <div class="legal-top">
+      <nav aria-label="SdabNovel policies" data-i18n-attr="aria-label:legal.navAria">
+        <a href="/" data-i18n="legal.backHome">← SdabNovel</a>
+        <a href="/terms" data-i18n="legal.nav.terms">Terms of Service</a>
+        <a href="/privacy" data-i18n="legal.nav.privacy">Privacy Policy</a>
+        <a href="/refund" data-i18n="legal.nav.refund">Refund Policy</a>
+        <a href="/support" aria-current="page" data-i18n="legal.nav.support">Support</a>
+      </nav>
+      <div class="lang-switch" role="group" aria-label="Language" data-i18n-attr="aria-label:legal.lang.aria">
+        <button type="button" data-lang-toggle="en" lang="en" aria-pressed="false">English</button>
+        <button type="button" data-lang-toggle="km" lang="km" aria-pressed="true">ភាសាខ្មែរ</button>
+      </div>
+    </div>
     <article>
-      <h1>Support</h1>
-      <p class="meta">Help with payments, Monthly Pass access, and account recovery.</p>
+      <h1 data-i18n="legal.support.heading">Support</h1>
+      <p class="meta" data-i18n="legal.support.meta">Help with payments, Monthly Pass access, and account recovery.</p>
 
       <div class="box">
-        <strong>Support contact:</strong> <a href="mailto:support@sdabnovel.com">support@sdabnovel.com</a><br />
-        <small>Include your account email, Order ID, and ABA PayWay transaction reference if your question is about a payment.</small>
+        <strong data-i18n="legal.support.contactLabel">Support contact:</strong> <a href="mailto:support@sdabnovel.com">support@sdabnovel.com</a><br />
+        <small data-i18n="legal.support.contactNote">Include your account email, Order ID, and ABA PayWay transaction reference if your question is about a payment.</small>
       </div>
 
-      <h2>Already paid but the QR expired or still says “Verifying payment”?</h2>
+      <h2 data-i18n="legal.support.s1">Already paid but the QR expired or still says “Verifying payment”?</h2>
       <ul>
-        <li>Do not create a second payment yet. Open the original order in SdabNovel and click <strong>Check original order</strong> / <strong>Check payment status</strong>.</li>
-        <li>If you have an ABA PayWay receipt with a transaction reference, submit that reference on the original order so staff can verify settlement in the ABA PayWay Merchant Portal.</li>
-        <li>If you already paid twice or believe you were charged in error, email support with both references before requesting a new checkout.</li>
+        <li data-i18n="legal.support.s1.b1">Do not create a second payment yet. Open the original order in SdabNovel and click <strong>Check original order</strong> / <strong>Check payment status</strong>.</li>
+        <li data-i18n="legal.support.s1.b2">If you have an ABA PayWay receipt with a transaction reference, submit that reference on the original order so staff can verify settlement in the ABA PayWay Merchant Portal.</li>
+        <li data-i18n="legal.support.s1.b3">If you already paid twice or believe you were charged in error, email support with both references before requesting a new checkout.</li>
       </ul>
 
-      <h2>What to include in a support message</h2>
+      <h2 data-i18n="legal.support.s2">What to include in a support message</h2>
       <ul>
-        <li>Account email address.</li>
-        <li>Order ID (shown on the checkout order / expired screen).</li>
-        <li>ABA PayWay transaction reference (from your ABA receipt or transaction history).</li>
-        <li>Exact amount and approximate payment time.</li>
+        <li data-i18n="legal.support.s2.b1">Account email address.</li>
+        <li data-i18n="legal.support.s2.b2">Order ID (shown on the checkout order / expired screen).</li>
+        <li data-i18n="legal.support.s2.b3">ABA PayWay transaction reference (from your ABA receipt or transaction history).</li>
+        <li data-i18n="legal.support.s2.b4">Exact amount and approximate payment time.</li>
       </ul>
 
-      <h2>Refunds and account recovery</h2>
+      <h2 data-i18n="legal.support.s3">Refunds and account recovery</h2>
       <ul>
-        <li>Refund eligibility and timing are described in the <a href="/refund">Refund Policy</a>.</li>
-        <li>If you cannot sign in, email support from your registered email address so staff can verify ownership and issue a secure password reset.</li>
+        <li data-i18n="legal.support.s3.b1">Refund eligibility and timing are described in the <a href="/refund">Refund Policy</a>.</li>
+        <li data-i18n="legal.support.s3.b2">If you cannot sign in, email support from your registered email address so staff can verify ownership and issue a secure password reset.</li>
       </ul>
     </article>
-    <footer>SdabNovel · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refund</a> · <a href="/support">Support</a></footer>
+    <footer>SdabNovel · <a href="/terms" data-i18n="legal.footer.terms">Terms</a> · <a href="/privacy" data-i18n="legal.footer.privacy">Privacy</a> · <a href="/refund" data-i18n="legal.footer.refund">Refund</a> · <a href="/support" data-i18n="legal.footer.support">Support</a></footer>
   </main>
 </body>
 </html>

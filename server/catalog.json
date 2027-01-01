@@ -8,7 +8,14 @@
       "Short Story"
     ],
     "c": "#95713c",
-    "description": "An original short story about a small act of kindness, created to demonstrate real narration and reading."
+    "description": "An original short story about a small act of kindness, created to demonstrate real narration and reading.",
+    "titleKm": "អំពូលភ្លើងពេលព្រឹកព្រលឹម",
+    "descriptionKm": "រឿងខ្លីប្លែកបែបដើមអំពីទង្វើសប្បុរសតូចមួយ បង្កើតឡើងដើម្បីបង្ហាញការស្តាប់សំឡេងអាន និងការអានពិតប្រាកដ។",
+    "synopsisKm": "រឿងខ្លីអំពីចិត្តល្អតូចមួយដែលនាំពន្លឺដល់អ្នកដទៃ។",
+    "tagsKm": [
+      "រឿងប្រឌិត",
+      "រឿងខ្លី"
+    ]
   },
   {
     "slug": "pride-and-prejudice",
@@ -20,7 +27,14 @@
     ],
     "c": "#7a563f",
     "mins": 720,
-    "description": "Elizabeth Bennet has a sharp wit and no patience for pride. Fitzwilliam Darcy has a fortune, a family name and a great deal to learn about first impressions."
+    "description": "Elizabeth Bennet has a sharp wit and no patience for pride. Fitzwilliam Darcy has a fortune, a family name and a great deal to learn about first impressions.",
+    "titleKm": "មោទនភាព និងគំនិតលម្អៀង",
+    "descriptionKm": "អេលីហ្សាប៊ែត បេណេត ជាស្ត្រីឆ្លាតវាងវៃ និងមិនអត់ធ្មត់នឹងមោទនភាពឡើយ។ ហ្វីតហ្សវីលៀម ដាស៊ី មានទ្រព្យសម្បត្តិ និងឈ្មោះគ្រួសារ ហើយក៏មានច្រើនរឿងត្រូវរៀនអំពីចំណាប់អារម្មណ៍ដំបូង។",
+    "synopsisKm": "រឿងបែបបុរាណអំពីមោទនភាព គំនិតលម្អៀង និងស្នេហាដែលលាក់ការយល់ច្រឡំ។",
+    "tagsKm": [
+      "បុរាណ",
+      "មនោសញ្ចេតនា"
+    ]
   },
   {
     "slug": "the-richest-man-in-babylon",
@@ -32,7 +46,13 @@
     ],
     "c": "#10243a",
     "mins": 240,
-    "description": "In ancient Babylon, a poor scribe asks a wealthy merchant a simple question: how does money work? The answer becomes a set of enduring lessons in saving, investing and living below your means."
+    "description": "In ancient Babylon, a poor scribe asks a wealthy merchant a simple question: how does money work? The answer becomes a set of enduring lessons in saving, investing and living below your means.",
+    "titleKm": "បុរសអ្នកមានបំផុតនៅបាប៊ីឡូន",
+    "descriptionKm": "នៅទីក្រុងបាប៊ីឡូនបុរាណ អ្នកសរសេរក្រោមដៃក្រីក្រម្នាក់សុំពាក្យពេចន៍ពីពាណិជ្ជករអ្នកមាន៖ តើប្រាក់ដំណើរការយ៉ាងដូចម្តេច? ចម្លើយនោះក្លាយជាមេរៀនអស់កល្បអំពីការសន្សំ ការវិនិយោគ និងការរស់នៅក្រោមថវិការបស់ខ្លួន។",
+    "tagsKm": [
+      "ជំនួញ",
+      "ហិរញ្ញវត្ថុ"
+    ]
   },
   {
     "slug": "as-a-man-thinketh",
@@ -44,7 +64,13 @@
     ],
     "c": "#c84a2f",
     "mins": 60,
-    "description": "James Allen's 1903 essay on how thought shapes character, circumstance and purpose."
+    "description": "James Allen's 1903 essay on how thought shapes character, circumstance and purpose.",
+    "titleKm": "គិតដូចមនុស្ស",
+    "descriptionKm": "អត្ថបទឆ្នាំ១៩០៣ របស់ ជេមស៍ អាឡែន អំពីរបៀបដែលគំនិតរូបរាងចរិត កាលៈទេសៈ និងគោលបំណងរបស់មនុស្ស។",
+    "tagsKm": [
+      "ការលើកទឹកចិត្ត",
+      "គំនិតផ្លូវចិត្ត"
+    ]
   },
   {
     "slug": "renegade-immortal",
@@ -55,7 +81,13 @@
       "Adventure"
     ],
     "c": "#3a6c50",
-    "description": "A boy with mediocre talent claws his way onto the path of immortality."
+    "description": "A boy with mediocre talent claws his way onto the path of immortality.",
+    "titleKm": "អមតៈអ្នកបះបោរ",
+    "descriptionKm": "ក្មេងប្រុសម្នាក់ដែលមានទេពកោសល្យមធ្យម តស៊ូហែលឆ្លងរកផ្លូវអមតៈដោយកម្លាំងខ្លួនឯង។",
+    "tagsKm": [
+      "ហ្សៀនសៀ",
+      "ផ្សងព្រេង"
+    ]
   },
   {
     "slug": "the-science-of-getting-rich",
@@ -68,7 +100,14 @@
     ],
     "c": "#0b2b27",
     "mins": 150,
-    "description": "Wallace D. Wattles makes a New Thought case that clear thought, gratitude and purposeful action are the mechanics of getting rich."
+    "description": "Wallace D. Wattles makes a New Thought case that clear thought, gratitude and purposeful action are the mechanics of getting rich.",
+    "titleKm": "វិទ្យាសាស្ត្រនៃការក្លាយជាអ្នកមាន",
+    "descriptionKm": "វ៉លឡេស ឌី. វ៉ាតល លើកឡើងតាមទ្រឹស្តីគំនិតថ្មីថា ការគិតច្បាស់លាស់ ការដឹងគុណ និងសកម្មភាពមានគោលដៅ គឺជាយន្តការនៃភាពរុងរឿង។",
+    "tagsKm": [
+      "ជំនួញ",
+      "ទ្រព្យសម្បត្តិ",
+      "ការលើកទឹកចិត្ត"
+    ]
   },
   {
     "slug": "meditations",
@@ -81,7 +120,14 @@
     ],
     "c": "#6e4b3e",
     "mins": 450,
-    "description": "Private notes from a Roman emperor to himself: practical reflections on discipline, mortality, duty and keeping the mind steady in a turbulent world."
+    "description": "Private notes from a Roman emperor to himself: practical reflections on discipline, mortality, duty and keeping the mind steady in a turbulent world.",
+    "titleKm": "ការសញ្ជឹងគិត",
+    "descriptionKm": "កំណត់ហេតុផ្ទាល់ខ្លួនរបស់អធិរាជរ៉ូមម្នាក់ចំពោះខ្លួនឯង៖ ការសញ្ជឹងគិតជាក់ស្តែងអំពីវិន័យ ភាពស្លាប់ កាតព្វកិច្ច និងការរក្សាចិត្តឲ្យស្ងប់ក្នុងពិភពដ៏ចលាចល។",
+    "tagsKm": [
+      "បុរាណ",
+      "ការលើកទឹកចិត្ត",
+      "ស្តូអ៊ិក"
+    ]
   },
   {
     "slug": "my-vampire-system",
@@ -116,7 +162,13 @@
     ],
     "c": "#1d5c82",
     "mins": 285,
-    "description": "Jay Gatsby fills his Long Island mansion with music and strangers, all for a green light across the bay."
+    "description": "Jay Gatsby fills his Long Island mansion with music and strangers, all for a green light across the bay.",
+    "titleKm": "ហ្គេតស្ប៊ីដ៏អស្ចារ្យ",
+    "descriptionKm": "ជេ ហ្គេតស្ប៊ី បំពេញវិមាន Long Island របស់គាត់ដោយតន្ត្រី និងភ្ញៀវចម្លែកៗ ទាំងអស់សម្រាប់ពន្លឺពណ៌បៃតងមួយនៅអមកាយឆ្នេរ។",
+    "tagsKm": [
+      "បុរាណ",
+      "រឿងប្រឌិត"
+    ]
   },
   {
     "slug": "the-prophet",
@@ -129,7 +181,14 @@
     ],
     "c": "#5c2b27",
     "mins": 120,
-    "description": "Kahlil Gibran's sequence of poems on love, work, freedom and loss, given as a farewell before a ship returns to sea."
+    "description": "Kahlil Gibran's sequence of poems on love, work, freedom and loss, given as a farewell before a ship returns to sea.",
+    "titleKm": "ព្យាការី",
+    "descriptionKm": "កំណាព្យជាបន្តបន្ទាប់របស់ ខាលីល ជីប្រាន អំពីសេចក្តីស្រឡាញ់ ការងារ សេរីភាព និងការបាត់បង់ ដែលបានថ្លែងជាពាក្យលាមុននាវាចេញទៅសមុទ្រ។",
+    "tagsKm": [
+      "ការលើកទឹកចិត្ត",
+      "កំណាព្យ",
+      "បុរាណ"
+    ]
   },
   {
     "slug": "frankenstein",
@@ -165,7 +224,14 @@
     ],
     "c": "#a57634",
     "mins": 90,
-    "description": "Sun Tzu's thirteen compact chapters on preparation, position and psychology remain a sharp manual for strategy far beyond the battlefield."
+    "description": "Sun Tzu's thirteen compact chapters on preparation, position and psychology remain a sharp manual for strategy far beyond the battlefield.",
+    "titleKm": "សិល្បៈនៃសង្គ្រាម",
+    "descriptionKm": "ជំពូកខ្លីៗដប់បីរបស់ ស៊ុន ជូ ស្តីពីការរៀបចំ ទីតាំង និងចិត្តវិទ្យា នៅតែជាសៀវភៅណែនាំយុទ្ធសាស្ត្រដ៏មុតស្រួចសម្រាប់ហួសពីសមរភូមិ។",
+    "tagsKm": [
+      "ជំនួញ",
+      "យុទ្ធសាស្ត្រ",
+      "បុរាណ"
+    ]
   },
   {
     "slug": "the-game-of-life-and-how-to-play-it",
@@ -189,7 +255,13 @@
     ],
     "c": "#59412f",
     "mins": 540,
-    "description": "A beautiful young man wishes that his portrait would age instead of him. As the painting records every choice, Dorian tests how far a charmed life can go."
+    "description": "A beautiful young man wishes that his portrait would age instead of him. As the painting records every choice, Dorian tests how far a charmed life can go.",
+    "titleKm": "រូបភាពរបស់ ដូរីយ៉ាន ហ្គ្រេយ",
+    "descriptionKm": "បុរសវ័យក្មេងសង្ហាម្នាក់ប្រាថ្នាឲ្យគំនូររូបគាត់ចាស់ជំនួសគាត់។ ពេលគំនូរកត់ត្រាជម្រើសនីមួយៗ ដូរីយ៉ានសាកល្បងថាតើជីវិតដ៏សែនវិសេសអាចទៅដល់កម្រិតណា។",
+    "tagsKm": [
+      "បុរាណ",
+      "ទស្សនវិជ្ជា"
+    ]
   },
   {
     "slug": "hidden-marriage",
@@ -261,7 +333,13 @@
     ],
     "c": "#4d4f44",
     "mins": 1140,
-    "description": "Orphaned and overlooked, Jane Eyre takes a post as a governess at Thornfield Hall, where she falls for a man with a secret locked in the attic."
+    "description": "Orphaned and overlooked, Jane Eyre takes a post as a governess at Thornfield Hall, where she falls for a man with a secret locked in the attic.",
+    "titleKm": "ជេន អ៊ែរ",
+    "descriptionKm": "ក្មេងកំព្រាដែលគេមើលងាយ ជេន អ៊ែរ ទទួលយកការងារជាអ្នកបង្រៀននៅផ្ទះធ្វើនហ្វៀល ហាល ជាកន្លែងដែលនាងស្រលាញ់បុរសម្នាក់ដែលលាក់អាថ៌កំបាំងនៅក្នុងបន្ទប់ខ្ពស់បំផុត។",
+    "tagsKm": [
+      "បុរាណ",
+      "មនោសញ្ចេតនា"
+    ]
   },
   {
     "slug": "the-martial-unity",
@@ -297,7 +375,13 @@
     ],
     "c": "#71734d",
     "mins": 1260,
-    "description": "Ishmael signs aboard the Pequod under Captain Ahab, whose hunt for the white whale turns the open sea into an obsession with no horizon."
+    "description": "Ishmael signs aboard the Pequod under Captain Ahab, whose hunt for the white whale turns the open sea into an obsession with no horizon.",
+    "titleKm": "ម៉ូប៊ី ឌិក",
+    "descriptionKm": "អ៊ីស្មែលជិះនាវា ពីក្វូដ ក្រោមការដឹកនាំរបស់ប្រធានកប៉ាតង់ អេហាប ដែលការបរបាញ់ត្រីបាឡែនពណ៌សប្តូរសមុទ្រទូលាយទៅជាការងាកវង្វេងគ្មានព្រំដែន។",
+    "tagsKm": [
+      "បុរាណ",
+      "ផ្សងព្រេង"
+    ]
   },
   {
     "slug": "armipotent",
@@ -320,7 +404,13 @@
     ],
     "c": "#6d2c23",
     "mins": 660,
-    "description": "Twelve cases from Baker Street: Holmes reads clues that others miss, while Dr. Watson turns each puzzle into one of literature's great adventures."
+    "description": "Twelve cases from Baker Street: Holmes reads clues that others miss, while Dr. Watson turns each puzzle into one of literature's great adventures.",
+    "titleKm": "ការផ្សងព្រេងរបស់ ស៊ែរឡុក ហូមស៍",
+    "descriptionKm": "ករណីចំនួនដប់ពីរពី Baker Street៖ ហូមស៍អានសញ្ញាស្ងាត់ៗដែលអ្នកផ្សេងមើលរំលង ខណៈដែលវេជ្ជបណ្ឌិត វ៉ាតសុន បង្វែររឿងអាថ៌កំបាំងនីមួយៗទៅជាដំណើរផ្សងព្រេងអក្សរសិល្ប៍ដ៏អស្ចារ្យ។",
+    "tagsKm": [
+      "បុរាណ",
+      "អាថ៌កំបាំង"
+    ]
   },
   {
     "slug": "master-of-none",
@@ -343,7 +433,13 @@
     ],
     "c": "#8b5a44",
     "mins": 1080,
-    "description": "Meg, Jo, Beth and Amy grow up poor, proud and close in a New England household, through work, art, friendship and loss."
+    "description": "Meg, Jo, Beth and Amy grow up poor, proud and close in a New England household, through work, art, friendship and loss.",
+    "titleKm": "ស្ត្រីតូច",
+    "descriptionKm": "មេក ចូ បេត និងអេមី ធំឡើងក្នុងគ្រួសារក្រីក្រ តែមានមោទនភាព និងស្និទ្ធស្នាលនៅ New England កាត់តាមការងារ សិល្បៈ មិត្តភាព និងការបាត់បង់។",
+    "tagsKm": [
+      "បុរាណ",
+      "រឿងនាដកម្ម"
+    ]
   },
   {
     "slug": "the-god-eater",

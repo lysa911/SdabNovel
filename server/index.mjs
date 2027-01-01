@@ -13,8 +13,8 @@ const derive = promisify(scrypt);
 const DAY = 86400000;
 const COOKIE = 'sdab_session';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.webmanifest':'application/manifest+json','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
-const AUTH_STATES = new Set(['sdabnovel-saved','sdabnovel-progress','sdabnovel-player','sdabnovel-days','sdabnovel-goal','sdabnovel-name','sdabnovel-cover','sdabnovel-avatar','sdabnovel-bio','sdabnovel-top4','sdabnovel-bookmarks','sdabnovel-recent-opened','sdabnovel-recent','sdabnovel-reader']);
+const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
+const AUTH_STATES = new Set(['sdabnovel-saved','sdabnovel-progress','sdabnovel-player','sdabnovel-days','sdabnovel-goal','sdabnovel-name','sdabnovel-cover','sdabnovel-avatar','sdabnovel-bio','sdabnovel-top4','sdabnovel-bookmarks','sdabnovel-recent-opened','sdabnovel-recent','sdabnovel-reader','sdabnovel-lang']);
 const sha = value => createHash('sha256').update(value).digest('hex');
 const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 const fail = (status,message) => Object.assign(new Error(message),{status});
@@ -80,6 +80,7 @@ function validateState(key,value,catalog) {
     return;
   }
   if (key==='sdabnovel-goal') { assert(['0','15','30','60'].includes(value),400,'Invalid goal'); return; }
+  if (key==='sdabnovel-lang') { assert(value==='en'||value==='km',400,'Invalid language'); return; }
   let v; try{v=JSON.parse(value)}catch{throw fail(400,'Invalid state JSON')}
   const speed=x=>[0.75,1,1.25,1.5,2].includes(x);
   const number=(x,max=86400000)=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=max;
@@ -227,7 +228,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const cleanPath=decodedPath.replace(/^\//,'').replace(/\/$/,'');
         const staticPages=new Map([['terms','terms.html'],['privacy','privacy.html'],['refund','refund.html'],['support','support.html'],['payment/success','success.html']]);
         const path=cleanPath?(staticPages.get(cleanPath)||cleanPath):'index.html';
-        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','success.html','success.js','success.css','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
+        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','success.html','success.js','success.css','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path)||/^assets\/fonts\/[a-z0-9_.-]+$/i.test(path)||/^i18n\/(?!.*\.\.)[a-z0-9_./-]+$/i.test(path),404,'Not found');
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
         return stream(req,res,file,'no-cache');
       }

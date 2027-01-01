@@ -1,7 +1,24 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v310";
+import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
+const APP_VERSION = "v311";
 const backend = await createClient();
 const appStorage = backend.storage;
+setStorageAdapter(appStorage);
+await initI18n({ storage: appStorage });
+/* Keep raw localStorage mirroring the resolved language: initI18n reads an
+   account preference for signed-in readers without rewriting the raw key, and
+   the guest shell/pre-paint reads raw localStorage. Never persist an unsaved
+   default here — only mirror a language that was actually saved somewhere. */
+if (backend.user){
+  const savedAccountLang = appStorage.getItem(LANG_STORAGE_KEY);
+  if (savedAccountLang){
+    try { if (localStorage.getItem(LANG_STORAGE_KEY) !== getLanguage()) localStorage.setItem(LANG_STORAGE_KEY, getLanguage()); } catch {}
+  } else {
+    /* Existing signed-in reader with no saved language: persist the resolved
+       default to account state so it follows them across devices. */
+    try { appStorage.setItem(LANG_STORAGE_KEY, getLanguage()); } catch {}
+  }
+}
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
 const chapterMedia = slug => backendBooks.get(slug)?.chapters || [];
 const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
@@ -52,7 +69,7 @@ const books = [
 ];
 
 for (const entry of backend.books) {
-  const item={slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:entry.chapters.reduce((n,c)=>n+c.duration,0)/60};
+  const item={slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:entry.chapters.reduce((n,c)=>n+c.duration,0)/60,titleKm:entry.titleKm||"",descriptionKm:entry.descriptionKm||"",synopsisKm:entry.synopsisKm||"",tagsKm:Array.isArray(entry.tagsKm)?entry.tagsKm:[],description:entry.description||""};
   const index=books.findIndex(b=>b.slug===entry.slug);
   if(index<0)books.unshift(item);else if(entry.chapters.length||entry.coverUrl)books[index]=item;
 }
@@ -102,7 +119,74 @@ const synopses = {
 
 function chaptersFor(slug){
   const actual=chapterMedia(slug);
-  return actual.length?actual.map(c=>c.title):["Not yet available"];
+  return actual.length?actual.map(c=>chapterTitleText(c.title,c.titleKm)):[T("book.notYetAvailable",undefined,"Not yet available")];
+}
+
+/* ---------- localization helpers ---------- */
+const isKm = () => getLanguage() === "km";
+const T = (key, params, fallback) => tText(key, params, fallback === undefined ? undefined : { fallback });
+const TH = (key, params, fallback) => t(key, params, fallback === undefined ? undefined : { fallback });
+const TN = (key, count, params, one, other) => {
+  const swap = s => s.replace(/\{(\w+)\}/g, (m, k) => k === "count" ? String(count) : (params && params[k] !== undefined ? String(params[k]) : m));
+  return pluralText(key, count, params, { fallback: swap(count === 1 ? one : other) });
+};
+function chapterTitleText(en, km){
+  return isKm() && km ? km : (en || km || "");
+}
+function bookTitle(b){
+  if (!b) return "";
+  return isKm() && b.titleKm ? b.titleKm : b.t;
+}
+function bookAuthorSubtitle(title, author){
+  return T("book.byAuthor", { title, author }, `${title} by ${author}`);
+}
+function uiGenreLabel(tag){
+  if (!isKm()) return tag;
+  return genreI18nLabel(tag);
+}
+const GENRE_KEY_BY_TAG = {};
+function genreSlugKey(tag){
+  const words = String(tag || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ");
+  return words.filter(Boolean).map((w, i) => i ? w.charAt(0).toUpperCase() + w.slice(1) : w).join("");
+}
+function genreI18nLabel(tag){
+  const label = String(tag || "");
+  const slug = genreSlugKey(label);
+  if (!slug) return label;
+  const key = GENRE_KEY_BY_TAG[label] || ("genres.tag." + slug);
+  return T(key, undefined, label);
+}
+function displayTags(b){
+  if (!b) return [];
+  if (isKm()){
+    if (Array.isArray(b.tagsKm) && b.tagsKm.length) return b.tagsKm;
+    return (b.tags || []).map(uiGenreLabel);
+  }
+  return b.tags || [];
+}
+function bookDescription(slug){
+  const b = bySlug[slug] || backendBooks.get(slug);
+  const en = backendBooks.get(slug)?.description || synopses[slug] || "";
+  if (isKm()){
+    const km = b?.synopsisKm || b?.descriptionKm || "";
+    if (km) return km;
+  }
+  return en;
+}
+function bookFallbackSynopsis(b){
+  if (isKm() && (b.synopsisKm || b.descriptionKm)) return b.synopsisKm || b.descriptionKm;
+  return T("book.generatedSynopsis", { genres: displayTags(b).join(" / "), author: b.a }, `A ${b.tags.join(" / ")} book by ${b.a}. A full synopsis has not been added.`);
+}
+function chapterLabel(c){
+  if (!c) return "";
+  return chapterTitleText(c.t ?? c.title ?? "", c.titleKm);
+}
+let langQuiet = false;
+function openDetailsAria(title, author, extra){
+  return T("book.openDetailsAria", { title, author }, `${title} by ${author} — open details`) + (extra || "");
+}
+function savedAria(on){
+  return on ? T("book.removeFromLibrary", undefined, "Remove from library") : T("book.saveToLibrary", undefined, "Save to library");
 }
 
 const MOTION_KEY = "sdabnovel-motion";
@@ -226,6 +310,13 @@ const inner = document.getElementById("drawerInner");
 const drawerScrim = document.getElementById("drawerScrim");
 const barTitle = document.getElementById("barTitle");
 const VIEW_TITLES = { home: "Home", library: "Library", community: "Community", profile: "Profile", shorts: "" };
+function viewTitle(name){
+  if (name === "home") return T("nav.home", undefined, "Home");
+  if (name === "library") return T("nav.library", undefined, "Library");
+  if (name === "community") return T("nav.community", undefined, "Community");
+  if (name === "profile") return T("nav.profile", undefined, "Profile");
+  return "";
+}
 
 /* scrollbar width is cached: reading clientWidth inside the view-transition
    callback forces a synchronous layout right when the snapshot is taken */
@@ -261,6 +352,9 @@ function restoreDialogOpener(dialog){
 function openSheet(dialog, opener){
   clearTimeout(dialog.__closeTimer);
   dialog.classList.remove("is-closing");
+  // native showModal can focus its first control and scroll the document
+  // before the scroll lock is applied, so remember the page position first
+  const beforeScroll = window.scrollY;
   if (!dialog.open){
     if (dialog !== np){
       dialog.__opener = opener instanceof HTMLElement ? opener : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -270,8 +364,9 @@ function openSheet(dialog, opener){
     if (dialog === np) dialog.show(); else dialog.showModal();
   }
   if (!root.classList.contains("has-modal")){
-    scrollLockY = window.scrollY;
+    scrollLockY = beforeScroll;
     root.classList.add("has-modal");
+    if (window.scrollY !== beforeScroll) window.scrollTo(0, beforeScroll);
   }
   if (dialog !== np){
     if (!modalStack.includes(dialog)) modalStack.push(dialog);
@@ -415,7 +510,7 @@ function setView(name, opts){
   themeRoot.classList.add("is-switching");
   views.forEach(v => v.classList.toggle("is-active", v.dataset.view === name));
   root.classList.toggle("view-home", name === "home");
-  barTitle.textContent = VIEW_TITLES[name] || "";
+  barTitle.textContent = viewTitle(name);
   document.querySelectorAll(".dock-item, .desk-link").forEach(btn => {
     const active = btn.dataset.viewBtn === (name === "shorts" ? "community" : name);
     btn.classList.toggle("is-active", active);
@@ -524,7 +619,7 @@ function ptrClear(){
   workspace.style.transform = "";
   ptrPaintVisual("0", "0");
   ptrEl.classList.remove("is-refreshing", "is-armed");
-  if (ptrLabel) ptrLabel.textContent = "Pull to refresh";
+  if (ptrLabel) ptrLabel.textContent = T("home.pullToRefresh", undefined, "Pull to refresh");
 }
 document.getElementById("mainContent").addEventListener("touchstart", e => {
   if (currentView !== "home" || window.scrollY > 0 || e.touches.length !== 1) return;
@@ -543,7 +638,7 @@ window.addEventListener("touchmove", e => {
       workspace.style.transform = "";
       ptrEl.classList.remove("is-armed");
       ptrPaintVisual("0", "0");
-      if (ptrLabel) ptrLabel.textContent = "Pull to refresh";
+      if (ptrLabel) ptrLabel.textContent = T("home.pullToRefresh", undefined, "Pull to refresh");
     }
     return;
   }
@@ -559,7 +654,7 @@ window.addEventListener("touchmove", e => {
   if (ready !== ptrPull.armed){
     ptrPull.armed = ready;
     ptrEl.classList.toggle("is-armed", ready);
-    if (ptrLabel) ptrLabel.textContent = ready ? "Release to refresh" : "Pull to refresh";
+    if (ptrLabel) ptrLabel.textContent = ready ? T("home.releaseToRefresh", undefined, "Release to refresh") : T("home.pullToRefresh", undefined, "Pull to refresh");
     if (ready) navigator.vibrate?.(8);
   }
   ptrPaintVisual(Math.min(1, travel / 90).toFixed(2), Math.min(180, (pull / PTR_MAX) * 180).toFixed(0));
@@ -572,19 +667,19 @@ window.addEventListener("touchend", () => {
   ptrEl.classList.remove("is-armed");
   if (dy >= PTR_TRIGGER){
     ptrEl.classList.add("is-refreshing");
-    if (ptrLabel) ptrLabel.textContent = "Refreshing";
+    if (ptrLabel) ptrLabel.textContent = T("home.refreshing", undefined, "Refreshing");
     workspace.style.transform = "translateY(60px)";
     const wait = reduceMotion ? 80 : 650;
     setTimeout(() => {
       buildDiscovery();
       buildShelves();
       renderGrid();
-      showToast("Up to date");
+      toast("toast.upToDate", undefined, "Up to date");
       workspace.style.transform = "";
       setTimeout(() => {
         ptrEl.classList.remove("is-refreshing");
         ptrPaintVisual("0", "0");
-        if (ptrLabel) ptrLabel.textContent = "Pull to refresh";
+        if (ptrLabel) ptrLabel.textContent = T("home.pullToRefresh", undefined, "Pull to refresh");
       }, 380);
     }, wait);
   } else {
@@ -616,6 +711,7 @@ window.addEventListener("resize", () => {
   syncDockThumb(false);
   syncSegThumb(document.getElementById("libSeg"));
   syncSegThumb(document.getElementById("themeSeg"));
+  syncSegThumb(document.getElementById("langSeg"));
   updateRailFade();
 });
 
@@ -662,7 +758,7 @@ function genreAura(tag){
   const list = genreBooks(tag);
   return list.length ? list[0].c : "#2e2e6b";
 }
-function genreCountText(n){ return n === 1 ? "1 book" : n + " books"; }
+function genreCountText(n){ return TN("common.booksCount", n, {}, "{count} book", "{count} books"); }
 
 function genreTab(tag, onPick){
   const btn = document.createElement("button");
@@ -670,9 +766,10 @@ function genreTab(tag, onPick){
   btn.className = "genre-tab";
   btn.dataset.tag = tag || "";
   btn.setAttribute("aria-pressed", String((tag || null) === activeTag));
-  btn.setAttribute("aria-label", tag ? `${tag}, ${genreCountText(genreBooks(tag).length)}` : `All books, ${genreCountText(books.length)}`);
+  const count = genreCountText(genreBooks(tag).length);
+  btn.setAttribute("aria-label", tag ? T("genres.tabAria", { genre: uiGenreLabel(tag), count }, `${tag}, ${count}`) : T("genres.allAria", { count }, `All books, ${count}`));
   const label = document.createElement("span");
-  label.textContent = tag || "All books";
+  label.textContent = tag ? uiGenreLabel(tag) : T("genres.allBooks", undefined, "All books");
   btn.appendChild(label);
   btn.addEventListener("click", onPick);
   return btn;
@@ -689,7 +786,7 @@ function genreRow(tag, onPick){
     ${genreIcon(tag)}
     <span class="genre-name"></span>
     <span class="genre-tail"><span class="genre-count">${genreCountText(genreBooks(tag).length)}</span><svg class="genre-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
-  row.querySelector(".genre-name").textContent = tag;
+  row.querySelector(".genre-name").textContent = uiGenreLabel(tag);
   row.addEventListener("click", onPick);
   return row;
 }
@@ -734,14 +831,20 @@ function ensureTab(tag){
   genreRail.insertBefore(genreTab(tag, () => setGenre(tag === activeTag ? null : tag)), first ? first.nextSibling : null);
 }
 
+let genreRailBound = false;
 function buildGenreTabs(){
+  const left = genreRail.scrollLeft;
   genreRail.innerHTML = "";
   genreRail.appendChild(genreThumb);
   genreRail.appendChild(genreTab("", () => setGenre(null)));
   FEATURED_TAGS.forEach(tag => {
     genreRail.appendChild(genreTab(tag, () => setGenre(tag === activeTag ? null : tag)));
   });
-  genreRail.addEventListener("scroll", updateRailFade, { passive: true });
+  if (!genreRailBound){
+    genreRailBound = true;
+    genreRail.addEventListener("scroll", updateRailFade, { passive: true });
+  }
+  genreRail.scrollLeft = left;
   updateRailFade();
   syncThumb();
 }
@@ -831,46 +934,53 @@ function coverAuraFromImage(img){
   } catch { return ""; }
 }
 
+let trendAbort = null;
 function renderTrend(){
   if (!trendRail) return;
   const ranked = books.map(b => ({ b, s: catalogStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 4);
   if (!ranked.length) return;
-  trendIdx = 0;
+  const hadPanels = !!trendRail.querySelector(".trend-panel");
+  const keepIdx = hadPanels ? Math.min(trendIdx, ranked.length - 1) : 0;
+  const keepLeft = hadPanels ? trendRail.scrollLeft : 0;
+  trendIdx = keepIdx;
   root.style.setProperty("--home-aura", ranked[0].b.c);
   trendRail.innerHTML = ranked.map(({ b, s }, i) => {
     const first = i === 0;
     const meta = metaFor(b.slug);
     const quote = quoteFor(b.slug);
+    const title = bookTitle(b);
+    const chapters = chapterMedia(b.slug).length;
     return `<article class="trend-panel" data-slug="${b.slug}" style="--aura:${b.c};--art:url('${coverFor(b.slug)}')">
       <span class="trend-bloom" aria-hidden="true"></span>
       <span class="trend-stage">
         <img class="trend-bg" src="${coverFor(b.slug)}" alt="" loading="${first ? "eager" : "lazy"}"${first ? ' fetchpriority="high"' : ""} decoding="async" width="480" height="640" />
       </span>
       <span class="trend-shade" aria-hidden="true"></span>
-      <button class="trend-hit" type="button" aria-label="${escapeHTML(b.t)} by ${escapeHTML(b.a)} — open details"></button>
+      <button class="trend-hit" type="button" aria-label="${escapeHTML(T("book.openDetailsAria", { title, author: b.a }, `${b.t} by ${b.a} — open details`))}"></button>
       <div class="trend-body">
-        <p class="trend-kicker"><span class="trend-kicker-dot" aria-hidden="true"></span>Trending · No. ${i + 1} today</p>
-        <h3 class="trend-title">${escapeHTML(b.t)}</h3>
+        <p class="trend-kicker"><span class="trend-kicker-dot" aria-hidden="true"></span>${escapeHTML(T("home.trendKicker", { n: i + 1 }, `Trending · No. ${i + 1} today`))}</p>
+        <h3 class="trend-title">${escapeHTML(title)}</h3>
         <p class="trend-byline">${escapeHTML(b.a)}</p>
-        <p class="trend-chips"><span class="t-chip">${s.rating} rating</span><span class="t-chip">${chapterMedia(b.slug).length} chapters</span><span class="t-chip">${chapterMedia(b.slug).length?fmtTotal(meta.total).replace(" ", "\u00a0"):"Not available"}</span><span class="t-chip">${s.listens} listens</span></p>
+        <p class="trend-chips"><span class="t-chip">${escapeHTML(T("home.ratingChip", { rating: s.rating }, `${s.rating} rating`))}</span><span class="t-chip">${escapeHTML(TN("common.chaptersCount", chapters, {}, "{count} chapter", "{count} chapters"))}</span><span class="t-chip">${chapters?escapeHTML(fmtTotal(meta.total).replace(" ", "\u00a0")):escapeHTML(T("book.notAvailable", undefined, "Not available"))}</span><span class="t-chip">${escapeHTML(TN("common.listensCount", s.listensN, {}, "{count} listen", "{count} listens"))}</span></p>
         <p class="trend-quote">“${escapeHTML(quote)}”</p>
-        <button class="trend-cta" type="button" aria-label="Listen now: ${escapeHTML(b.t)}">
+        <button class="trend-cta" type="button" aria-label="${escapeHTML(T("home.listenNowAria", { title }, `Listen now: ${title}`))}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5.2v13.6L19 12 7.5 5.2Z" fill="currentColor" stroke="none"/></svg>
-          <span>Listen now</span>
+          <span>${escapeHTML(T("home.listenNow", undefined, "Listen now"))}</span>
         </button>
       </div>
     </article>`;
   }).join("");
   if (trendDots){
-    trendDots.innerHTML = ranked.map((_, i) => `<span class="trend-dot${i === 0 ? " is-on" : ""}"></span>`).join("");
-    trendDots.classList.remove("is-manual");
+    trendDots.innerHTML = ranked.map((_, i) => `<span class="trend-dot${i === trendIdx ? " is-on" : ""}"></span>`).join("");
+    trendDots.classList.toggle("is-manual", !trendAuto);
   }
+  trendRail.scrollLeft = keepLeft;
   const panels = [...trendRail.querySelectorAll(".trend-panel")];
   const dots = trendDots ? [...trendDots.querySelectorAll(".trend-dot")] : [];
   panels.forEach((panel, k) => {
-    panel.classList.toggle("is-current", k === 0);
+    panel.classList.toggle("is-current", k === trendIdx);
     const b = bySlug[panel.dataset.slug];
     const img = panel.querySelector(".trend-bg");
     const applyAura = () => {
@@ -888,12 +998,16 @@ function renderTrend(){
       openNpFromMini();
     });
   });
+  if (trendIdx && panels[trendIdx]) root.style.setProperty("--home-aura", panels[trendIdx].dataset.aura || ranked[trendIdx].b.c);
   const step = () => {
     const first = panels[0];
     if (!first) return 0;
     const gap = parseFloat(getComputedStyle(trendRail).columnGap) || 0;
     return first.offsetWidth + gap;
   };
+  trendAbort?.abort();
+  trendAbort = new AbortController();
+  const signal = trendAbort.signal;
   let raf = 0;
   trendRail.addEventListener("scroll", () => {
     if (raf) return;
@@ -908,13 +1022,14 @@ function renderTrend(){
       dots.forEach((dot, k) => dot.classList.toggle("is-on", k === i));
       root.style.setProperty("--home-aura", panels[i].dataset.aura || ranked[i].b.c);
     });
-  }, { passive: true });
-  ["pointerdown", "touchstart", "wheel"].forEach(ev => trendRail.addEventListener(ev, stopTrendAuto, { passive: true }));
+  }, { passive: true, signal });
+  ["pointerdown", "touchstart", "wheel"].forEach(ev => trendRail.addEventListener(ev, stopTrendAuto, { passive: true, signal }));
   queueTrendAuto();
 }
 
 function gridCard(b, mark = false, resume = ""){
   const on = savedSlugs.has(b.slug);
+  const title = bookTitle(b);
   const el = document.createElement("div");
   el.className = "grid-card";
   el.dataset.slug = b.slug;
@@ -922,15 +1037,15 @@ function gridCard(b, mark = false, resume = ""){
   el.style.setProperty("--aura", b.c);
   el.setAttribute("role", "button");
   el.tabIndex = 0;
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details${on ? ", saved" : ""}${resume ? ", " + resume : ""}`);
+  el.setAttribute("aria-label", openDetailsAria(title, b.a, (on ? T("book.ariaSavedSuffix", undefined, ", saved") : "") + (resume ? ", " + resume : "")));
   el.innerHTML = `
-    <span class="grid-art is-loading" data-title="${escapeHTML(b.t)}">
+    <span class="grid-art is-loading" data-title="${escapeHTML(title)}">
       <img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />
       <span class="grid-fade" aria-hidden="true"></span>
     </span>
-    <span class="grid-title">${escapeHTML(b.t)}</span>
+    <span class="grid-title">${escapeHTML(title)}</span>
     <span class="grid-author">${escapeHTML(b.a)}</span>
-    ${resume ? `<span class="grid-resume">${resume}</span>` : ""}`;
+    ${resume ? `<span class="grid-resume">${escapeHTML(resume)}</span>` : ""}`;
   el.addEventListener("click", () => openDrawer(b));
   el.addEventListener("keydown", e => {
     if (e.key === "Enter" || e.key === " "){
@@ -944,10 +1059,10 @@ function gridCard(b, mark = false, resume = ""){
 let gridSig = "";
 function renderGrid(){
   const list = activeTag ? genreBooks(activeTag) : books;
-  if (gridCount) gridCount.textContent = list.length === 1 ? "1 book" : `${list.length} books`;
+  if (gridCount) gridCount.textContent = TN("common.booksCount", list.length, {}, "{count} book", "{count} books");
   // an unchanged shelf keeps its cards: rebuilding them replayed the stagger
   // and re-faded every cover
-  const sig = (activeTag || "*") + "|" + list.length;
+  const sig = getLanguage() + "|" + (activeTag || "*") + "|" + list.length;
   if (sig === gridSig) return;
   gridSig = sig;
   gridEl.classList.remove("grid-entering");
@@ -958,7 +1073,7 @@ function renderGrid(){
     gridEl.appendChild(card);
   });
   // the head never animates — only the covers ease in, briefly and staggered
-  if (!reduceMotion){
+  if (!reduceMotion && !langQuiet){
     void gridEl.offsetWidth;
     gridEl.classList.add("grid-entering");
     setTimeout(() => gridEl.classList.remove("grid-entering"), 480);
@@ -1007,6 +1122,8 @@ function initSegThumb(seg){
 }
 initSegThumb(document.getElementById("libSeg"));
 initSegThumb(themeSeg);
+const langSeg = document.getElementById("langSeg");
+initSegThumb(langSeg);
 
 themeSeg.addEventListener("click", e => {
   const btn = e.target.closest("[data-theme-mode]");
@@ -1028,7 +1145,8 @@ themeSeg.addEventListener("click", e => {
 function openSettings(){
   paintThemeSeg();
   openSheet(settingsSheet);
-  setTimeout(() => syncSegThumb(themeSeg), 40);
+  setTimeout(() => { syncSegThumb(themeSeg); syncSegThumb(document.getElementById("langSeg")); }, 40);
+  requestAnimationFrame(() => { syncSegThumb(themeSeg); syncSegThumb(document.getElementById("langSeg")); });
 }
 document.getElementById("settingsBtn").addEventListener("click", openSettings);
 document.getElementById("settingsClose").addEventListener("click", () => animateClose(settingsSheet));
@@ -1036,18 +1154,39 @@ settingsSheet.addEventListener("click", e => { if (e.target === settingsSheet) a
 settingsSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(settingsSheet); });
 
 let clearTimer = 0;
+function cancelClearConfirm(){
+  clearTimeout(clearTimer);
+  clearTimer = 0;
+  document.querySelectorAll("#setList .set-row.is-confirm").forEach(row => {
+    row.classList.remove("is-confirm");
+    const label = row.querySelector("span");
+    const key = row.dataset.labelKey;
+    if (label) label.textContent = key ? T(key, undefined, row.dataset.label || "") : (row.dataset.label || label.textContent);
+    delete row.dataset.label;
+    delete row.dataset.labelKey;
+  });
+}
 document.getElementById("setList").addEventListener("click", e => {
   const row = e.target.closest(".set-row");
   if (!row || !row.dataset.clear) return;
   const label = row.querySelector("span");
-  if (!row.dataset.label) row.dataset.label = label.textContent;
+  if (!row.dataset.label){
+    row.dataset.label = label.textContent;
+    const i18nKey = label.getAttribute && label.getAttribute("data-i18n");
+    if (i18nKey) row.dataset.labelKey = i18nKey;
+  }
+  const restoreClearLabel = () => {
+    label.textContent = row.dataset.labelKey ? T(row.dataset.labelKey, undefined, row.dataset.label || "") : (row.dataset.label || label.textContent);
+    delete row.dataset.label;
+    delete row.dataset.labelKey;
+  };
   if (!row.classList.contains("is-confirm")){
     row.classList.add("is-confirm");
-    label.textContent = "Tap again to clear";
+    label.textContent = T("settings.tapAgainToClear", undefined, "Tap again to clear");
     clearTimeout(clearTimer);
     clearTimer = setTimeout(() => {
       row.classList.remove("is-confirm");
-      label.textContent = row.dataset.label;
+      restoreClearLabel();
     }, 3000);
     return;
   }
@@ -1075,8 +1214,8 @@ document.getElementById("setList").addEventListener("click", e => {
   if (key === "recents") renderHomeRows();
   if (key === "bookmarks") renderBookmarks();
   row.classList.remove("is-confirm");
-  label.textContent = row.dataset.label;
-  showToast("Cleared");
+  restoreClearLabel();
+  toast("toast.cleared", undefined, "Cleared");
 });
 
 /* keyboard transport: only with a player, never inside fields or dialogs */
@@ -1108,11 +1247,14 @@ function selectGenre(tag){
 }
 
 function openGenres(){
+  paintGenresList();
+  openSheet(genresSheet);
+}
+function paintGenresList(){
   const counts = tagCounts();
-  genresMeta.textContent = counts.length + " genres, " + books.length + " books";
+  genresMeta.textContent = T("genres.sheetMeta", { genres: counts.length, bookCount: books.length }, `${counts.length} genres, ${books.length} books`);
   genreList.innerHTML = "";
   counts.forEach(([tag]) => genreList.appendChild(genreRow(tag, () => selectGenre(tag))));
-  openSheet(genresSheet);
 }
 
 document.getElementById("genresClose").addEventListener("click", () => animateClose(genresSheet));
@@ -1189,9 +1331,11 @@ function bestStreak(days){
 }
 const LV_MIN = 30; /* one level per half hour of listening */
 const NAME_KEY = "sdabnovel-name";
+function readNameRaw(){
+  try { return (appStorage.getItem(NAME_KEY) || "").trim().slice(0, 24); } catch { return ""; }
+}
 function readName(){
-  const v = (appStorage.getItem(NAME_KEY) || "").trim().slice(0, 24);
-  return v || "Reader";
+  return readNameRaw() || T("profile.defaultName", undefined, "Reader");
 }
 /* profile extras: cover ("art:<slug>" or an uploaded data URL), photo and bio */
 const PROFILE_COVER_KEY = "sdabnovel-cover";
@@ -1247,9 +1391,9 @@ function weekBars(){
 }
 function fmtListened(sec){
   const m = Math.floor(Math.max(0, sec) / 60);
-  if (m < 60) return m + "m";
+  if (m < 60) return T("time.listenedMinutes", { m }, m + "m");
   const h = Math.floor(m / 60);
-  return h + "h" + (m % 60 ? " " + (m % 60) + "m" : "");
+  return m % 60 ? T("time.listenedHoursMinutes", { h, m: m % 60 }, h + "h " + (m % 60) + "m") : T("time.listenedHours", { h }, h + "h");
 }
 /* ---------- Top 4: four pinned favourites on the profile (Letterboxd-style) ---------- */
 const TOP4_KEY = "sdabnovel-top4";
@@ -1266,7 +1410,7 @@ function readTop4(){
   return [...savedSlugs].filter(s => bySlug[s]).slice(0, 4).concat(["", "", "", ""]).slice(0, 4);
 }
 function writeTop4(list){
-  try { appStorage.setItem(TOP4_KEY, JSON.stringify(list)); } catch { announce("Storage is full, Top 4 not saved"); }
+  try { appStorage.setItem(TOP4_KEY, JSON.stringify(list)); } catch { announce(T("profile.storageFullTop4", undefined, "Storage is full, Top 4 not saved")); }
   paintTop4();
 }
 function paintTop4(){
@@ -1278,10 +1422,11 @@ function paintTop4(){
     const wrap = document.createElement("div");
     wrap.className = "top4-slot-wrap";
     if (b){
+      const title = bookTitle(b);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "top4-slot";
-      btn.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+      btn.setAttribute("aria-label", openDetailsAria(title, b.a));
       const img = document.createElement("img");
       img.src = coverFor(slug); img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
       btn.appendChild(img);
@@ -1289,7 +1434,7 @@ function paintTop4(){
       const pick = document.createElement("button");
       pick.type = "button";
       pick.className = "top4-pick";
-      pick.setAttribute("aria-label", `Change Top 4 book ${i + 1}`);
+      pick.setAttribute("aria-label", T("top4.changeAria", { n: i + 1 }, `Change Top 4 book ${i + 1}`));
       pick.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0 0-3L17 5a2.1 2.1 0 0 0-3 0L3.5 15.5V20Z"/><path d="M12.5 6.5 17.5 11.5"/></svg>`;
       pick.addEventListener("click", () => openTop4Picker(i));
       wrap.append(btn, pick);
@@ -1297,8 +1442,8 @@ function paintTop4(){
       const add = document.createElement("button");
       add.type = "button";
       add.className = "top4-slot is-empty";
-      add.setAttribute("aria-label", `Add a book to Top 4 slot ${i + 1}`);
-      add.innerHTML = `<span class="top4-plus" aria-hidden="true">＋</span><span>Add</span>`;
+      add.setAttribute("aria-label", T("top4.addAria", { n: i + 1 }, `Add a book to Top 4 slot ${i + 1}`));
+      add.innerHTML = `<span class="top4-plus" aria-hidden="true">＋</span><span>${escapeHTML(T("top4.add", undefined, "Add"))}</span>`;
       add.addEventListener("click", () => openTop4Picker(i));
       wrap.appendChild(add);
     }
@@ -1310,28 +1455,29 @@ function openTop4Picker(slot){
   top4Slot = slot;
   const list = readTop4();
   const current = list[slot];
-  top4PickMeta.textContent = `Pick a book for slot ${slot + 1} of 4`;
+  top4PickMeta.textContent = T("top4.pickMeta", { n: slot + 1 }, `Pick a book for slot ${slot + 1} of 4`);
   top4Remove.hidden = !current;
   const taken = new Set(list.filter((s, j) => s && j !== slot));
   top4PickGrid.innerHTML = "";
   books.forEach(b => {
     if (taken.has(b.slug)) return;
+    const title = bookTitle(b);
     const opt = document.createElement("button");
     opt.type = "button";
     opt.className = "top4-opt";
     opt.setAttribute("aria-pressed", String(b.slug === current));
-    opt.setAttribute("aria-label", b.t + " by " + b.a);
+    opt.setAttribute("aria-label", T("book.byAuthor", { title, author: b.a }, title + " by " + b.a));
     const img = document.createElement("img");
     img.src = coverFor(b.slug); img.alt = ""; img.loading = "lazy"; img.decoding = "async"; img.width = 480; img.height = 640;
     const name = document.createElement("span");
-    name.textContent = b.t;
+    name.textContent = title;
     opt.append(img, name);
     opt.addEventListener("click", () => {
       const cur = readTop4();
       cur[slot] = b.slug;
       writeTop4(cur);
       animateClose(top4Sheet);
-      announce("Top 4 updated");
+      announce(T("top4.updated", undefined, "Top 4 updated"));
       navigator.vibrate?.(6);
     });
     top4PickGrid.appendChild(opt);
@@ -1346,7 +1492,7 @@ if (top4Sheet){
     cur[top4Slot] = "";
     writeTop4(cur);
     animateClose(top4Sheet);
-    announce("Removed from Top 4");
+    announce(T("top4.removed", undefined, "Removed from Top 4"));
   });
   top4Sheet.addEventListener("click", e => { if (e.target === top4Sheet) animateClose(top4Sheet); });
   top4Sheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(top4Sheet); });
@@ -1367,7 +1513,7 @@ function paintLibUser(){
   const into = min % LV_MIN;
   const name = readName();
   const prof = readProfile();
-  const key = [name, prof.bio, prof.cover.length, prof.cover.slice(-24), prof.avatar.length, prof.avatar.slice(-24), savedN, progN, total, run, lv, [...savedSlugs].join(",")].join("/");
+  const key = [getLanguage(), name, prof.bio, prof.cover.length, prof.cover.slice(-24), prof.avatar.length, prof.avatar.slice(-24), savedN, progN, total, run, lv, [...savedSlugs].join(",")].join("/");
   if (key === libUserLast) return;
   libUserLast = key;
   const put = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
@@ -1392,11 +1538,12 @@ function paintLibUser(){
   put(libUserEls.saved, String(savedN));
   put(libUserEls.progress, String(progN));
   put(libUserEls.listened, fmtListened(total));
-  put(libUserEls.level, "Level " + lv);
-  put(libUserEls.next, (LV_MIN - into) + " min to Level " + (lv + 1));
+  put(libUserEls.level, T("profile.level", { level: lv }, "Level " + lv));
+  put(libUserEls.next, T("profile.nextLevel", { min: LV_MIN - into, level: lv + 1 }, (LV_MIN - into) + " min to Level " + (lv + 1)));
   libUserEls.ring.style.setProperty("--p", (into / LV_MIN).toFixed(4));
-  put(libUserEls.uid, "No. " + (1000 + hashStr(name.toLowerCase() + "uid") % 9000) + ",");
-  put(libUserEls.streakDays, (run || 0) + "d");
+  const uid = 1000 + hashStr((readNameRaw() || "reader").toLowerCase() + "uid") % 9000;
+  put(libUserEls.uid, T("profile.uid", { id: uid }, "No. " + uid + ","));
+  put(libUserEls.streakDays, T("profile.streakDays", { dayCount: run || 0 }, (run || 0) + "d"));
   paintTop4();
 }
 /* ---------- edit profile sheet: cover, photo, name and bio ----------
@@ -1442,7 +1589,7 @@ function shrinkImage(file, maxW, maxH, square){
 }
 function paintEpDraft(){
   if (!epDraft) return;
-  const initial = Array.from(epDraft.name.trim() || "Reader")[0].toUpperCase();
+  const initial = Array.from(epDraft.name.trim() || T("profile.defaultName", undefined, "Reader"))[0].toUpperCase();
   epAva.innerHTML = "";
   if (epDraft.avatar){
     const img = document.createElement("img");
@@ -1473,18 +1620,18 @@ function buildEpCoverGrid(){
     b.addEventListener("click", () => { if (epDraft){ epDraft.cover = val; paintEpDraft(); } });
     epCoverGrid.appendChild(b);
   };
-  add("", "Default gold cover", `<span class="ep-cover-def" aria-hidden="true"></span>`);
+  add("", T("profile.coverDefault", undefined, "Default gold cover"), `<span class="ep-cover-def" aria-hidden="true"></span>`);
   PROFILE_COVERS.forEach(slug => {
     const b = bySlug[slug];
     if (!b) return;
-    add("art:" + slug, "Cover: " + b.t, `<img src="${coverFor(slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />`);
+    add("art:" + slug, T("profile.coverAria", { title: bookTitle(b) }, "Cover: " + bookTitle(b)), `<img src="${coverFor(slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />`);
   });
   const up = document.createElement("button");
   up.type = "button";
   up.className = "ep-cover ep-cover-upload";
   up.dataset.upload = "1";
-  up.setAttribute("aria-label", "Upload a cover photo");
-  up.innerHTML = `<span aria-hidden="true">＋<br>Your photo</span>`;
+  up.setAttribute("aria-label", T("profile.coverUploadAria", undefined, "Upload a cover photo"));
+  up.innerHTML = `<span aria-hidden="true">＋<br>${escapeHTML(T("profile.coverUpload", undefined, "Your photo"))}</span>`;
   up.addEventListener("click", () => { epCoverFile.click(); });
   epCoverGrid.appendChild(up);
 }
@@ -1509,14 +1656,14 @@ function saveEditProfile(){
     if (epDraft.cover) appStorage.setItem(PROFILE_COVER_KEY, epDraft.cover); else appStorage.removeItem(PROFILE_COVER_KEY);
     if (epDraft.avatar) appStorage.setItem(PROFILE_AVATAR_KEY, epDraft.avatar); else appStorage.removeItem(PROFILE_AVATAR_KEY);
   } catch {
-    announce("Storage is full, profile not saved");
+    announce(T("profile.storageFull", undefined, "Storage is full, profile not saved"));
     return;
   }
   if (typeof setNameInput !== "undefined") setNameInput.value = name;
   epDraft = null;
   paintLibUser();
   animateClose(editProfile);
-  announce("Profile saved");
+  announce(T("profile.saved", undefined, "Profile saved"));
   navigator.vibrate?.(8);
 }
 document.getElementById("libEdit").addEventListener("click", () => openEditProfile());
@@ -1529,14 +1676,14 @@ epPhotoFile.addEventListener("change", async () => {
   epPhotoFile.value = "";
   if (!f || !epDraft) return;
   try { epDraft.avatar = await shrinkImage(f, 256, 256, true); paintEpDraft(); }
-  catch { announce("Could not read that photo"); }
+  catch { announce(T("profile.photoReadFailed", undefined, "Could not read that photo")); }
 });
 epCoverFile.addEventListener("change", async () => {
   const f = epCoverFile.files && epCoverFile.files[0];
   epCoverFile.value = "";
   if (!f || !epDraft) return;
   try { epDraft.cover = await shrinkImage(f, 1280, 720, false); paintEpDraft(); }
-  catch { announce("Could not read that image"); }
+  catch { announce(T("profile.imageReadFailed", undefined, "Could not read that image")); }
 });
 document.getElementById("epSave").addEventListener("click", saveEditProfile);
 document.getElementById("epCancel").addEventListener("click", () => animateClose(editProfile));
@@ -1605,7 +1752,7 @@ function paintProfileGate(opts){
   if (profileAccount) profileAccount.hidden = !on;
   if (on){
     const acc = readAccount();
-    if (libEmail) libEmail.textContent = acc && acc.email ? acc.email : "Local profile";
+    if (libEmail) libEmail.textContent = acc && acc.email ? acc.email : T("profile.localProfile", undefined, "Local profile");
     paintLibUser();
   } else {
     if (libEmail) libEmail.textContent = "";
@@ -1624,7 +1771,7 @@ function showSigninError(msg){
 async function submitSignin(e){
   e.preventDefault();
   showSigninError("");
-  if (!backend.connected){ showSigninError("The account service is unavailable. Please reconnect and reload."); return; }
+  if (!backend.connected){ showSigninError(T("auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload.")); return; }
   const email=document.getElementById("signinEmail").value.trim();
   const password=document.getElementById("signinPassword").value;
   const register=e.submitter?.id==="registerSubmit";
@@ -1640,7 +1787,7 @@ async function signOutProfile(){
   if(player?.playing)setPlaying(false);
   flushListened();
   try{ await backend.signOut(); location.reload(); }
-  catch(error){showToast("Could not sign out: "+error.message);libSignOut.disabled=false;}
+  catch(error){showToast(T("auth.signOutFailed", { message: error.message }, "Could not sign out: " + error.message));libSignOut.disabled=false;}
 }
 if (signinForm){
   signinForm.addEventListener("submit", submitSignin);
@@ -1654,8 +1801,8 @@ function renderLibrary(){
     const savedN = books.filter(b => savedSlugs.has(b.slug)).length;
     const progN = Object.keys(readProgress()).filter(s => bySlug[s]).length;
     const parts = [];
-    if (savedN) parts.push(`${savedN} saved`);
-    if (progN) parts.push(`${progN} in progress`);
+    if (savedN) parts.push(T("library.savedCount", { count: savedN }, `${savedN} saved`));
+    if (progN) parts.push(T("library.inProgressCount", { count: progN }, `${progN} in progress`));
     libSub.textContent = parts.join(", ");
     libSub.hidden = parts.length === 0;
   }
@@ -1671,9 +1818,9 @@ function renderLibrary(){
   }
   paintLibSeg();
   // a tab you come back to must look exactly as you left it
-  const sig = libTab + "|" + entries.map(e => e.b.slug + ":" + (e.v ? Math.round(e.v.pos) : "")).join(",");
+  const sig = getLanguage() + "|" + libTab + "|" + entries.map(e => e.b.slug + ":" + (e.v ? Math.round(e.v.pos) : "")).join(",");
   if (sig === libSig) return;
-  const animate = !reduceMotion && (libTab !== libSigTab || !grid.children.length);
+  const animate = !reduceMotion && !langQuiet && (libTab !== libSigTab || !grid.children.length);
   libSig = sig;
   libSigTab = libTab;
   grid.innerHTML = "";
@@ -1684,9 +1831,9 @@ function renderLibrary(){
         <span class="empty-ic" aria-hidden="true">${savedTab
           ? `<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>`
           : `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`}</span>
-        <p class="empty-title">${savedTab ? "Nothing saved yet" : "No listening history yet"}</p>
-        <p class="empty-copy">${savedTab ? "Tap the bookmark on any book and it will be here when you come back." : "Play a chapter and this page remembers where you stopped."}</p>
-        <button class="btn" data-empty-home>Browse books</button>
+        <p class="empty-title">${escapeHTML(savedTab ? T("library.emptySavedTitle", undefined, "Nothing saved yet") : T("library.emptyHistoryTitle", undefined, "No listening history yet"))}</p>
+        <p class="empty-copy">${escapeHTML(savedTab ? T("library.emptySavedCopy", undefined, "Tap the bookmark on any book and it will be here when you come back.") : T("library.emptyHistoryCopy", undefined, "Play a chapter and this page remembers where you stopped."))}</p>
+        <button class="btn" data-empty-home>${escapeHTML(T("library.browseBooks", undefined, "Browse books"))}</button>
       </div>`;
     grid.querySelector("[data-empty-home]").addEventListener("click", () => setView("home"));
     return;
@@ -1696,7 +1843,7 @@ function renderLibrary(){
     if (v){
       const meta = metaFor(b.slug);
       const ch = progressPoint(meta, v).ch;
-      resume = `Chapter ${ch.no} of ${meta.chapters.length}`;
+      resume = T("library.resumeChapter", { ch: ch.no, total: meta.chapters.length }, `Chapter ${ch.no} of ${meta.chapters.length}`);
     }
     const card = gridCard(b, false, resume);
     card.style.setProperty("--i", Math.min(i, 8));
@@ -1728,16 +1875,19 @@ const COMMUNITY_READERS = ["Mina R.", "Dara K.", "Sovann", "Lena", "Marcus", "Ai
 const COMMUNITY_WHEN = ["12m ago", "1h ago", "3h ago", "Yesterday", "2d ago", "4d ago", "Last week"];
 const commFeed = document.getElementById("commFeed");
 const commTrends = document.getElementById("commTrends");
+let communitySeq = 0;
 function renderCommunityTrends(){
-  if (!commTrends || commTrends.children.length) return;
+  if (!commTrends) return;
+  commTrends.replaceChildren();
   COMMUNITY_FEED.slice(0, 5).forEach((slug, i) => {
     const b = bySlug[slug];
     if (!b) return;
+    const title = bookTitle(b);
     const li = document.createElement("li");
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "comm-trend";
-    btn.setAttribute("aria-label", `Open ${b.t} by ${b.a}`);
+    btn.setAttribute("aria-label", T("community.openBookAria", { title, author: b.a }, `Open ${title} by ${b.a}`));
     const rank = document.createElement("span");
     rank.className = "comm-trend-rank";
     rank.textContent = String(i + 1);
@@ -1749,11 +1899,11 @@ function renderCommunityTrends(){
     cover.appendChild(img);
     const copy = document.createElement("span");
     copy.className = "comm-trend-copy";
-    const title = document.createElement("strong");
-    title.textContent = b.t;
+    const titleEl = document.createElement("strong");
+    titleEl.textContent = title;
     const meta = document.createElement("small");
-    meta.textContent = `${b.a} · ${b.tags[0]}`;
-    copy.append(title, meta);
+    meta.textContent = `${b.a} · ${uiGenreLabel(b.tags[0])}`;
+    copy.append(titleEl, meta);
     btn.append(rank, cover, copy);
     btn.addEventListener("click", () => openDrawer(b));
     li.appendChild(btn);
@@ -1764,19 +1914,24 @@ async function renderCommunity(){
   renderCommunityTrends();
   if(!commFeed)return;
   commFeed.replaceChildren();
+  const seq = ++communitySeq;
   try{
     const result=await backend.request("/api/community");
-    if(!result.comments.length){const li=document.createElement("li");li.textContent="No reader comments yet. Open a book to start the discussion.";commFeed.append(li);return;}
+    if(seq!==communitySeq)return;
+    if(!result.comments.length){const li=document.createElement("li");li.textContent=T("community.empty", undefined, "No reader comments yet. Open a book to start the discussion.");commFeed.append(li);return;}
     for(const comment of result.comments){
       const b=bySlug[comment.slug];if(!b)continue;
       const li=document.createElement("li"),btn=document.createElement("button");
       btn.className="comm-post";btn.type="button";btn.dataset.slug=b.slug;
-      const author=document.createElement("strong");author.textContent=comment.n||"Reader";
+      const author=document.createElement("strong");author.textContent=comment.n||T("profile.defaultName", undefined, "Reader");
       const text=document.createElement("span");text.className="comm-quote";text.textContent=comment.t;
-      const book=document.createElement("small");book.textContent=b.t+" · "+agoFrom(comment.at);
+      const book=document.createElement("small");book.textContent=bookTitle(b)+" · "+agoFrom(comment.at);
       btn.append(author,text,book);btn.addEventListener("click",()=>openDrawer(b));li.append(btn);commFeed.append(li);
     }
-  }catch{const li=document.createElement("li");li.textContent="Community is unavailable offline.";commFeed.append(li);}
+  }catch{
+    if(seq!==communitySeq)return;
+    const li=document.createElement("li");li.textContent=T("community.offline", undefined, "Community is unavailable offline.");commFeed.append(li);
+  }
 }
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
@@ -1796,15 +1951,16 @@ const recentSec = document.getElementById("recentSec");
 const recentRow = document.getElementById("recentRow");
 
 function miniCard(b){
+  const title = bookTitle(b);
   const el = document.createElement("button");
   el.type = "button";
   el.className = "mini-card";
   el.dataset.slug = b.slug;
   el.style.setProperty("--aura", b.c);
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.setAttribute("aria-label", openDetailsAria(title, b.a));
   el.innerHTML = `
     <span class="mini-art"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="mini-title">${escapeHTML(b.t)}</span>
+    <span class="mini-title">${escapeHTML(title)}</span>
     <span class="mini-author">${escapeHTML(b.a)}</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
@@ -1825,7 +1981,7 @@ function renderHomeRows(){
      next shelf, the way a bookseller would hand you the neighbour of what you
      just picked up */
   const seed = recent.length ? bySlug[recent[0]] : null;
-  const sig = seed ? seed.slug : "";
+  const sig = (seed ? seed.slug : "") + "|" + getLanguage();
   if (sig === moreSig) return;
   moreSig = sig;
   const more = seed
@@ -1836,7 +1992,7 @@ function renderHomeRows(){
   moreSec.hidden = more.length === 0;
   moreRail.innerHTML = "";
   if (more.length){
-    moreTitle.textContent = "More like " + seed.t;
+    moreTitle.textContent = T("home.moreLike", { title: bookTitle(seed) }, "More like " + bookTitle(seed));
     more.forEach(b => moreRail.appendChild(miniCard(b)));
     enableDragScroll(moreRail);
   }
@@ -1846,15 +2002,16 @@ function renderHomeRows(){
 const freshRail = document.getElementById("freshRail");
 
 function coverCard(b, s){
+  const title = bookTitle(b);
   const el = document.createElement("button");
   el.type = "button";
   el.className = "cover-card";
   el.dataset.slug = b.slug;
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.setAttribute("aria-label", openDetailsAria(title, b.a));
   el.innerHTML = `
     <span class="cover-art"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="cover-title">${escapeHTML(b.t)}</span>
-    <span class="cover-update">${s.newCh} available chapters</span>`;
+    <span class="cover-title">${escapeHTML(title)}</span>
+    <span class="cover-update">${escapeHTML(T("home.availableChapters", { count: s.newCh }, s.newCh + " available chapters"))}</span>`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1881,18 +2038,18 @@ function buildShelves(){
 /* Recently opened uses the Settings row rhythm: thumb, title, value */
 function recentRowCard(b){
   const saved = readProgress()[b.slug];
-  const val = saved && Number.isFinite(saved.pos)
-    ? "Ch " + progressPoint(metaFor(b.slug), saved).ch.no
-    : "";
+  const pt = saved && Number.isFinite(saved.pos) ? progressPoint(metaFor(b.slug), saved) : null;
+  const val = pt ? T("home.chapterShort", { n: pt.ch.no }, "Ch " + pt.ch.no) : "";
+  const title = bookTitle(b);
   const el = document.createElement("button");
   el.type = "button";
   el.className = "recent-row";
   el.dataset.slug = b.slug;
-  el.setAttribute("aria-label", `${b.t} by ${b.a} — open details`);
+  el.setAttribute("aria-label", openDetailsAria(title, b.a));
   el.innerHTML = `
     <span class="recent-thumb"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-    <span class="recent-main"><span class="recent-title">${escapeHTML(b.t)}</span><span class="recent-sub">${escapeHTML(b.a)}</span></span>
-    ${val ? `<span class="recent-val">${val}</span>` : ""}`;
+    <span class="recent-main"><span class="recent-title">${escapeHTML(title)}</span><span class="recent-sub">${escapeHTML(b.a)}</span></span>
+    ${val ? `<span class="recent-val">${escapeHTML(val)}</span>` : ""}`;
   el.addEventListener("click", () => openDrawer(b));
   return el;
 }
@@ -1906,23 +2063,32 @@ function buildDiscovery(){
     .map(b => ({ b, s: catalogStats(b) }))
     .sort((x, y) => y.s.listensN - x.s.listensN)
     .slice(0, 10);
-  topList.innerHTML = ranked.map(({ b, s }, i) => `
-    <li${i >= 5 ? " hidden" : ""}><button class="chart-row" data-slug="${b.slug}" aria-label="Rank ${i + 1} — ${escapeHTML(b.t)} by ${escapeHTML(b.a)}, ${s.listens} listens">
+  const topMore = document.getElementById("topMore");
+  const expanded = !!topMore && topMore.getAttribute("aria-expanded") === "true";
+  topList.innerHTML = ranked.map(({ b, s }, i) => {
+    const title = bookTitle(b);
+    const listensText = TN("common.listensCount", s.listensN, {}, "{count} listen", "{count} listens");
+    const aria = T("home.chartRowAria", { rank: i + 1, title, author: b.a, listens: listensText }, `Rank ${i + 1} — ${title} by ${b.a}, ${listensText}`);
+    return `
+    <li${i >= 5 && !expanded ? " hidden" : ""}><button class="chart-row" data-slug="${b.slug}" aria-label="${escapeHTML(aria)}">
       <span class="chart-rank${i < 3 ? " is-top" : ""}" aria-hidden="true">${i + 1}</span>
       <span class="chart-thumb"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="chart-main"><strong>${escapeHTML(b.t)}</strong><small>${escapeHTML(b.a)}</small></span>
+      <span class="chart-main"><strong>${escapeHTML(title)}</strong><small>${escapeHTML(b.a)}</small></span>
       <span class="chart-listens" aria-hidden="true">${s.listens}</span>
-    </button></li>`).join("");
+    </button></li>`;
+  }).join("");
   topList.querySelectorAll(".chart-row").forEach(row => {
     row.addEventListener("click", () => openDrawer(bySlug[row.dataset.slug]));
   });
-  const topMore = document.getElementById("topMore");
   if (topMore){
+    topMore.textContent = expanded
+      ? T("home.showFewer", undefined, "Show fewer")
+      : T("home.showAllTitles", { count: 10 }, "Show all 10");
     topMore.onclick = () => {
-      const expanded = topMore.getAttribute("aria-expanded") === "true";
-      topList.querySelectorAll("li").forEach((li, i) => { if (i >= 5) li.hidden = expanded; });
-      topMore.setAttribute("aria-expanded", String(!expanded));
-      topMore.textContent = expanded ? "Show all 10" : "Show fewer";
+      const nowExpanded = topMore.getAttribute("aria-expanded") === "true";
+      topList.querySelectorAll("li").forEach((li, i) => { if (i >= 5) li.hidden = nowExpanded; });
+      topMore.setAttribute("aria-expanded", String(!nowExpanded));
+      topMore.textContent = nowExpanded ? T("home.showAllTitles", { count: 10 }, "Show all 10") : T("home.showFewer", undefined, "Show fewer");
     };
   }
 }
@@ -1966,27 +2132,43 @@ const COLLECTIONS = [
 
 function fmtTotal(sec){
   const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
-  if (m === 60) return (h + 1) + "h";
-  return h ? h + "h " + String(m).padStart(2, "0") + "m" : m + "m";
+  if (m === 60) return T("time.durationHours", { h: h + 1 }, (h + 1) + "h");
+  return h
+    ? T("time.durationHoursMinutes", { h, m: String(m).padStart(2, "0") }, h + "h " + String(m).padStart(2, "0") + "m")
+    : T("time.durationMinutes", { m }, m + "m");
 }
 function collectionTotal(c){
   return c.slugs.reduce((sum, s) => sum + (bySlug[s] ? metaFor(s).total : 0), 0);
 }
+const COLLECTION_KEY = { "classics-weekend": "classicsWeekend", "business-course": "businessCourse", "motivation-reset": "motivationReset", "serials": "serials" };
+function collectionText(c){
+  const key = "collections." + (COLLECTION_KEY[c.id] || c.id);
+  return {
+    title: T(key + ".title", undefined, c.title),
+    blurb: T(key + ".blurb", undefined, c.blurb)
+  };
+}
+function collectionMetaText(c){
+  const total = collectionTotal(c);
+  const duration = total > 0 ? fmtTotal(total) : T("collections.noAudio", undefined, "No audio yet");
+  return T("collections.meta", { count: c.slugs.length, duration }, `${c.slugs.length} books, ${duration}`);
+}
 
 function featureCard(c){
+  const { title, blurb } = collectionText(c);
   const el = document.createElement("button");
   el.type = "button";
   el.className = "feature-card";
   el.dataset.collection = c.id;
   el.style.setProperty("--aura", bySlug[c.slugs[0]].c);
   el.style.setProperty("--art", `url('${coverFor(c.slugs[0])}')`);
-  el.setAttribute("aria-label", c.title + " — collection of " + c.slugs.length + " books");
+  el.setAttribute("aria-label", T("collections.cardAria", { title, count: c.slugs.length }, title + " — collection of " + c.slugs.length + " books"));
   const art = c.slugs.map(s => `<span class="feature-cover"><img src="${coverFor(s)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>`).join("");
   el.innerHTML = `
     <span class="feature-art" aria-hidden="true">${art}</span>
-    <span class="feature-title">${c.title}</span>
-    <span class="feature-blurb">${c.blurb}</span>
-    <span class="feature-foot"><span>${c.slugs.length} books, ${collectionTotal(c)>0?fmtTotal(collectionTotal(c)):"No audio yet"}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
+    <span class="feature-title">${escapeHTML(title)}</span>
+    <span class="feature-blurb">${escapeHTML(blurb)}</span>
+    <span class="feature-foot"><span>${escapeHTML(collectionMetaText(c))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>`;
   el.addEventListener("click", () => openCollection(c));
   return el;
 }
@@ -1997,10 +2179,12 @@ function buildFeatured(){
   COLLECTIONS.forEach(c => featuredRail.appendChild(featureCard(c)));
 }
 
-function openCollection(c){
-  collectionKicker.textContent = c.slugs.length + " books, " + (collectionTotal(c)>0?fmtTotal(collectionTotal(c)):"No audio yet");
-  collectionTitle.textContent = c.title;
-  collectionBlurb.textContent = c.blurb;
+let openCollectionId = null;
+function paintCollection(c){
+  const { title, blurb } = collectionText(c);
+  collectionKicker.textContent = collectionMetaText(c);
+  collectionTitle.textContent = title;
+  collectionBlurb.textContent = blurb;
   collectionList.innerHTML = "";
   c.slugs.forEach(slug => {
     const b = bySlug[slug];
@@ -2008,10 +2192,12 @@ function openCollection(c){
     const row = document.createElement("button");
     row.type = "button";
     row.className = "collection-row";
-    row.setAttribute("aria-label", b.t + " by " + b.a + " — open details");
+    const book = bookTitle(b);
+    row.setAttribute("aria-label", openDetailsAria(book, b.a));
+    const duration = chapterMedia(slug).length ? fmtTotal(metaFor(slug).total) : T("collections.audioUnavailable", undefined, "Audio unavailable");
     row.innerHTML = `
       <span class="collection-art"><img src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" /></span>
-      <span class="collection-main"><strong>${escapeHTML(b.t)}</strong><small>${escapeHTML(b.a)}, ${escapeHTML(b.tags[0])}, ${chapterMedia(slug).length?fmtTotal(metaFor(slug).total):"Audio unavailable"}</small></span>
+      <span class="collection-main"><strong>${escapeHTML(book)}</strong><small>${escapeHTML(b.a)}, ${escapeHTML(uiGenreLabel(b.tags[0]))}, ${escapeHTML(duration)}</small></span>
       <svg class="collection-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
     row.addEventListener("click", () => {
       closeSheet(collectionSheet);
@@ -2019,7 +2205,14 @@ function openCollection(c){
     });
     collectionList.appendChild(row);
   });
+}
+function openCollection(c){
+  openCollectionId = c.id;
+  paintCollection(c);
   openSheet(collectionSheet);
+}
+if (collectionSheet){
+  collectionSheet.addEventListener("close", () => { if (!collectionSheet.open) openCollectionId = null; });
 }
 
 if (collectionSheet){
@@ -2067,15 +2260,20 @@ if (window.visualViewport){
   window.visualViewport.addEventListener("scroll", paintKeyboardInset);
 }
 
+function bookSearchBlob(b){
+  const entry = backendBooks.get(b.slug);
+  const parts = [
+    b.t, b.titleKm, b.a,
+    ...(b.tags || []), ...(b.tagsKm || []), ...(b.tags || []).map(tag => genreI18nLabel(tag)),
+    synopses[b.slug] || "", b.description || "", b.descriptionKm || "", b.synopsisKm || "",
+    entry?.description || "", entry?.descriptionKm || "", entry?.synopsisKm || ""
+  ];
+  return parts.filter(Boolean).join("\n").toLowerCase();
+}
 function matchBooks(q){
   const s = q.trim().toLowerCase();
   if (!s) return [];
-  return books.filter(b =>
-    b.t.toLowerCase().includes(s) ||
-    b.a.toLowerCase().includes(s) ||
-    b.tags.some(t => t.toLowerCase().includes(s)) ||
-    (synopses[b.slug] || "").toLowerCase().includes(s)
-  ).slice(0, 8);
+  return books.filter(b => bookSearchBlob(b).includes(s)).slice(0, 8);
 }
 
 /* results enter once, on the first hit set after the field opens: replaying a
@@ -2098,24 +2296,25 @@ function renderSearch(){
   const ql = query.toLowerCase();
   const tagSet = new Set();
   books.forEach(b => b.tags.forEach(t => tagSet.add(t)));
-  const tagHits = [...tagSet].filter(t => t.toLowerCase().includes(ql)).slice(0, 4);
+  books.forEach(b => (b.tagsKm || []).forEach(t => tagSet.add(t)));
+  const tagHits = [...tagSet].filter(t => t.toLowerCase().includes(ql) || genreI18nLabel(t).toLowerCase().includes(ql)).slice(0, 4);
   const authorHits = [...new Set(books.map(b => b.a))].filter(a => a.toLowerCase().includes(ql)).slice(0, 2);
   const sugHTML = (tagHits.length || authorHits.length) ? `
     <div class="search-sug">
-      ${tagHits.length ? `<div class="sug-row"><span class="sug-label">Categories</span>${tagHits.map(t => `<button type="button" class="chip sug-chip" data-sug-tag="${escapeHTML(t)}">${escapeHTML(t)}</button>`).join("")}</div>` : ""}
-      ${authorHits.length ? `<div class="sug-row"><span class="sug-label">Authors</span>${authorHits.map(a => `<button type="button" class="chip sug-chip" data-sug-author="${escapeHTML(a)}">${escapeHTML(a)}</button>`).join("")}</div>` : ""}
+      ${tagHits.length ? `<div class="sug-row"><span class="sug-label">${escapeHTML(T("search.categories", undefined, "Categories"))}</span>${tagHits.map(t => `<button type="button" class="chip sug-chip" data-sug-tag="${escapeHTML(t)}">${escapeHTML(uiGenreLabel(t))}</button>`).join("")}</div>` : ""}
+      ${authorHits.length ? `<div class="sug-row"><span class="sug-label">${escapeHTML(T("search.authors", undefined, "Authors"))}</span>${authorHits.map(a => `<button type="button" class="chip sug-chip" data-sug-author="${escapeHTML(a)}">${escapeHTML(a)}</button>`).join("")}</div>` : ""}
     </div>` : "";
   const rowsHTML = searchHits.map((b, i) => `
     <button class="search-row" role="option" data-search="${b.slug}" id="searchOpt${i}" aria-selected="false" style="--i:${Math.min(i, 8)}">
       <span class="search-thumb"><img src="${coverFor(b.slug)}" alt="" decoding="async" /></span>
-      <span class="search-main"><strong>${hi(b.t)}</strong><small>${escapeHTML(b.a)} · ${escapeHTML(b.tags.join(" · "))}</small></span>
+      <span class="search-main"><strong>${hi(bookTitle(b))}</strong><small>${escapeHTML(b.a)} · ${escapeHTML(displayTags(b).join(" · "))}</small></span>
       <svg class="search-row-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
     </button>`).join("");
   searchResults.classList.toggle("is-entering", searchEnter);
   searchEnter = false;
   if (searchHits.length){
-    searchResults.innerHTML = `${sugHTML}<p class="search-meta"><span>${searchHits.length} ${searchHits.length === 1 ? "title" : "titles"}</span><span class="search-meta-q"></span></p><div class="search-list">${rowsHTML}</div>`;
-    searchResults.querySelector(".search-meta-q").textContent = `for “${query}”`;
+    searchResults.innerHTML = `${sugHTML}<p class="search-meta"><span>${escapeHTML(TN("search.titlesCount", searchHits.length, {}, "{count} title", "{count} titles"))}</span><span class="search-meta-q"></span></p><div class="search-list">${rowsHTML}</div>`;
+    searchResults.querySelector(".search-meta-q").textContent = T("search.forQuery", { query }, `for “${query}”`);
   } else {
     searchResults.innerHTML = sugHTML;
     // the query is user input: it never travels through innerHTML
@@ -2123,9 +2322,9 @@ function renderSearch(){
     empty.className = "search-empty";
     empty.setAttribute("role", "status");
     const title = document.createElement("strong");
-    title.textContent = `Nothing for “${query}” yet.`;
+    title.textContent = T("search.noResultsTitle", { query }, `Nothing for “${query}” yet.`);
     const sub = document.createElement("span");
-    sub.textContent = "Try an author, a genre or a shorter title.";
+    sub.textContent = T("search.noResultsHint", undefined, "Try an author, a genre or a shorter title.");
     empty.append(title, sub);
     searchResults.appendChild(empty);
   }
@@ -2199,7 +2398,7 @@ function searchGenreIndex(onPick){
   const head = document.createElement("div");
   head.className = "recent-head";
   const label = document.createElement("span");
-  label.textContent = "Browse genres";
+  label.textContent = T("search.browseGenres", undefined, "Browse genres");
   head.append(label);
   const grid = document.createElement("div");
   grid.className = "genre-index";
@@ -2209,7 +2408,7 @@ function searchGenreIndex(onPick){
     row.className = "genre-row";
     const t = document.createElement("span");
     t.className = "genre-name";
-    t.textContent = name;
+    t.textContent = uiGenreLabel(name);
     const n = document.createElement("span");
     n.className = "genre-count";
     n.textContent = count;
@@ -2225,7 +2424,7 @@ function renderSearchEmpty(){
   searchResults.innerHTML = "";
   const intro = document.createElement("div");
   intro.className = "search-intro";
-  intro.innerHTML = `<h2 class="search-intro-title">Search the <em>shelves</em>.</h2><p class="search-intro-sub">${books.length} titles. Find them by name, author, genre or opening line.</p>`;
+  intro.innerHTML = `<h2 class="search-intro-title">${TH("search.introTitle", undefined, "Search the <em>shelves</em>.")}</h2><p class="search-intro-sub">${TH("search.introSub", { count: books.length }, `${books.length} titles. Find them by name, author, genre or opening line.`)}</p>`;
   searchResults.appendChild(intro);
   const pick = q => {
     searchInput.value = q;
@@ -2237,13 +2436,13 @@ function renderSearchEmpty(){
     const clear = document.createElement("button");
     clear.type = "button";
     clear.className = "text-btn recent-clear";
-    clear.textContent = "Clear";
+    clear.textContent = T("search.clear", undefined, "Clear");
     clear.addEventListener("click", () => {
       try { appStorage.removeItem(RECENT_KEY); } catch {}
       renderSearch();
       searchInput.focus();
     });
-    searchResults.appendChild(searchChipRow("Recent", recent, pick, clear));
+    searchResults.appendChild(searchChipRow(T("search.recent", undefined, "Recent"), recent, pick, clear));
   }
   /* a first-open search has nothing to show without history, so the catalogue
      itself becomes the starting point */
@@ -2267,6 +2466,7 @@ searchClear.addEventListener("click", () => {
   searchInput.focus();
 });
 searchInput.addEventListener("keydown", e => {
+  if (e.key === "Escape"){ e.preventDefault(); closeSearch(); return; }
   if (!searchHits.length) return;
   if (e.key === "ArrowDown"){ e.preventDefault(); highlightSearch((searchHl + 1) % searchHits.length); }
   else if (e.key === "ArrowUp"){ e.preventDefault(); highlightSearch((searchHl - 1 + searchHits.length) % searchHits.length); }
@@ -2299,7 +2499,7 @@ function announce(msg){
   statusEl.textContent = "";
   setTimeout(() => { statusEl.textContent = msg; }, 30);
 }
-let toastEl = null, toastTimer = 0;
+let toastEl = null, toastTimer = 0, lastToast = null;
 function showToast(msg){
   if (!toastEl){
     toastEl = document.createElement("div");
@@ -2307,10 +2507,17 @@ function showToast(msg){
     toastEl.setAttribute("role", "status");
     document.body.appendChild(toastEl);
   }
+  lastToast = null;
   toastEl.textContent = msg;
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
+}
+function toast(key, params, fallback){
+  const msg = T(key, params, fallback);
+  showToast(msg);
+  lastToast = { key, params, fallback };
+  return msg;
 }
 /* a value that changed in place gives one soft pop */
 function bumpValue(el){
@@ -2324,31 +2531,31 @@ async function copyBookLink(slug){
   const url = location.origin + location.pathname + "?book=" + encodeURIComponent(slug);
   try {
     await navigator.clipboard.writeText(url);
-    showToast("Link copied");
+    toast("toast.linkCopied", undefined, "Link copied");
   } catch {
-    showToast("Copy failed");
+    toast("toast.copyFailed", undefined, "Copy failed");
   }
 }
 function bookmarkChapterAt(slug, no){
-  if(!chapterMedia(slug).length){showToast("No available chapter to bookmark.");return;}
+  if(!chapterMedia(slug).length){toast("toast.noChapterToBookmark", undefined, "No available chapter to bookmark.");return;}
   const meta = metaFor(slug);
   const ch = meta.chapters[no - 1];
   if (!ch) return;
   const map = readBookmarks();
   const list = map[slug] || [];
   if (list.some(x => x.pos === ch.start)){
-    showToast("Already bookmarked");
+    toast("toast.alreadyBookmarked", undefined, "Already bookmarked");
     return;
   }
   map[slug] = [{ pos: ch.start, ch: no, at: Date.now() }, ...list].slice(0, 20);
   writeBookmarks(map);
-  showToast(`Chapter ${no} bookmarked`);
+  toast("toast.chapterBookmarked", { no }, `Chapter ${no} bookmarked`);
 }
 
 function paintSeal(el, saved){
   el.classList.toggle("is-saved", saved);
   el.setAttribute("aria-pressed", String(saved));
-  el.setAttribute("aria-label", saved ? "Remove from library" : "Save to library");
+  el.setAttribute("aria-label", savedAria(saved));
 }
 function paintSaved(){
   const seal = inner.querySelector("#drawerSave");
@@ -2361,18 +2568,18 @@ function paintSaved(){
     if (btn){
       btn.classList.toggle("is-on", on);
       btn.setAttribute("aria-pressed", String(on));
-      btn.setAttribute("aria-label", on ? "Remove from library" : "Save to library");
+      btn.setAttribute("aria-label", savedAria(on));
     }
-    card.setAttribute("aria-label", `${b.t} by ${b.a} — open details${on ? ", saved" : ""}`);
+    card.setAttribute("aria-label", openDetailsAria(bookTitle(b), b.a, on ? T("book.ariaSavedSuffix", undefined, ", saved") : ""));
   });
   document.querySelectorAll(".short").forEach(s => {
     const on = savedSlugs.has(s.dataset.slug);
     s.querySelectorAll('[data-act="save"]').forEach(btn => {
       btn.classList.toggle("is-saved", on);
       btn.setAttribute("aria-pressed", String(on));
-      btn.setAttribute("aria-label", on ? "Remove from library" : "Save to library");
+      btn.setAttribute("aria-label", savedAria(on));
       const label = btn.querySelector(".act-label");
-      if (label) label.textContent = on ? "Saved" : "Save";
+      if (label) label.textContent = on ? T("book.savedLabel", undefined, "Saved") : T("book.saveLabel", undefined, "Save");
     });
   });
 }
@@ -2385,7 +2592,7 @@ function toggleSaved(slug){
   renderHomeRows();
   if (currentView === "library") renderLibrary();
   if (currentView === "profile") paintLibUser();
-  announce(saved ? "Saved to library" : "Removed from library");
+  announce(saved ? T("book.savedAnnounce", undefined, "Saved to library") : T("book.removedAnnounce", undefined, "Removed from library"));
   return saved;
 }
 
@@ -2444,12 +2651,12 @@ function metaFor(slug){
   const actual = chapterMedia(slug);
   if (actual.length){
     let acc = 0;
-    const chapters = actual.map(c=>{const item={no:c.no,t:c.title,start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText,paid:!!c.paid};acc+=c.duration;return item;});
+    const chapters = actual.map(c=>{const item={no:c.no,t:chapterTitleText(c.title,c.titleKm),titleKm:c.titleKm||"",start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText,paid:!!c.paid};acc+=c.duration;return item;});
     const meta={total:acc,chapters};
     metaCache.set(slug,meta);
     return meta;
   }
-  const meta={total:0,chapters:[{no:1,t:"Not yet available",start:0,dur:0}]};
+  const meta={total:0,chapters:[{no:1,t:T("book.notYetAvailable",undefined,"Not yet available"),start:0,dur:0}]};
   metaCache.set(slug,meta);
   return meta;
 }
@@ -2464,9 +2671,12 @@ function fmtLeft(sec){
   let h = Math.floor(sec / 3600);
   let m = Math.round((sec % 3600) / 60);
   if (m === 60){ h += 1; m = 0; }
-  if (h) return `${h}h ${String(m).padStart(2, "0")}m left`;
-  if (m) return `${m}m left`;
-  return `${sec}s left`;
+  if (h){ const mm = String(m).padStart(2, "0"); return T("time.leftHoursMinutes", { h, m: mm }, `${h}h ${mm}m left`); }
+  if (m) return T("time.leftMinutes", { m }, `${m}m left`);
+  return T("time.leftSeconds", { s: sec }, `${sec}s left`);
+}
+function miniSubText(no, left){
+  return T("player.miniSub", { n: no, left }, `Chapter ${no}, ${left}`);
 }
 function chapterAt(meta, pos){
   for (let i = meta.chapters.length - 1; i >= 0; i--) if (pos >= meta.chapters[i].start) return meta.chapters[i];
@@ -2556,7 +2766,7 @@ function finishChapter(){
   player.pos=active.end;
   player.playing=false;
   stopEngine();savePlayer();paintPlayer();keepAwake(false);
-  announce("Chapter "+active.ch.no+" finished");
+  announce(T("player.chapterFinished", { no: active.ch.no }, "Chapter "+active.ch.no+" finished"));
 }
 function applyMediaSeek(seconds){
   seekPending=Math.max(0,seconds);
@@ -2566,10 +2776,10 @@ function applyMediaSeek(seconds){
 }
 audio.addEventListener("loadedmetadata",()=>{if(seekPending!==null)applyMediaSeek(seekPending);});
 audio.addEventListener("ended",finishChapter);
-audio.addEventListener("error",()=>{if(player?.playing)playbackError("Audio could not load. Try again.");});
+audio.addEventListener("error",()=>{if(player?.playing)playbackError(T("player.audioLoadError",undefined,"Audio could not load. Try again."));});
 function advance(now){
   if(!player||!player.playing)return false;
-  if(timerEnd&&Date.now()>=timerEnd){timerEnd=0;setPlaying(false);announce("Sleep timer ended");return false;}
+  if(timerEnd&&Date.now()>=timerEnd){timerEnd=0;setPlaying(false);announce(T("player.sleepTimerEnded",undefined,"Sleep timer ended"));return false;}
   const active=activeMedia();
   if(!active)return false;
   const t=audio.currentTime;
@@ -2594,14 +2804,14 @@ function startClock(){
 async function startEngine(){
   if(!player?.playing)return;
   const active=activeMedia();
-  if(!active){playbackError("Audio is not available for this title yet.");return;}
+  if(!active){playbackError(T("player.audioUnavailable",undefined,"Audio is not available for this title yet."));return;}
   const key=player.slug+":"+active.ch.no;
   const attempt=++audioAttempt;
   if(active.ch.paid){
     const slug=player.slug;
     const allowed=await ensureChapterAccess(slug,active.ch.no);
     if(attempt!==audioAttempt||!player?.playing)return;
-    if(!allowed){playbackError("Chapter is locked. Subscribe to the Monthly Pass to listen.");return;}
+    if(!allowed){playbackError(T("player.chapterLocked",undefined,"Chapter is locked. Subscribe to the Monthly Pass to listen."));return;}
   }
   if(key!==audioKey){
     audio.pause();audioKey=key;audio.src=active.ch.audioUrl;lastMediaTime=0;
@@ -2612,7 +2822,7 @@ async function startEngine(){
     if(attempt!==audioAttempt||!player?.playing)return;
     startClock();
     if(backend.user)void backend.request("/api/books/"+player.slug+"/listens",{method:"POST",data:{chapter:player.ch}}).catch(()=>{});
-  }).catch(()=>{if(attempt===audioAttempt&&player?.playing)playbackError("Playback could not start. Tap play to retry.");});
+  }).catch(()=>{if(attempt===audioAttempt&&player?.playing)playbackError(T("player.playbackStartFailed",undefined,"Playback could not start. Tap play to retry."));});
 }
 function stopEngine(){audioAttempt++;stopClock();audio.pause();}
 document.addEventListener("visibilitychange",()=>{if(player?.playing&&!audio.paused)startClock();else stopClock();});
@@ -2687,13 +2897,13 @@ function renderBookmarks(){
         return `
       <div class="bm-row">
         <button class="bm-jump" data-bm="${i}">
-          <span class="bm-ch">Chapter ${ch.no}</span>
+          <span class="bm-ch">${escapeHTML(T("player.chapterShort", { n: ch.no }, `Chapter ${ch.no}`))}</span>
           <span class="bm-time">${fmt(t)}</span>
         </button>
-        <button class="bm-del" data-bmdel="${i}" aria-label="Remove bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+        <button class="bm-del" data-bmdel="${i}" aria-label="${escapeHTML(T("player.removeBookmarkAria", undefined, "Remove bookmark"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
       </div>`;
       }).join("")
-    : `<p class="bm-empty">Bookmark a position from the player.</p>`;
+    : `<p class="bm-empty">${escapeHTML(T("player.bookmarkEmpty", undefined, "Bookmark a position from the player."))}</p>`;
   bmList.querySelectorAll("[data-bm]").forEach(row => row.addEventListener("click", () => {
     const bm = list[+row.dataset.bm];
     if (!bm) return;
@@ -2708,7 +2918,7 @@ function renderBookmarks(){
     map[player.slug] = (map[player.slug] || []).filter(x => !(x.pos === bm.pos && x.at === bm.at));
     writeBookmarks(map);
     renderBookmarks();
-    announce("Bookmark removed");
+    announce(T("player.bookmarkRemoved", undefined, "Bookmark removed"));
   }));
 }
 if (tocBookmark){
@@ -2718,16 +2928,16 @@ if (tocBookmark){
     const map = readBookmarks();
     const list = map[player.slug] || [];
     if (list.some(x => Math.abs(x.pos - player.pos) < 5)){
-      announce("Already bookmarked here");
+      announce(T("player.alreadyBookmarkedHere", undefined, "Already bookmarked here"));
       return;
     }
     const ch = activeChapter(meta).ch.no;
     map[player.slug] = [{ pos: player.pos, ch, at: Date.now() }, ...list].slice(0, 20);
     writeBookmarks(map);
     renderBookmarks();
-    tocBookmark.textContent = "Bookmarked";
-    setTimeout(() => { tocBookmark.textContent = "Bookmark this position"; }, 1200);
-    announce("Bookmark added");
+    tocBookmark.textContent = T("player.bookmarked", undefined, "Bookmarked");
+    setTimeout(() => { tocBookmark.textContent = T("player.bookmarkPosition", undefined, "Bookmark this position"); }, 1200);
+    announce(T("player.bookmarkAdded", undefined, "Bookmark added"));
   });
 }
 let listBuiltFor = "";
@@ -2739,7 +2949,7 @@ let timerEnd = 0;
 function startPlayback(slug, chNo, resume){
   const b = bySlug[slug];
   if (!b) return;
-  if (!chapterMedia(slug).length){showToast("Audio not available yet. Licensed narration must be added.");return;}
+  if (!chapterMedia(slug).length){toast("player.audioNotAvailable", undefined, "Audio not available yet. Licensed narration must be added.");return;}
   stopEngine();
   const meta = metaFor(slug);
   const requested = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
@@ -2762,7 +2972,7 @@ function startPlayback(slug, chNo, resume){
   listBuiltFor = "";
   paintPlayer();
   startEngine();
-  announce(`Now playing: ${b.t}, chapter ${ch.no}`);
+  announce(T("player.nowPlaying", { title: bookTitle(b), ch: ch.no }, `Now playing: ${bookTitle(b)}, chapter ${ch.no}`));
 }
 
 function setPlaying(on){
@@ -2854,17 +3064,17 @@ function paintPlayer(){
      sheet is at rest means the cover changes hands at either end of the trip
      without waiting for a load, which is a blink on the first frame otherwise */
   if (npFly.getAttribute("src") !== pArt.src) npFly.src = pArt.src;
-  pTitle.textContent = b.t;
-  pSub.textContent = `Chapter ${ch.no}, ${fmtLeft(active.dur - elapsed)}`;
-  playerOpen.setAttribute("aria-label", `Open now playing: ${b.t}`);
+  pTitle.textContent = bookTitle(b);
+  pSub.textContent = miniSubText(ch.no, fmtLeft(active.dur - elapsed));
+  playerOpen.setAttribute("aria-label", T("player.openNowPlaying", { title: bookTitle(b) }, `Open now playing: ${bookTitle(b)}`));
   // the player surfaces take their palette from the cover's chroma
   playerEl.style.setProperty("--aura", b.c);
   np.style.setProperty("--aura", b.c);
   setBarProgress(pct / 100);
-  cloneSync();
   playerEl.classList.toggle("is-playing", player.playing);
-  pPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
-  npPlay.setAttribute("aria-label", player.playing ? "Pause" : "Play");
+  pPlay.setAttribute("aria-label", player.playing ? T("player.pause", undefined, "Pause") : T("player.play", undefined, "Play"));
+  npPlay.setAttribute("aria-label", pPlay.getAttribute("aria-label"));
+  cloneSync();
 
   if (np.open){
     /* Re-writing the same cover or title replaces the image source and the text
@@ -2873,11 +3083,11 @@ function paintPlayer(){
     const cover = `${coverFor(b.slug)}`;
     if (npArt.getAttribute("src") !== cover){
       npArt.src = cover;
-      npArt.alt = `${b.t} cover`;
     }
-    setText(npTitle, b.t);
+    npArt.alt = T("book.coverAlt", { title: bookTitle(b) }, `${bookTitle(b)} cover`);
+    setText(npTitle, bookTitle(b));
     setText(npAuthor, b.a);
-    setText(npChapter, `Chapter ${ch.no} of ${meta.chapters.length}`);
+    setText(npChapter, T("player.chapterOfTotal", { n: ch.no, total: meta.chapters.length }, `Chapter ${ch.no} of ${meta.chapters.length}`));
     if (ch.no !== npShownCh){
       npShownCh = ch.no;
       np.classList.remove("is-turning");
@@ -2885,8 +3095,10 @@ function paintPlayer(){
       np.classList.add("is-turning");
       setTimeout(() => np.classList.remove("is-turning"), 320);
     }
-    setText(npLabel, `Chapter ${ch.no}, ${ch.t}`);
-    const quote = active.ch.hasText ? (transcripts.get(b.slug+":"+ch.no)||"Loading chapter text…") : "Chapter text is not available.";
+    setText(npLabel, T("player.chapterLabel", { n: ch.no, title: chapterLabel(ch) }, `Chapter ${ch.no}, ${chapterLabel(ch)}`));
+    const loadingText = T("player.loadingChapterText", undefined, "Loading chapter text…");
+    const noText = T("player.chapterTextUnavailable", undefined, "Chapter text is not available.");
+    const quote = active.ch.hasText ? (transcripts.get(b.slug+":"+ch.no)||loadingText) : noText;
     if(active.ch.hasText&&!transcripts.has(b.slug+":"+ch.no))void loadTranscript(b.slug,ch.no).then(()=>{if(player?.slug===b.slug&&player.ch===ch.no)paintPlayer();}).catch(()=>{});
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
@@ -2894,14 +3106,14 @@ function paintPlayer(){
     npPassageRead.style.setProperty("--read", "0%");
     npRange.max = String(Math.max(1, Math.round(active.dur)));
     if (!scrubbing) npRange.value = String(Math.round(elapsed));
-    npRange.setAttribute("aria-valuetext", `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${ch.no}`);
+    npRange.setAttribute("aria-valuetext", T("player.rangeAria", { pos: fmt(elapsed), dur: fmt(active.dur), n: ch.no }, `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${ch.no}`));
     npRange.style.setProperty("--fill", pct.toFixed(2) + "%");
     npPos.textContent = fmt(elapsed);
     npDur.textContent = fmt(active.dur);
     npSpeedVal.textContent = `${player.speed}×`;
     npTimerVal.textContent = timerEnd
-      ? `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`
-      : "Timer";
+      ? T("time.minutesShort", { m: Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000)) }, `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`)
+      : T("player.timer", undefined, "Timer");
     if (drawer.open){
       inner.querySelectorAll(".chapter").forEach(row => {
         const now = +row.dataset.chapter === ch.no;
@@ -2918,8 +3130,8 @@ function paintPlayer(){
         <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 8)}">
           <span class="np-ch-fill" aria-hidden="true"></span>
           <span class="np-ch-no">${c.no}</span>
-          <span class="np-ch-name">${escapeHTML(c.t)}</span>
-          <span class="np-ch-dur">${fmt(c.dur)}${c.paid?"":" · Free"}</span>
+          <span class="np-ch-name">${escapeHTML(chapterLabel(c))}</span>
+          <span class="np-ch-dur">${fmt(c.dur)}${c.paid?"":" · "+escapeHTML(T("toc.free", undefined, "Free"))}</span>
         </button>`).join("");
       npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
         const no = +row.dataset.ch;
@@ -2928,7 +3140,7 @@ function paintPlayer(){
       }));
     }
     if (toc.open){
-      tocMeta.textContent = `${b.t}, ${meta.chapters.length} chapters`;
+      tocMeta.textContent = TN("player.tocMeta", meta.chapters.length, { title: bookTitle(b) }, `${bookTitle(b)}, {count} chapter`, `${bookTitle(b)}, {count} chapters`);
       renderBookmarks();
     }
     npList.querySelectorAll(".np-ch").forEach((row, i) => {
@@ -2971,15 +3183,15 @@ function paintClock(){
   const meta = metaFor(player.slug);
   const active = activeChapter(meta);
   const elapsed = Math.min(active.dur, Math.max(0, player.pos - active.start));
-  pSub.textContent = `Chapter ${active.ch.no}, ${fmtLeft(active.dur - elapsed)}`;
+  pSub.textContent = miniSubText(active.ch.no, fmtLeft(active.dur - elapsed));
   if (np.open){
     npPos.textContent = fmt(elapsed);
-    npRange.setAttribute("aria-valuetext", `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${active.ch.no}`);
+    npRange.setAttribute("aria-valuetext", T("player.rangeAria", { pos: fmt(elapsed), dur: fmt(active.dur), n: active.ch.no }, `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${active.ch.no}`));
     // No word-level highlighting without timestamped narration metadata.
     npPassageRead.style.setProperty("--read","0%");
     npTimerVal.textContent = timerEnd
-      ? `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`
-      : "Timer";
+      ? T("time.minutesShort", { m: Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000)) }, `${Math.max(1, Math.ceil((timerEnd - Date.now()) / 60000))}m`)
+      : T("player.timer", undefined, "Timer");
   }
 }
 
@@ -3227,6 +3439,10 @@ function cloneSync(){
   if (cloneLive.sub) setText(cloneLive.sub, pSub.textContent);
   if (cloneLive.fill && cloneLive.fill.style.transform !== playerFill.style.transform) cloneLive.fill.style.transform = playerFill.style.transform;
   npBarClone.classList.toggle("is-playing", playerEl.classList.contains("is-playing"));
+  const cloneTrack = npBarClone.querySelector(".player-track");
+  if (cloneTrack && playerOpen) cloneTrack.setAttribute("aria-label", playerOpen.getAttribute("aria-label") || "");
+  const clonePlay = npBarClone.querySelector(".player-btn");
+  if (clonePlay && pPlay) clonePlay.setAttribute("aria-label", pPlay.getAttribute("aria-label") || "");
 }
 function cloneEnd(){
   /* disarmed, not erased: clearing the markup reloads the copy's cover and
@@ -4395,7 +4611,7 @@ function dismissMiniPlayer(mode = "down", startDx = 0, startDy = 0, velocityX = 
     clearTimeout(playerXBackTimer);
     if (playerSlot) playerSlot.classList.remove("is-xdrag");
     root.classList.remove("has-player");
-    announce("Player closed");
+    announce(T("player.closed", undefined, "Player closed"));
   };
   if (reduceMotion || wasHidden || typeof playerEl.animate !== "function"){ finish(); return; }
   const w = window.innerWidth || 390;
@@ -4819,7 +5035,7 @@ function jumpChapter(dir){
   const idx = Math.min(meta.chapters.length - 1, Math.max(0, current.ch.no - 1 + dir));
   const next = meta.chapters[idx];
   goToChapter(next.no, next.start, true);
-  announce(`Chapter ${next.no} of ${meta.chapters.length}: ${next.t}`);
+  announce(T("player.jumpedChapter", { n: next.no, total: meta.chapters.length, title: chapterLabel(next) }, `Chapter ${next.no} of ${meta.chapters.length}: ${chapterLabel(next)}`));
 }
 document.getElementById("npPrevCh").addEventListener("click", () => jumpChapter(-1));
 document.getElementById("npNextCh").addEventListener("click", () => jumpChapter(1));
@@ -4855,7 +5071,7 @@ npTimer.addEventListener("click", () => {
   timerEnd = timerMin ? Date.now() + timerMin * 60000 : 0;
   paintPlayer();
   bumpValue(npTimerVal);
-  announce(timerMin ? `Sleep timer ${timerMin} minutes` : "Sleep timer off");
+  announce(timerMin ? T("player.sleepTimerSet", { m: timerMin }, `Sleep timer ${timerMin} minutes`) : T("player.sleepTimerOff", undefined, "Sleep timer off"));
 });
 npSpeed.addEventListener("click", () => {
   if (!player) return;
@@ -4865,7 +5081,7 @@ npSpeed.addEventListener("click", () => {
   savePlayer();
   paintPlayer();
   bumpValue(npSpeedVal);
-  announce("Speed " + player.speed + "×");
+  announce(T("player.speedChanged", { speed: player.speed }, "Speed " + player.speed + "×"));
 });
 
 function restorePlayer(){
@@ -4877,12 +5093,14 @@ function restorePlayer(){
 
 /* ---------- book details sheet ---------- */
 function resumeLine(slug){
-  if(!chapterMedia(slug).length)return "Audio not yet available";
+  if(!chapterMedia(slug).length)return T("book.audioNotYetAvailable", undefined, "Audio not yet available");
   const saved = readProgress()[slug];
-  if (!saved || !Number.isFinite(saved.pos)) return "Starts at Chapter 1";
+  if (!saved || !Number.isFinite(saved.pos)) return T("book.startsAtChapter", { n: 1 }, "Starts at Chapter 1");
   const pt = progressPoint(metaFor(slug), saved);
   const elapsed = pt.pos - pt.ch.start;
-  return elapsed >= 1 ? "Resume at Chapter " + pt.ch.no + ", " + fmt(elapsed) : "Starts at Chapter " + pt.ch.no;
+  return elapsed >= 1
+    ? T("book.resumeAtChapter", { n: pt.ch.no, time: fmt(elapsed) }, "Resume at Chapter " + pt.ch.no + ", " + fmt(elapsed))
+    : T("book.startsAtChapter", { n: pt.ch.no }, "Starts at Chapter " + pt.ch.no);
 }
 
 function relatedBooks(b){
@@ -4892,15 +5110,16 @@ function relatedBooks(b){
 /* ---------- shared book comments ---------- */
 function agoFrom(ms){
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return "just now";
+  if (s < 60) return T("time.justNow", undefined, "just now");
   const m = Math.round(s / 60);
-  if (m < 60) return m + "m ago";
+  if (m < 60) return T("time.minutesAgo", { m }, m + "m ago");
   const h = Math.round(m / 60);
-  if (h < 24) return h + "h ago";
+  if (h < 24) return T("time.hoursAgo", { h }, h + "h ago");
   const d = Math.round(h / 24);
-  if (d === 1) return "Yesterday";
-  if (d < 7) return d + "d ago";
-  return Math.round(d / 7) + "w ago";
+  if (d === 1) return T("time.yesterday", undefined, "Yesterday");
+  if (d < 7) return T("time.daysAgo", { d }, d + "d ago");
+  const w = Math.round(d / 7);
+  return T("time.weeksAgo", { w }, w + "w ago");
 }
 /* Counts come from actual authenticated playback starts, deduplicated per day. */
 function catalogStats(b){
@@ -4908,67 +5127,78 @@ function catalogStats(b){
   const listens=book?.listens||0;
   return {rating:book?.rating==null?"—":Number(book.rating).toFixed(1),listensN:listens,listens:String(listens),fresh:book?.chapters?.length?0:7,newCh:book?.chapters?.length||0};
 }
-function renderSheet(b){
+let sheetShownSlug = "";
+const commentCache = new Map();
+function renderSheet(b, opts){
+  const sameOpen = sheetShownSlug === b.slug && drawer.open;
+  const keepScroll = sameOpen ? inner.scrollTop : 0;
+  const prevRating = sameOpen ? (inner.querySelector("#bookRatingSelect")?.value || "") : "";
+  const prevComment = sameOpen ? (inner.querySelector("#bookCommentInput")?.value || "") : "";
+  const prevActive = sameOpen && document.activeElement && inner.contains(document.activeElement) ? document.activeElement.id : "";
+  sheetShownSlug = b.slug;
   const isSaved = savedSlugs.has(b.slug);
   inner.style.setProperty("--aura", b.c);
   const stats = catalogStats(b);
   const chapterList = chapterMedia(b.slug);
-  const synopsis = backendBooks.get(b.slug)?.description || synopses[b.slug] || `A ${b.tags.join(" / ")} book by ${b.a}. A full synopsis has not been added.`;
+  const title = bookTitle(b);
+  const tags = displayTags(b);
+  const synopsis = bookDescription(b.slug) || bookFallbackSynopsis(b);
+  const genreLabel = uiGenreLabel(b.tags[0]);
   inner.innerHTML = `
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="sheet-tools">
-      <button class="sheet-close" id="drawerClose" aria-label="Close details">
+      <button class="sheet-close" id="drawerClose" aria-label="${escapeHTML(T("book.closeDetails", undefined, "Close details"))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${isSaved ? "Remove from library" : "Save to library"}">
+      <button class="seal" id="drawerSave" aria-pressed="${isSaved}" aria-label="${escapeHTML(savedAria(isSaved))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg>
       </button>
-      <button class="sheet-copy" id="drawerShare" aria-label="Share">
+      <button class="sheet-copy" id="drawerShare" aria-label="${escapeHTML(T("book.share", undefined, "Share"))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m8 7 4-3.5L16 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 11H5.3A1.8 1.8 0 0 0 3.5 12.8v6.4a1.8 1.8 0 0 0 1.8 1.8h13.4a1.8 1.8 0 0 0 1.8-1.8v-6.4a1.8 1.8 0 0 0-1.8-1.8h-1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       </button>
     </div>
     <div class="sheet-hero" style="--aura:${b.c}">
-      <div class="sheet-art"><img src="${coverFor(b.slug)}" alt="${escapeHTML(b.t)} cover" /></div>
+      <div class="sheet-art"><img src="${coverFor(b.slug)}" alt="${escapeHTML(T("book.coverAlt", { title }, `${title} cover`))}" /></div>
       <div class="sheet-meta">
-        <p class="sheet-tags">${b.tags.map(t => `<span>${escapeHTML(t)}</span>`).join("")}</p>
-        <h2 id="bookDetailTitle">${escapeHTML(b.t)}</h2>
+        <p class="sheet-tags">${tags.map(t => `<span>${escapeHTML(t)}</span>`).join("")}</p>
+        <h2 id="bookDetailTitle">${escapeHTML(title)}</h2>
         <p class="sheet-author">${escapeHTML(b.a)}</p>
       </div>
     </div>
-    <div class="sheet-stats" role="group" aria-label="Book statistics">
-      <div class="sheet-stat"><b id="bookRating">${stats.rating}</b><span>Rating / 10</span></div>
-      <div class="sheet-stat"><b>${stats.listens}</b><span>Listens</span></div>
-      <div class="sheet-stat"><b>${chapterList.length}</b><span>Chapters</span></div>
+    <div class="sheet-stats" role="group" aria-label="${escapeHTML(T("book.statsAria", undefined, "Book statistics"))}">
+      <div class="sheet-stat"><b id="bookRating">${stats.rating}</b><span>${escapeHTML(T("book.ratingLabel", undefined, "Rating / 10"))}</span></div>
+      <div class="sheet-stat"><b>${stats.listens}</b><span>${escapeHTML(T("book.listensLabel", undefined, "Listens"))}</span></div>
+      <div class="sheet-stat"><b>${chapterList.length}</b><span>${escapeHTML(T("book.chaptersLabel", undefined, "Chapters"))}</span></div>
     </div>
     <div class="sheet-actions">
       <button class="btn-demo" id="drawerPlay">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
-        Listen
+        ${escapeHTML(T("book.listen", undefined, "Listen"))}
       </button>
-      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog" aria-label="Read chapter">
+      <button class="sheet-read" id="drawerRead" type="button" aria-haspopup="dialog" aria-label="${escapeHTML(T("book.readChapter", undefined, "Read chapter"))}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10.4 5.4 8.3 5 6 5c-.9 0-1.7.1-2.5.3v13c.8-.2 1.6-.3 2.5-.3 2.3 0 4.4.4 6 1.5 1.6-1.1 3.7-1.5 6-1.5.9 0 1.7.1 2.5.3v-13c-.8-.2-1.6-.3-2.5-.3-2.3 0-4.4.4-6 1.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 6.5v13" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
-        <span>Read</span>
+        <span>${escapeHTML(T("book.read", undefined, "Read"))}</span>
       </button>
     </div>
-    <p class="resume-note">${resumeLine(b.slug)}</p>
+    <p class="resume-note">${escapeHTML(resumeLine(b.slug))}</p>
     <div class="pass-entry" id="drawerPassEntry" hidden></div>
     <form class="book-rating" id="bookRatingForm">
-      <label for="bookRatingSelect">Your rating</label>
-      <select id="bookRatingSelect" aria-label="Rating out of 10"><option value="">Choose</option>${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' / 10</option>').join("")}</select>
-      <button type="submit">Rate</button>
+      <label for="bookRatingSelect">${escapeHTML(T("book.yourRating", undefined, "Your rating"))}</label>
+      <select id="bookRatingSelect" aria-label="${escapeHTML(T("book.ratingAria", undefined, "Rating out of 10"))}"><option value="">${escapeHTML(T("book.choose", undefined, "Choose"))}</option>${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' / 10</option>').join("")}</select>
+      <button type="submit">${escapeHTML(T("book.rate", undefined, "Rate"))}</button>
     </form>
     <p class="blurb">${escapeHTML(synopsis)}</p>
-    <section class="book-comments" aria-label="Comments">
-      <h3 class="sub-head">Comments <span class="bc-count" id="bookCommentCount"></span></h3>
+    <section class="book-comments" aria-label="${escapeHTML(T("book.comments", undefined, "Comments"))}">
+      <h3 class="sub-head">${escapeHTML(T("book.comments", undefined, "Comments"))} <span class="bc-count" id="bookCommentCount"></span></h3>
       <div class="bc-list" id="bookCommentList"></div>
       <form class="bc-compose" id="bookCommentForm">
-        <input class="bc-input" id="bookCommentInput" type="text" maxlength="240" placeholder="Add a comment…" aria-label="Add a comment" enterkeyhint="send" autocomplete="off" />
-        <button class="bc-send" id="bookCommentSend" type="submit" aria-label="Post comment">
+        <input class="bc-input" id="bookCommentInput" type="text" maxlength="240" placeholder="${escapeHTML(T("book.commentPlaceholder", undefined, "Add a comment…"))}" aria-label="${escapeHTML(T("book.addComment", undefined, "Add a comment"))}" enterkeyhint="send" autocomplete="off" />
+        <button class="bc-send" id="bookCommentSend" type="submit" aria-label="${escapeHTML(T("book.postComment", undefined, "Post comment"))}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
       </form>
     </section>
-    ${relatedBooks(b).length ? `<h3 class="sub-head">More in ${escapeHTML(b.tags[0])}</h3>
+    ${relatedBooks(b).length ? `<h3 class="sub-head">${escapeHTML(T("book.moreIn", { genre: genreLabel }, `More in ${b.tags[0]}`))}</h3>
     <div class="mini-rail sheet-rail" id="relatedRail"></div>` : ""}`;
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
@@ -4986,8 +5216,11 @@ function renderSheet(b){
     }).catch(()=>{});
   }
   const listenButton=inner.querySelector("#drawerPlay");
-  listenButton.addEventListener("click",()=>{if(chapterMedia(b.slug).length)openChapterPicker(b);else showToast("Audio is not available for this title yet.");});
-  if(!chapterMedia(b.slug).length){listenButton.setAttribute("aria-disabled","true");listenButton.textContent="Audio unavailable";}
+  listenButton.addEventListener("click",()=>{if(chapterMedia(b.slug).length)openChapterPicker(b);else toast("player.audioUnavailable", undefined, "Audio is not available for this title yet.");});
+  if(!chapterMedia(b.slug).length){
+    listenButton.setAttribute("aria-disabled","true");
+    listenButton.textContent=T("book.audioUnavailable", undefined, "Audio unavailable");
+  }
   inner.querySelector("#drawerSave").addEventListener("click", () => {
     const nowSaved = toggleSaved(b.slug);
     const seal = inner.querySelector("#drawerSave");
@@ -4998,6 +5231,7 @@ function renderSheet(b){
     }
   });
   const ratingForm=inner.querySelector("#bookRatingForm"),ratingSelect=inner.querySelector("#bookRatingSelect");
+  if (prevRating) ratingSelect.value = prevRating;
   const ratingValue=inner.querySelector("#bookRating");
   const paintRating=result=>{
     if(!ratingForm.isConnected)return;
@@ -5010,18 +5244,18 @@ function renderSheet(b){
   void backend.request("/api/books/"+b.slug+"/rating",{method:"POST",data:{}}).then(paintRating).catch(()=>{});
   ratingForm.addEventListener("submit",async e=>{
     e.preventDefault();
-    if(!backend.user){showToast("Sign in to rate a book.");return;}
+    if(!backend.user){toast("book.signInToRate", undefined, "Sign in to rate a book.");return;}
     const rating=Number(ratingSelect.value);
-    if(!rating){showToast("Select a rating from 1 to 10.");return;}
+    if(!rating){toast("book.selectRating", undefined, "Select a rating from 1 to 10.");return;}
     const button=ratingForm.querySelector("button");button.disabled=true;
-    try{paintRating(await backend.request("/api/books/"+b.slug+"/rating",{method:"PUT",data:{rating}}));showToast("Rating saved");}
+    try{paintRating(await backend.request("/api/books/"+b.slug+"/rating",{method:"PUT",data:{rating}}));toast("book.ratingSaved", undefined, "Rating saved");}
     catch(error){showToast(error.message);}finally{button.disabled=false;}
   });
   inner.querySelector("#drawerShare").addEventListener("click", async () => {
     const url = location.origin + location.pathname + "?book=" + encodeURIComponent(b.slug);
     if (navigator.share){
       try {
-        await navigator.share({ title: b.t, text: `${b.t} by ${b.a}`, url });
+        await navigator.share({ title, text: bookAuthorSubtitle(title, b.a), url });
         return;
       } catch (err) {
         if (err && err.name === "AbortError") return;
@@ -5101,6 +5335,7 @@ function renderSheet(b){
   const commentForm = inner.querySelector("#bookCommentForm");
   const commentInput = inner.querySelector("#bookCommentInput");
   if (commentList && commentForm && commentInput){
+    if (prevComment) commentInput.value = prevComment;
     const paintComments = (list) => {
       if(!commentList.isConnected)return;
       commentCount.textContent = String(list.length);
@@ -5117,7 +5352,7 @@ function renderSheet(b){
         const head = document.createElement("p");
         head.className = "bc-head";
         const who = document.createElement("strong");
-        who.textContent = c.n || "Reader";
+        who.textContent = c.n || T("profile.defaultName", undefined, "Reader");
         const when = document.createElement("small");
         when.textContent = agoFrom(c.at);
         head.append(who, when);
@@ -5129,20 +5364,27 @@ function renderSheet(b){
         commentList.appendChild(row);
       });
     };
-    commentList.textContent="Loading comments…";
-    void backend.request("/api/books/"+b.slug+"/comments").then(result=>paintComments(result.comments)).catch(()=>{commentList.textContent="Comments unavailable.";});
+    const cached = commentCache.get(b.slug);
+    if (cached) paintComments(cached);
+    else commentList.textContent = T("book.loadingComments", undefined, "Loading comments…");
+    void backend.request("/api/books/"+b.slug+"/comments").then(result=>{commentCache.set(b.slug, result.comments); paintComments(result.comments);}).catch(()=>{if(!commentCache.has(b.slug)) commentList.textContent = T("book.commentsUnavailable", undefined, "Comments unavailable.");});
     commentForm.addEventListener("submit", async e => {
       e.preventDefault();
       const text=commentInput.value.trim();
       if(!text)return;
-      if(!backend.user){showToast("Sign in to post a comment.");return;}
+      if(!backend.user){toast("book.signInToComment", undefined, "Sign in to post a comment.");return;}
       const send=commentForm.querySelector("button");send.disabled=true;
       try{
         const result=await backend.request("/api/books/"+b.slug+"/comments",{method:"POST",data:{text}});
-        commentInput.value="";paintComments(result.comments);announce("Comment posted");
+        commentInput.value="";commentCache.set(b.slug, result.comments);paintComments(result.comments);announce(T("book.commentPosted", undefined, "Comment posted"));
       }catch(error){showToast(error.message);}finally{send.disabled=false;}
     });
   }
+  if (prevActive){
+    const activeEl = inner.querySelector("#" + prevActive);
+    if (activeEl) activeEl.focus({ preventScroll: true });
+  }
+  if (keepScroll) inner.scrollTop = keepScroll;
 }
 
 function buildTocRows(slug, pickMode){
@@ -5151,8 +5393,8 @@ function buildTocRows(slug, pickMode){
     <button class="np-ch" data-ch="${c.no}" role="listitem" style="--i:${Math.min(c.no, 8)}">
       <span class="np-ch-fill" aria-hidden="true"></span>
       <span class="np-ch-no">${c.no}</span>
-      <span class="np-ch-name">${escapeHTML(c.t)}</span>
-      <span class="np-ch-dur">${fmt(c.dur)}${c.paid?"":" · Free"}</span>
+      <span class="np-ch-name">${escapeHTML(chapterLabel(c))}</span>
+      <span class="np-ch-dur">${fmt(c.dur)}${c.paid?"":" · "+escapeHTML(T("toc.free", undefined, "Free"))}</span>
     </button>`).join("");
   npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
     const no = +row.dataset.ch;
@@ -5176,7 +5418,8 @@ function openChapterPicker(b){
   toc.classList.add("is-picker");
   toc.style.setProperty("--aura", b.c);
   const meta = metaFor(b.slug);
-  tocMeta.textContent = `${b.t}, ${meta.chapters.length} chapters`;
+  const title = bookTitle(b);
+  tocMeta.textContent = TN("player.tocMeta", meta.chapters.length, { title }, `${title}, {count} chapter`, `${title}, {count} chapters`);
   buildTocRows(b.slug, true);
   openSheet(toc);
 }
@@ -5568,9 +5811,9 @@ function openCtx(slug){
   ctxSlug = slug;
   const art = document.getElementById("ctxArt");
   art.src = `${coverFor(b.slug)}`;
-  document.getElementById("ctxTitle").textContent = b.t;
+  document.getElementById("ctxTitle").textContent = bookTitle(b);
   document.getElementById("ctxAuthor").textContent = b.a;
-  ctxMenu.querySelector('[data-ctx="save"]').textContent = savedSlugs.has(slug) ? "Remove from library" : "Save to library";
+  ctxMenu.querySelector('[data-ctx="save"]').textContent = savedAria(savedSlugs.has(slug));
   openSheet(ctxMenu);
 }
 function closeCtx(){ animateClose(ctxMenu); }
@@ -5663,50 +5906,74 @@ const shortQuotes = {
   "the-adventures-of-sherlock-holmes": "You see, but you do not observe.",
   "little-women": "I am not afraid of storms, for I am learning how to sail my ship."
 };
-function quoteFor(slug){ return shortQuotes[slug] || backendBooks.get(slug)?.description || synopses[slug] || ""; }
+function quoteFor(slug){
+  if (isKm()){
+    const b = bySlug[slug], bk = backendBooks.get(slug);
+    const km = b?.synopsisKm || b?.descriptionKm || bk?.synopsisKm || bk?.descriptionKm;
+    if (km) return km;
+  }
+  return shortQuotes[slug] || backendBooks.get(slug)?.description || synopses[slug] || "";
+}
 const shortsFeed = document.getElementById("shortsFeed");
 const shortTotal = document.getElementById("shortTotal");
-if (shortTotal) shortTotal.textContent = "of " + books.length;
+if (shortTotal) shortTotal.textContent = T("shorts.ofTotal", { count: books.length }, "of " + books.length);
 const shortSlugs = books.map(b => b.slug).sort(() => Math.random() - 0.5);
+function shortTotalText(n){ return T("shorts.ofTotal", { count: n }, "of " + n); }
 
 function buildShort(slug, i){
   const b = bySlug[slug];
+  const title = bookTitle(b);
+  const savedOn = savedSlugs.has(b.slug);
   const el = document.createElement("section");
   el.className = "short";
   el.dataset.slug = b.slug;
-  el.setAttribute("aria-label", `${b.t} — story ${i + 1}`);
+  el.dataset.index = String(i);
+  el.setAttribute("aria-label", T("shorts.storyAria", { title, n: i + 1 }, `${title} — story ${i + 1}`));
   el.style.setProperty("--aura", b.c);
   el.innerHTML = `
     <img class="short-bg" src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" />
     <div class="short-shade" aria-hidden="true"></div>
     <img class="short-art" src="${coverFor(b.slug)}" alt="" loading="lazy" decoding="async" width="480" height="640" />
     <div class="short-copy">
-      <p class="short-kicker">${chapterMedia(b.slug).length?"Narration available":"Audio unavailable"}</p>
+      <p class="short-kicker">${escapeHTML(chapterMedia(b.slug).length?T("shorts.narrationAvailable", undefined, "Narration available"):T("shorts.audioUnavailable", undefined, "Audio unavailable"))}</p>
       <p class="short-quote">${escapeHTML(quoteFor(b.slug))}</p>
-      <button class="short-book" data-act="info" aria-label="${escapeHTML(b.t)} by ${escapeHTML(b.a)} — open details">
-        <span class="short-book-meta"><strong>${escapeHTML(b.t)}</strong><small>${escapeHTML(b.a)}, ${escapeHTML(b.tags[0])}</small></span>
+      <button class="short-book" data-act="info" aria-label="${escapeHTML(openDetailsAria(title, b.a))}">
+        <span class="short-book-meta"><strong>${escapeHTML(title)}</strong><small>${escapeHTML(b.a)}, ${escapeHTML(uiGenreLabel(b.tags[0]))}</small></span>
         <span class="short-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
       </button>
     </div>
     <div class="short-actions">
-      <button class="short-act" data-act="save" aria-label="Save to library" aria-pressed="${savedSlugs.has(b.slug)}">
+      <button class="short-act" data-act="save" aria-label="${escapeHTML(savedAria(savedOn))}" aria-pressed="${savedOn}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11A1.5 1.5 0 0 1 19 5v16l-7-4.6L5 21V5a1.5 1.5 0 0 1 1.5-1.5Z"/></svg></span>
-        <span class="act-label">${savedSlugs.has(b.slug) ? "Saved" : "Save"}</span>
+        <span class="act-label">${escapeHTML(savedOn ? T("book.savedLabel", undefined, "Saved") : T("book.saveLabel", undefined, "Save"))}</span>
       </button>
-      <button class="short-act" data-act="listen" aria-label="Play audio for ${escapeHTML(b.t)}">
+      <button class="short-act" data-act="listen" aria-label="${escapeHTML(T("shorts.playAudioAria", { title }, `Play audio for ${title}`))}">
         <span class="short-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg></span>
-        <span class="act-label">Listen</span>
+        <span class="act-label">${escapeHTML(T("book.listen", undefined, "Listen"))}</span>
       </button>
     </div>`;
 
   el.querySelector('[data-act="save"]').addEventListener("click", () => toggleSaved(b.slug));
   el.querySelector('[data-act="listen"]').addEventListener("click", () => startPlayback(b.slug, 1, true));
   el.querySelectorAll('[data-act="info"]').forEach(btn => btn.addEventListener("click", () => openDrawer(b)));
-  if (savedSlugs.has(b.slug)) el.querySelector('[data-act="save"]').classList.add("is-saved");
+  if (savedOn) el.querySelector('[data-act="save"]').classList.add("is-saved");
   return el;
 }
 
 let currentShort = null, shortsBuilt = false;
+function refreshShortsLanguage(){
+  if (!shortsBuilt) return;
+  const order = [...shortsFeed.children].map(el => el.dataset.slug).filter(slug => bySlug[slug]);
+  if (!order.length) return;
+  const keepTop = shortsFeed.scrollTop;
+  const frag = document.createDocumentFragment();
+  order.forEach((slug, i) => frag.appendChild(buildShort(slug, i)));
+  shortsFeed.replaceChildren(frag);
+  shortsFeed.scrollTop = keepTop;
+  currentShort = null;
+  shortsFeed.querySelectorAll(".short").forEach(s => s.classList.remove("is-active"));
+  requestAnimationFrame(activateCurrentShort);
+}
 function activateCurrentShort(){
   if (!shortsFeed.children.length) return;
   const mid = shortsFeed.scrollTop + shortsFeed.clientHeight / 2;
@@ -5746,7 +6013,7 @@ function buildShorts(){
   }, { passive: true });
   shortsFeed.addEventListener("pointercancel", () => { homeSwipe = null; }, { passive: true });
   const total = document.querySelector(".short-total");
-  if (total) total.textContent = "of " + shortSlugs.length;
+  if (total) total.textContent = shortTotalText(shortSlugs.length);
 }
 
 document.getElementById("shortsShuffle").addEventListener("click", () => {
@@ -5755,7 +6022,7 @@ document.getElementById("shortsShuffle").addEventListener("click", () => {
   order.sort(() => Math.random() - 0.5).forEach(s => shortsFeed.appendChild(s));
   order.forEach((s, idx) => {
     const b = bySlug[s.dataset.slug];
-    if (b) s.setAttribute("aria-label", `${b.t} — story ${idx + 1}`);
+    if (b){ const title = bookTitle(b); s.dataset.index = String(idx); s.setAttribute("aria-label", T("shorts.storyAria", { title, n: idx + 1 }, `${title} — story ${idx + 1}`)); }
   });
   shortsFeed.scrollTo({ top: 0 });
   currentShort = null;
@@ -5855,27 +6122,31 @@ async function loadTranscript(slug,no){
     }).finally(()=>transcriptPromises.delete(key)));
   }
   try{return await transcriptPromises.get(key);}
-  catch(error){return error.message||"Chapter text could not load. Reopen the reader when connected."; }
+  catch(error){return error.message||T("reader.textLoadFailed", undefined, "Chapter text could not load. Reopen the reader when connected."); }
 }
 const readerLockCard = document.getElementById("readerLockCard");
+let readerLockedChapter = null, readerPassageState = "empty";
 function renderReader(){
   if(!readerBook)return;
   const b=bySlug[readerBook],slug=b.slug;
   const list=chaptersFor(slug);
   readerChNo=Math.min(list.length,Math.max(1,readerChNo||1));
   const no=readerChNo;
-  readerRun.textContent=b.t;
-  readerChapter.textContent="Chapter "+no;
+  readerRun.textContent=bookTitle(b);
+  readerChapter.textContent=T("reader.chapter", { n: no }, "Chapter "+no);
   readerChTitle.textContent=list[no-1];
-  readerPos.textContent="Chapter "+no+" of "+list.length;
+  readerPos.textContent=T("reader.chapterOf", { n: no, total: list.length }, "Chapter "+no+" of "+list.length);
   document.getElementById("readerPrev").disabled=no<=1;
   document.getElementById("readerNext").disabled=no>=list.length;
   readerScroll.scrollTop=0;
   readerLockCard.hidden=true;
   readerLockCard.replaceChildren();
-  readerPassage.textContent="Chapter text is not available yet.";
+  readerLockedChapter=null;
+  readerPassageState="empty";
+  readerPassage.textContent=T("reader.textUnavailable", undefined, "Chapter text is not available yet.");
   if(chapterMedia(slug)[no-1]?.hasText){
-    readerPassage.textContent="Loading chapter…";
+    readerPassageState="loading";
+    readerPassage.textContent=T("reader.loadingChapter", undefined, "Loading chapter…");
     void (async()=>{
       const c=chapterMedia(slug)[no-1];
       let unlocked=!c.paid;
@@ -5889,14 +6160,36 @@ function renderReader(){
       if(unlocked){
         const text=await loadTranscript(slug,no);
         if(readerBook===slug&&readerChNo===no){
+          readerLockedChapter=null;
+          readerPassageState="text";
           readerLockCard.hidden=true;
           readerPassage.textContent=text;
         }
         return;
       }
+      readerLockedChapter=c;
+      readerPassageState="locked";
       readerPassage.textContent="";
       paintReaderLockCard(b,c);
     })();
+  }
+}
+function refreshReaderLanguage(){
+  if(!readerBook||!bySlug[readerBook])return;
+  if(!reader.open)return;
+  const b=bySlug[readerBook],slug=b.slug;
+  const list=chaptersFor(slug);
+  const no=Math.min(list.length,Math.max(1,readerChNo||1));
+  readerRun.textContent=bookTitle(b);
+  readerChapter.textContent=T("reader.chapter", { n: no }, "Chapter "+no);
+  readerChTitle.textContent=list[no-1];
+  readerPos.textContent=T("reader.chapterOf", { n: no, total: list.length }, "Chapter "+no+" of "+list.length);
+  if(readerLockedChapter){
+    paintReaderLockCard(b,readerLockedChapter);
+  } else if(readerPassageState==="loading"){
+    readerPassage.textContent=T("reader.loadingChapter", undefined, "Loading chapter…");
+  } else if(readerPassageState==="empty"){
+    readerPassage.textContent=T("reader.textUnavailable", undefined, "Chapter text is not available yet.");
   }
 }
 function openReader(slug, chNo){
@@ -5937,7 +6230,7 @@ reader.addEventListener("click", e => { if (e.target === reader) animateClose(re
 document.getElementById("readerListen").addEventListener("click", () => {
   if (!readerBook) return;
   const b = bySlug[readerBook];
-  if (!chapterMedia(b.slug).length){showToast("Audio is not available yet.");return;}
+  if (!chapterMedia(b.slug).length){toast("reader.audioNotAvailable", undefined, "Audio is not available yet.");return;}
   if (player && player.slug === b.slug && player.ch === (readerChNo || 1)) setPlaying(true);
   else if (player && player.slug === b.slug) goToChapter(readerChNo, metaFor(b.slug).chapters[(readerChNo || 1) - 1].start, true);
   else startPlayback(b.slug, readerChNo, false);
@@ -5972,8 +6265,8 @@ document.getElementById("installClose").addEventListener("click", () => animateC
 installSheet.addEventListener("cancel", e => { e.preventDefault(); animateClose(installSheet); });
 installSheet.addEventListener("click", e => { if (e.target === installSheet) animateClose(installSheet); });
 
-window.addEventListener("offline", () => showToast("You're offline. The app still works."));
-window.addEventListener("online", () => showToast("Back online"));
+window.addEventListener("offline", () => toast("toast.offline", undefined, "You're offline. The app still works."));
+window.addEventListener("online", () => toast("toast.backOnline", undefined, "Back online"));
 
 /* ---------- reduce motion (system + in-app toggle) ---------- */
 const motionRow = document.getElementById("motionToggle");
@@ -5984,7 +6277,7 @@ function paintMotion(){
 }
 motionRow.addEventListener("click", () => {
   if (systemReduce){
-    showToast("Your system already reduces motion");
+    toast("toast.systemReduceMotion", undefined, "Your system already reduces motion");
     return;
   }
   try { appStorage.setItem(MOTION_KEY, readMotionPref() ? "full" : "reduce"); } catch {}
@@ -6005,7 +6298,7 @@ async function ensureChapterAccess(slug,no){
       const a=await backend.request("/api/books/"+slug+"/access");
       const item=a.chapters?.find(c=>c.no===no);
       if(item?.unlocked)return true;
-      if(!backend.user){showToast("Sign in to unlock paid chapters with the Monthly Pass.");return false;}
+      if(!backend.user){toast("pass.signInToUnlock", undefined, "Sign in to unlock paid chapters with the Monthly Pass.");return false;}
       openPassDialog();
       return false;
     }catch(error){showToast(error.message);return false;}
@@ -6043,14 +6336,11 @@ const passState={
 
 function formatPassDate(ms){
   if(!Number.isFinite(ms))return "—";
-  const d=new Date(ms);
-  const datePart=new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(d);
-  const timePart=new Intl.DateTimeFormat("en-US",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"}).format(d);
-  return datePart+" · "+timePart+" UTC";
+  return formatDateTime(ms,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"})||"—";
 }
 function formatPassDateOnly(ms){
   if(!Number.isFinite(ms))return "";
-  return new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(ms));
+  return formatDate(ms,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
 }
 function getPassPlan(){
   return subscriptionData?.subscriptionPlan||{
@@ -6085,30 +6375,67 @@ function announcePass(text){
 function passLink(href,label){
   const a=document.createElement("a");a.className="pass-inline-link";a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=label;return a;
 }
+function passPlanName(plan){
+  const raw=String(plan?.name||"SdabNovel Monthly Pass");
+  return isKm()?T("pass.planName",undefined,raw):raw;
+}
+function passRenewalNote(plan,fallback){
+  const raw=plan?.renewalNote||fallback||"Manual renewal only. Your pass lasts 1 calendar month from confirmed payment and expires on that date unless you pay again.";
+  return isKm()?T("pass.renewalNote",undefined,raw):raw;
+}
+function passPricingSummary(plan){
+  const raw=plan?.pricingPolicy?.summary||"";
+  if(!raw)return "";
+  return isKm()?T("pass.pricingSummary",undefined,raw):raw;
+}
+function passRefundSummary(plan){
+  const raw=plan?.refundPolicy?.summary||"";
+  if(!raw)return "";
+  return isKm()?T("pass.refundSummary",undefined,raw):raw;
+}
+function passEligibilityText(summary,fallbackText){
+  const fallback=summary?.summaryText||fallbackText||"";
+  if(!isKm())return fallback;
+  const books=Number(summary?.playableBookCount),chapters=Number(summary?.totalChapterCount),paid=Number(summary?.paidChapterCount),free=Number(summary?.freeChapterCount);
+  if([books,chapters,paid,free].every(Number.isFinite))
+    return T("pass.eligibility",{bookCount:books,chapters,paid,free},fallback||`${books} playable ${books===1?"book":"books"} (${chapters} ${chapters===1?"chapter":"chapters"}, ${paid} paid, ${free} free)`);
+  return T("pass.eligibilityGeneric",undefined,fallback||"Includes all playable books and chapters while active. Free chapters stay free.");
+}
 function passPriceShort(plan){
   const cur=String(plan.currency||"USD").toUpperCase();
-  return cur==="USD"?"$"+plan.priceUsd:plan.priceUsd+" "+cur;
+  return cur==="USD"?formatCurrency(plan.priceUsd,{currency:"USD",showCode:false}):plan.priceUsd+" "+cur;
 }
 function passPriceTotal(plan){
   const cur=String(plan.currency||"USD").toUpperCase();
-  return cur==="USD"?"$"+plan.priceUsd+" "+cur:plan.priceUsd+" "+cur;
+  return cur==="USD"?formatCurrency(plan.priceUsd,{currency:"USD",showCode:true}):plan.priceUsd+" "+cur;
 }
 function passPeriodLabel(plan){
   const unit=String(plan.durationUnit||"month");
   const count=Number(plan.durationCount)||1;
-  return "/ "+(count>1?count+" "+unit+"s":unit);
+  if(unit==="month"&&count===1)return T("pass.periodMonth",undefined,"/ month");
+  const duration=passDurationPhrase(plan);
+  return T("pass.period",{duration},"/ "+duration);
 }
 function passDurationPhrase(plan){
   const unit=String(plan.durationUnit||"month");
   const count=Number(plan.durationCount)||1;
-  return (count>1?count+" "+unit+"s":"one "+unit);
+  if(unit==="month"){
+    if(count===1)return T("pass.durationOneMonth",undefined,"one month");
+    return T("pass.durationMonths",{count},count+" months");
+  }
+  return count>1?count+" "+unit+"s":"one "+unit;
 }
 function passHeading(plan){
+  if(isKm())return T("pass.heading",undefined,"Monthly Pass");
   const brand=String(plan.merchantName||"").trim();
   const name=String(plan.name||"Monthly Pass").trim();
   if(!brand)return name;
   const escaped=brand.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   return name.replace(new RegExp("^"+escaped+"\\s+","i"),"").trim()||name;
+}
+function passEntryTitle(plan){
+  const name=passPlanName(plan),total=passPriceTotal(plan),period=passPeriodLabel(plan);
+  return T("pass.entryTitle",{plan:name,price:total,period},`${name} · ${total} ${period}`);
 }
 function makePassAccordion(id,label,subtitle,nodes){
   const open=!!passState.openSections[id];
@@ -6151,8 +6478,8 @@ function passCountsText(){
   if(!Number.isFinite(bookCount))bookCount=Array.isArray(books)?books.length:0;
   if(!Number.isFinite(chapterCount))chapterCount=(Array.isArray(books)?books:[]).reduce((sum,b)=>sum+(Number(b.chapterCount)||0),0);
   const parts=[];
-  if(bookCount>0)parts.push(bookCount+(bookCount===1?" book":" books"));
-  if(chapterCount>0)parts.push(chapterCount+(chapterCount===1?" chapter":" chapters"));
+  if(bookCount>0)parts.push(TN("pass.countsBooks",bookCount,{},"{count} book","{count} books"));
+  if(chapterCount>0)parts.push(TN("pass.countsChapters",chapterCount,{},"{count} chapter","{count} chapters"));
   return parts.join(" · ");
 }
 function paintProfilePass(){
@@ -6162,13 +6489,13 @@ function paintProfilePass(){
     profilePassCard.classList.add("is-loading");
     profilePassCard.setAttribute("aria-busy","true");
     profilePassBadge.classList.add("is-loading");
-    profilePassStatusLabel.textContent="Checking…";
+    profilePassStatusLabel.textContent=T("pass.checking",undefined,"Checking…");
     if(profilePassAmount)profilePassAmount.textContent="—";
     if(profilePassPeriod){profilePassPeriod.textContent="";profilePassPeriod.hidden=true;}
-    profilePassDetail.textContent="Checking membership…";
+    profilePassDetail.textContent=T("pass.checkingMembership",undefined,"Checking membership…");
     if(profilePassCounts){profilePassCounts.textContent="";profilePassCounts.hidden=true;}
-    profilePassTerms.textContent="Manual renewal · No auto billing";
-    profilePassBtnLabel.textContent="Get Monthly Pass";
+    profilePassTerms.textContent=T("pass.manualRenewalNoAuto",undefined,"Manual renewal · No auto billing");
+    profilePassBtnLabel.textContent=T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
     return;
   }
   profilePassCard.classList.remove("is-loading");
@@ -6188,30 +6515,31 @@ function paintProfilePass(){
     profilePassCounts.textContent=counts;
     profilePassCounts.hidden=!counts;
   }
-  profilePassTerms.textContent=manualRenewal?"Manual renewal · No auto billing":(plan.renewalNote||"Manual renewal");
+  profilePassTerms.textContent=manualRenewal?T("pass.manualRenewalNoAuto",undefined,"Manual renewal · No auto billing"):(passRenewalNote(plan)||T("pass.manualRenewal",undefined,"Manual renewal"));
+  const renewLabel=T("pass.renewPass",undefined,"Renew pass");
   if(sub.active){
     profilePassBadge.classList.add("is-active");
-    profilePassStatusLabel.textContent="Active";
+    profilePassStatusLabel.textContent=T("pass.statusActive",undefined,"Active");
     const expiresAt=Number(sub.expiresAt);
-    profilePassDetail.textContent=Number.isFinite(expiresAt)&&expiresAt>0?"Access until "+formatPassDateOnly(expiresAt):"Access active";
-    profilePassBtnLabel.textContent="Renew pass";
+    profilePassDetail.textContent=Number.isFinite(expiresAt)&&expiresAt>0?T("pass.accessUntil",{date:formatPassDateOnly(expiresAt)},"Access until "+formatPassDateOnly(expiresAt)):T("pass.accessActive",undefined,"Access active");
+    profilePassBtnLabel.textContent=renewLabel;
   }else if(sub.status==="expired"){
     profilePassBadge.classList.add("is-expired");
-    profilePassStatusLabel.textContent="Expired";
+    profilePassStatusLabel.textContent=T("pass.statusExpired",undefined,"Expired");
     const expiresAt=Number(sub.expiresAt);
-    profilePassDetail.textContent=Number.isFinite(expiresAt)&&expiresAt>0?"Expired on "+formatPassDateOnly(expiresAt):"Pass expired";
-    profilePassBtnLabel.textContent="Renew pass";
+    profilePassDetail.textContent=Number.isFinite(expiresAt)&&expiresAt>0?T("pass.expiredOn",{date:formatPassDateOnly(expiresAt)},"Expired on "+formatPassDateOnly(expiresAt)):T("pass.passExpired",undefined,"Pass expired");
+    profilePassBtnLabel.textContent=renewLabel;
   }else if(sub.status==="revoked"){
     profilePassBadge.classList.add("is-revoked");
-    profilePassStatusLabel.textContent="Revoked";
+    profilePassStatusLabel.textContent=T("pass.statusRevoked",undefined,"Revoked");
     const revokedAt=Number(sub.revokedAt||sub.expiresAt);
-    profilePassDetail.textContent=Number.isFinite(revokedAt)&&revokedAt>0?"Revoked on "+formatPassDateOnly(revokedAt):"Pass revoked";
-    profilePassBtnLabel.textContent="Renew pass";
+    profilePassDetail.textContent=Number.isFinite(revokedAt)&&revokedAt>0?T("pass.revokedOn",{date:formatPassDateOnly(revokedAt)},"Revoked on "+formatPassDateOnly(revokedAt)):T("pass.passRevoked",undefined,"Pass revoked");
+    profilePassBtnLabel.textContent=renewLabel;
   }else{
     profilePassBadge.classList.add("is-inactive");
-    profilePassStatusLabel.textContent="Inactive";
-    profilePassDetail.textContent="No active membership";
-    profilePassBtnLabel.textContent="Get Monthly Pass";
+    profilePassStatusLabel.textContent=T("pass.statusInactive",undefined,"Inactive");
+    profilePassDetail.textContent=T("pass.noActiveMembership",undefined,"No active membership");
+    profilePassBtnLabel.textContent=T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
   }
 }
 function paintDrawerPass(b,chapterList,access){
@@ -6226,20 +6554,21 @@ function paintDrawerPass(b,chapterList,access){
   host.hidden=false;
   host.replaceChildren();
   const head=document.createElement("div");head.className="pass-entry-head";
-  const title=document.createElement("strong");title.textContent=plan.name+" · $"+plan.priceUsd+" "+plan.currency+" / month";
+  const title=document.createElement("strong");title.textContent=passEntryTitle(plan);
   const pill=document.createElement("span");pill.className="pass-status-pill"+(isPassActive?" is-active":sub.status==="expired"?" is-expired":"");
-  pill.textContent=isPassActive?"Active":sub.status==="expired"?"Expired":"Pass";
+  pill.textContent=isPassActive?T("pass.statusActive",undefined,"Active"):sub.status==="expired"?T("pass.statusExpired",undefined,"Expired"):T("pass.pillPass",undefined,"Pass");
   head.append(title,pill);
   const copy=document.createElement("p");copy.className="pass-entry-copy";
   if(isPassActive){
-    copy.textContent="Unlocked with your Monthly Pass"+(sub.expiresAt?" until "+formatPassDate(sub.expiresAt):"")+". Free chapters remain free.";
+    copy.textContent=sub.expiresAt?T("pass.unlockedUntil",{date:formatPassDate(sub.expiresAt)},"Unlocked with your Monthly Pass until "+formatPassDate(sub.expiresAt)+". Free chapters remain free."):T("pass.unlocked",undefined,"Unlocked with your Monthly Pass. Free chapters remain free.");
   }else{
-    copy.textContent=(summary?.summaryText||"Includes all playable books and chapters while active. Free chapters stay free.")+(sub.status==="expired"&&sub.expiresAt?" (Previous pass expired "+formatPassDate(sub.expiresAt)+".)":"");
+    copy.textContent=passEligibilityText(summary,"Includes all playable books and chapters while active. Free chapters stay free.")+(sub.status==="expired"&&sub.expiresAt?T("pass.previousExpired",{date:formatPassDate(sub.expiresAt)}," (Previous pass expired "+formatPassDate(sub.expiresAt)+".)"):"");
   }
   const terms=document.createElement("p");terms.className="pass-entry-terms";
-  terms.textContent="Manual renewal — expires after 1 month unless you pay again.";
+  terms.textContent=T("pass.entryTerms",undefined,"Manual renewal — expires after 1 month unless you pay again.");
   const btn=document.createElement("button");btn.type="button";btn.className="pass-entry-btn";btn.setAttribute("aria-haspopup","dialog");
-  btn.textContent=isPassActive?"Manage or renew pass · $"+plan.priceUsd:sub.status==="expired"?"Renew Monthly Pass · $"+plan.priceUsd:"Get Monthly Pass · $"+plan.priceUsd;
+  const shortPrice=passPriceShort(plan);
+  btn.textContent=isPassActive?T("pass.manageOrRenew",{price:shortPrice},"Manage or renew pass · "+shortPrice):sub.status==="expired"?T("pass.renewMonthlyPass",{price:shortPrice},"Renew Monthly Pass · "+shortPrice):T("pass.getMonthlyPassPrice",{price:shortPrice},"Get Monthly Pass · "+shortPrice);
   btn.addEventListener("click",()=>openPassDialog({opener:btn}));
   host.append(head,copy,terms,btn);
 }
@@ -6257,9 +6586,9 @@ function paintTocAccess(slug){
       const item=a.chapters?.find(x=>x.no===no);
       const durEl=row.querySelector(".np-ch-dur");
       if(ch&&durEl){
-        if(!ch.paid)durEl.textContent=fmt(ch.dur)+" · Free";
-        else if(item?.unlocked)durEl.textContent=fmt(ch.dur)+(item.viaPass?" · Pass":" · Unlocked");
-        else durEl.textContent=fmt(ch.dur)+" · Locked";
+        if(!ch.paid)durEl.textContent=fmt(ch.dur)+" · "+T("toc.free",undefined,"Free");
+        else if(item?.unlocked)durEl.textContent=fmt(ch.dur)+" · "+(item.viaPass?T("toc.pass",undefined,"Pass"):T("toc.unlocked",undefined,"Unlocked"));
+        else durEl.textContent=fmt(ch.dur)+" · "+T("toc.locked",undefined,"Locked");
       }
     });
     const anyLocked=a.chapters?.some(c=>!c.unlocked);
@@ -6268,18 +6597,22 @@ function paintTocAccess(slug){
       const sub=subscriptionData?.subscription;
       tocPassBanner.hidden=false;
       const p=document.createElement("p");
-      p.textContent="Monthly Pass active"+(sub?.expiresAt?" until "+formatPassDate(sub.expiresAt):"")+" · All chapters unlocked.";
+      p.textContent=sub?.expiresAt?T("pass.tocActiveUntil",{date:formatPassDate(sub.expiresAt)},"Monthly Pass active until "+formatPassDate(sub.expiresAt)+" · All chapters unlocked."):T("pass.tocActive",undefined,"Monthly Pass active · All chapters unlocked.");
       tocPassBanner.append(p);
     }else if(anyLocked){
       const plan=getPassPlan();
       const sub=subscriptionData?.subscription;
       tocPassBanner.hidden=false;
       const text=document.createElement("div");text.className="pass-toc-copy";
-      const strong=document.createElement("strong");strong.textContent="Unlock all playable chapters · $"+plan.priceUsd+" USD / month";
-      const small=document.createElement("small");small.textContent=(getEligibilitySummary()?.summaryText||"Includes all playable books & chapters.")+" Manual renewal.";
+      const strong=document.createElement("strong");
+      const total=passPriceTotal(plan),period=passPeriodLabel(plan);
+      strong.textContent=T("pass.tocUnlockAll",{price:total,period},`Unlock all playable chapters · ${total} ${period}`);
+      const small=document.createElement("small");
+      const summaryText=passEligibilityText(getEligibilitySummary(),"Includes all playable books & chapters.");
+      small.textContent=T("pass.tocSummary",{summary:summaryText},summaryText+" Manual renewal.");
       text.append(strong,small);
       const btn=document.createElement("button");btn.type="button";btn.className="pass-toc-btn";btn.setAttribute("aria-haspopup","dialog");
-      btn.textContent=sub?.status==="expired"?"Renew Pass":"Get Pass";
+      btn.textContent=sub?.status==="expired"?T("pass.renewPassShort",undefined,"Renew Pass"):T("pass.getPass",undefined,"Get Pass");
       btn.addEventListener("click",()=>openPassDialog({opener:btn}));
       tocPassBanner.append(text,btn);
     }else{
@@ -6295,21 +6628,22 @@ function paintReaderLockCard(b,chapter){
   const sub=subscriptionData?.subscription||{status:"none",active:false,expiresAt:null};
   const summary=getEligibilitySummary();
   const title=document.createElement("h3");title.className="pass-lock-title";
-  title.textContent="Chapter "+chapter.no+" is locked";
+  title.textContent=T("pass.lockTitle",{n:chapter.no},"Chapter "+chapter.no+" is locked");
   const subtext=document.createElement("p");subtext.className="pass-lock-sub";
-  subtext.textContent="Unlock all playable books & chapters with a Monthly Pass.";
+  subtext.textContent=T("pass.lockSub",undefined,"Unlock all playable books & chapters with a Monthly Pass.");
   const passBox=document.createElement("div");passBox.className="pass-lock-box";
   const passHead=document.createElement("div");passHead.className="pass-entry-head";
-  const passName=document.createElement("strong");passName.textContent=plan.name+" · $"+plan.priceUsd+" "+plan.currency+" / month";
+  const passName=document.createElement("strong");passName.textContent=passEntryTitle(plan);
   const badge=document.createElement("span");badge.className="pass-status-pill"+(sub.status==="expired"?" is-expired":"");
-  badge.textContent=sub.status==="expired"?"Expired":"Recommended";
+  badge.textContent=sub.status==="expired"?T("pass.statusExpired",undefined,"Expired"):T("pass.recommended",undefined,"Recommended");
   passHead.append(passName,badge);
   const inc=document.createElement("p");inc.className="pass-entry-copy";
-  inc.textContent=(summary?.summaryText||"Includes all playable books and chapters while active. Free chapters stay free.")+(sub.status==="expired"&&sub.expiresAt?" Expired on "+formatPassDate(sub.expiresAt)+".":"");
+  inc.textContent=passEligibilityText(summary,"Includes all playable books and chapters while active. Free chapters stay free.")+(sub.status==="expired"&&sub.expiresAt?T("pass.expiredOnSentence",{date:formatPassDate(sub.expiresAt)}," Expired on "+formatPassDate(sub.expiresAt)+"."):"");
   const terms=document.createElement("p");terms.className="pass-entry-terms";
-  terms.textContent="Manual renewal — expires after 1 month unless you pay again.";
+  terms.textContent=T("pass.entryTerms",undefined,"Manual renewal — expires after 1 month unless you pay again.");
   const passBtn=document.createElement("button");passBtn.type="button";passBtn.className="pass-primary-btn";passBtn.setAttribute("aria-haspopup","dialog");
-  passBtn.textContent=sub.status==="expired"?"Renew Monthly Pass · $"+plan.priceUsd:"Get Monthly Pass · $"+plan.priceUsd;
+  const shortPrice=passPriceShort(plan);
+  passBtn.textContent=sub.status==="expired"?T("pass.renewMonthlyPass",{price:shortPrice},"Renew Monthly Pass · "+shortPrice):T("pass.getMonthlyPassPrice",{price:shortPrice},"Get Monthly Pass · "+shortPrice);
   passBtn.addEventListener("click",()=>openPassDialog({opener:passBtn}));
   passBox.append(passHead,inc,terms,passBtn);
   readerLockCard.append(title,subtext,passBox);
@@ -6344,7 +6678,7 @@ function renderPassDialog(opts={}){
   const eligibleBooks=getEligibleBooks();
   const summary=getEligibilitySummary();
   const pendingOrder=getLatestPendingPassOrder();
-  const key=["plan",plan.amountCents,plan.priceUsd,plan.currency,backend.user?backend.user.id:"guest",paymentMode,sub.status,sub.expiresAt||0,eligibleBooks.length,summary?.summaryText||"",pendingOrder?.id||"",passState.orderBusy?1:0,passState.error].join("|");
+  const key=["plan",plan.amountCents,plan.priceUsd,plan.currency,backend.user?backend.user.id:"guest",paymentMode,sub.status,sub.expiresAt||0,eligibleBooks.length,summary?.summaryText||"",pendingOrder?.id||"",passState.orderBusy?1:0,passState.error,getLanguage()].join("|");
   if(key===passState.lastRenderKey&&!opts.force)return;
   passState.lastRenderKey=key;
   const prevScroll=passBody.scrollTop;
@@ -6355,7 +6689,7 @@ function renderPassDialog(opts={}){
   const expiresText=Number.isFinite(sub.expiresAt)?formatPassDate(sub.expiresAt):"";
   const expiresDate=Number.isFinite(sub.expiresAt)?formatPassDateOnly(sub.expiresAt):"";
   const durationPhrase=passDurationPhrase(plan);
-  announcePass(sub.active?heading+" active until "+expiresDate:priceShort+" "+periodLabel+" · Manual renewal");
+  announcePass(sub.active?T("pass.announceActive",{heading,date:expiresDate},heading+" active until "+expiresDate):T("pass.announcePrice",{price:priceShort,period:periodLabel},priceShort+" "+periodLabel+" · Manual renewal"));
   passBody.replaceChildren();
   passFooter.replaceChildren();
 
@@ -6371,38 +6705,41 @@ function renderPassDialog(opts={}){
   const dot=document.createElement("span");dot.className="pass-status-dot";dot.setAttribute("aria-hidden","true");
   const statusLabel=document.createElement("strong");statusLabel.className="pass-status-label";
   if(sub.active){
-    statusLabel.textContent=expiresDate?"Active until "+expiresDate:"Active membership";
+    statusLabel.textContent=expiresDate?T("pass.statusActiveUntil",{date:expiresDate},"Active until "+expiresDate):T("pass.statusActiveMembership",undefined,"Active membership");
   }else if(sub.status==="expired"){
-    statusLabel.textContent=expiresDate?"Expired on "+expiresDate:"Membership expired";
+    statusLabel.textContent=expiresDate?T("pass.statusExpiredOn",{date:expiresDate},"Expired on "+expiresDate):T("pass.statusMembershipExpired",undefined,"Membership expired");
   }else if(sub.status==="revoked"){
     const revokedDate=Number.isFinite(sub.revokedAt)?formatPassDateOnly(sub.revokedAt):"";
-    statusLabel.textContent=revokedDate?"Revoked on "+revokedDate:"Membership revoked";
+    statusLabel.textContent=revokedDate?T("pass.statusRevokedOn",{date:revokedDate},"Revoked on "+revokedDate):T("pass.statusMembershipRevoked",undefined,"Membership revoked");
   }else{
-    statusLabel.textContent="Not subscribed";
+    statusLabel.textContent=T("pass.statusNotSubscribed",undefined,"Not subscribed");
   }
   status.append(dot,statusLabel);
   const note=document.createElement("p");note.className="pass-hero-note";
   if(sub.active){
-    note.textContent="Renew now to extend your pass by "+durationPhrase+".";
+    note.textContent=T("pass.heroNoteActive",{duration:durationPhrase},"Renew now to extend your pass by "+durationPhrase+".");
   }else if(sub.status==="expired"){
-    note.textContent="Renew now to restore access for "+durationPhrase+".";
+    note.textContent=T("pass.heroNoteExpired",{duration:durationPhrase},"Renew now to restore access for "+durationPhrase+".");
   }else if(sub.status==="revoked"){
-    note.textContent="Renew now to start a new pass for "+durationPhrase+".";
+    note.textContent=T("pass.heroNoteRevoked",{duration:durationPhrase},"Renew now to start a new pass for "+durationPhrase+".");
   }else{
-    note.textContent="Get "+durationPhrase+" of access to every playable book and chapter.";
+    note.textContent=T("pass.heroNoteNew",{duration:durationPhrase},"Get "+durationPhrase+" of access to every playable book and chapter.");
   }
   hero.append(title,price,status,note);
   passBody.append(hero);
 
   // 6. Included books and chapters.
   const inc=document.createElement("section");inc.className="pass-block pass-included";
-  inc.setAttribute("aria-label","Included: "+(summary?.summaryText||"books and chapters in your pass"));
+  const summaryAria=passEligibilityText(summary,"books and chapters in your pass");
+  inc.setAttribute("aria-label",T("pass.includedAria",{summary:summaryAria},"Included: "+summaryAria));
   const incHead=document.createElement("div");incHead.className="pass-sec-head";
-  const incTitle=document.createElement("h3");incTitle.className="pass-sec-title";incTitle.textContent="Included";
+  const incTitle=document.createElement("h3");incTitle.className="pass-sec-title";incTitle.textContent=T("pass.included",undefined,"Included");
   const incMeta=document.createElement("span");incMeta.className="pass-sec-meta";
   const playableCount=Number(summary?.playableBookCount);
-  if(Number.isFinite(playableCount)&&playableCount>0)incMeta.textContent=playableCount+" playable "+(playableCount===1?"book":"books");
-  else if(eligibleBooks.length)incMeta.textContent=eligibleBooks.length+" playable "+(eligibleBooks.length===1?"book":"books");
+  let playableN=0;
+  if(Number.isFinite(playableCount)&&playableCount>0)playableN=playableCount;
+  else if(eligibleBooks.length)playableN=eligibleBooks.length;
+  if(playableN>0)incMeta.textContent=TN("pass.playableBooks",playableN,{},"{count} playable book","{count} playable books");
   incHead.append(incTitle,incMeta);
   const books=document.createElement("ul");books.className="pass-books";
   const bookIconSvg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>';
@@ -6417,27 +6754,29 @@ function renderPassDialog(opts={}){
   if(eligibleBooks.length){
     for(const eb of eligibleBooks){
       const count=Number(eb.chapterCount)||0;
-      const parts=[count+(count===1?" chapter":" chapters")];
-      if(eb.paidChapterCount>0)parts.push(eb.paidChapterCount+" paid");
-      if(eb.freeChapterCount>0)parts.push(eb.freeChapterCount+" free");
-      addBookRow(eb.title,parts.join(" · "));
+      const parts=[TN("pass.chaptersCount",count,{},"{count} chapter","{count} chapters")];
+      if(eb.paidChapterCount>0)parts.push(T("pass.paidCount",{count:eb.paidChapterCount},eb.paidChapterCount+" paid"));
+      if(eb.freeChapterCount>0)parts.push(T("pass.freeCount",{count:eb.freeChapterCount},eb.freeChapterCount+" free"));
+      const lb=bySlug[eb.slug],bk=backendBooks.get(eb.slug);
+      const displayTitle=lb?bookTitle(lb):(isKm()&&bk?.titleKm)?bk.titleKm:eb.title;
+      addBookRow(displayTitle,parts.join(" · "));
     }
   }else{
-    addBookRow("All playable catalog titles","Every book with playable chapters");
+    addBookRow(T("pass.allPlayableTitles",undefined,"All playable catalog titles"),T("pass.allPlayableMeta",undefined,"Every book with playable chapters"));
   }
   inc.append(incHead,books);
   passBody.append(inc);
 
   // 7. ABA / KHQR payment method.
-  const method=document.createElement("section");method.className="pass-block pass-method";method.setAttribute("aria-label","Payment method");
-  const methodTitle=document.createElement("h3");methodTitle.className="pass-sec-title";methodTitle.textContent="Payment method";
+  const method=document.createElement("section");method.className="pass-block pass-method";method.setAttribute("aria-label",T("pass.paymentMethod",undefined,"Payment method"));
+  const methodTitle=document.createElement("h3");methodTitle.className="pass-sec-title";methodTitle.textContent=T("pass.paymentMethod",undefined,"Payment method");
   const methodRow=document.createElement("div");methodRow.className="pass-method-row";
   const methodIcon=document.createElement("span");methodIcon.className="pass-icon pass-method-icon";methodIcon.setAttribute("aria-hidden","true");
   methodIcon.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-credit-card"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>';
   const methodCopy=document.createElement("div");methodCopy.className="pass-method-copy";
-  const methodName=document.createElement("strong");methodName.textContent="ABA / KHQR";
+  const methodName=document.createElement("strong");methodName.textContent=T("pass.abaKhqr",undefined,"ABA / KHQR");
   const methodSub=document.createElement("span");
-  methodSub.textContent=paymentsEnabled?"via KHQRPay":"Online payments are not configured yet";
+  methodSub.textContent=paymentsEnabled?T("pass.viaKhqrpay",undefined,"via KHQRPay"):T("pass.paymentsNotConfigured",undefined,"Online payments are not configured yet");
   methodCopy.append(methodName,methodSub);
   methodRow.append(methodIcon,methodCopy);
   method.append(methodTitle,methodRow);
@@ -6446,65 +6785,67 @@ function renderPassDialog(opts={}){
   // 8. Expandable renewal terms.
   const termsNodes=[];
   const renewalNote=document.createElement("p");
-  renewalNote.textContent=plan.renewalNote||"Manual renewal only. Your pass lasts 1 calendar month from confirmed payment and expires on that date unless you pay again.";
+  renewalNote.textContent=passRenewalNote(plan,"Manual renewal only. Your pass lasts 1 calendar month from confirmed payment and expires on that date unless you pay again.");
   termsNodes.push(renewalNote);
   if(sub.active&&expiresText){
     const activeTerm=document.createElement("p");
-    activeTerm.textContent="Your current access runs until "+expiresText+". Renewing early extends access by 1 calendar month from that end date.";
+    activeTerm.textContent=T("pass.termActiveUntil",{date:expiresText},"Your current access runs until "+expiresText+". Renewing early extends access by 1 calendar month from that end date.");
     termsNodes.push(activeTerm);
   }else if(sub.status==="expired"&&expiresText){
     const expiredTerm=document.createElement("p");
-    expiredTerm.textContent="Your previous pass expired on "+expiresText+". Subscribing again restores access for 1 calendar month from the new payment.";
+    expiredTerm.textContent=T("pass.termExpiredOn",{date:expiresText},"Your previous pass expired on "+expiresText+". Subscribing again restores access for 1 calendar month from the new payment.");
     termsNodes.push(expiredTerm);
   }
   const noAuto=document.createElement("p");
   const manualNoAuto=plan.autoRenew===false||plan.manualRenewal!==false;
-  noAuto.textContent=manualNoAuto?"No automatic billing or recurring charges: each pass is paid once through KHQRPay (ABA / KHQR).":"Billing follows the renewal settings shown at checkout.";
+  noAuto.textContent=manualNoAuto?T("pass.noAutoBilling",undefined,"No automatic billing or recurring charges: each pass is paid once through KHQRPay (ABA / KHQR)."):T("pass.billingFollows",undefined,"Billing follows the renewal settings shown at checkout.");
   termsNodes.push(noAuto);
-  if(plan.pricingPolicy?.summary){
-    const coverage=document.createElement("p");coverage.textContent=plan.pricingPolicy.summary;termsNodes.push(coverage);
+  const pricingSummary=passPricingSummary(plan);
+  if(pricingSummary){
+    const coverage=document.createElement("p");coverage.textContent=pricingSummary;termsNodes.push(coverage);
   }
   const termsLinks=document.createElement("p");termsLinks.className="pass-acc-linkrow";
-  termsLinks.append(document.createTextNode("Full details in "),passLink("/terms","Terms of Service"),document.createTextNode("."));
+  termsLinks.append(document.createTextNode(T("pass.fullDetailsIn",undefined,"Full details in ")),passLink("/terms",T("legal.termsOfService",undefined,"Terms of Service")),document.createTextNode(T("pass.sentenceEnd",undefined,".")));
   termsNodes.push(termsLinks);
-  passBody.append(makePassAccordion("terms","Renewal terms",manualNoAuto?"Manual renewal · No automatic billing":"",termsNodes));
+  passBody.append(makePassAccordion("terms",T("pass.renewalTerms",undefined,"Renewal terms"),manualNoAuto?T("pass.manualRenewalNoAutoBilling",undefined,"Manual renewal · No automatic billing"):"",termsNodes));
 
   // 9. Expandable refund policy.
   const refundNodes=[];
   const refundWindow=Number(plan.refundPolicy?.windowDays);
   const refundLead=document.createElement("p");
   refundLead.textContent=Number.isFinite(refundWindow)&&refundWindow>0
-    ?"Refund requests can be made within "+refundWindow+" days of payment."
-    :"Refunds are handled under the SdabNovel Refund Policy.";
+    ?T("pass.refundLead",{dayCount:refundWindow},"Refund requests can be made within "+refundWindow+" days of payment.")
+    :T("pass.refundLeadGeneric",undefined,"Refunds are handled under the SdabNovel Refund Policy.");
   refundNodes.push(refundLead);
-  if(plan.refundPolicy?.summary){
-    const refundSum=document.createElement("p");refundSum.textContent=plan.refundPolicy.summary;refundNodes.push(refundSum);
+  const refundSummary=passRefundSummary(plan);
+  if(refundSummary){
+    const refundSum=document.createElement("p");refundSum.textContent=refundSummary;refundNodes.push(refundSum);
   }
   const refundLinks=document.createElement("p");refundLinks.className="pass-acc-linkrow";
-  refundLinks.append(passLink("/refund","Read full Refund Policy"));
+  refundLinks.append(passLink("/refund",T("pass.readFullRefundPolicy",undefined,"Read full Refund Policy")));
   refundNodes.push(refundLinks);
-  passBody.append(makePassAccordion("refund","Refund policy","",refundNodes));
+  passBody.append(makePassAccordion("refund",T("pass.refundPolicy",undefined,"Refund policy"),"",refundNodes));
 
   // 10-12. Sticky footer: pending/error notices, total due, primary action and legal links.
   if(pendingOrder){
     const pending=document.createElement("div");pending.className="pass-pending";
     const p=document.createElement("p");
-    p.textContent="Checkout waiting for payment (order "+pendingOrder.id.slice(0,8)+"…).";
-    const resume=document.createElement("a");resume.href="/payment/success?order="+encodeURIComponent(pendingOrder.id);resume.textContent="View status";
+    p.textContent=T("pass.pending",{id:pendingOrder.id.slice(0,8)},"Checkout waiting for payment (order "+pendingOrder.id.slice(0,8)+"…).");
+    const resume=document.createElement("a");resume.href="/payment/success?order="+encodeURIComponent(pendingOrder.id);resume.textContent=T("pass.viewStatus",undefined,"View status");
     pending.append(p,resume);
     passFooter.append(pending);
   }
   if(passState.error){
     const err=document.createElement("div");err.className="pass-error";err.setAttribute("role","alert");
-    const errTitle=document.createElement("strong");errTitle.textContent="Checkout couldn't start";
+    const errTitle=document.createElement("strong");errTitle.textContent=T("pass.checkoutErrorTitle",undefined,"Checkout couldn't start");
     const errMsg=document.createElement("p");errMsg.textContent=passState.error;
     const errGuide=document.createElement("p");errGuide.className="pass-error-guide";
-    errGuide.append(document.createTextNode("No payment was taken. Try again or "),passLink("/support","contact support"),document.createTextNode(" if it continues."));
+    errGuide.append(document.createTextNode(T("pass.noPaymentTaken",undefined,"No payment was taken. Try again or ")),passLink("/support",T("pass.contactSupport",undefined,"contact support")),document.createTextNode(T("pass.ifContinues",undefined," if it continues.")));
     err.append(errTitle,errMsg,errGuide);
     passFooter.append(err);
   }
   const total=document.createElement("div");total.className="pass-total";
-  const totalLabel=document.createElement("span");totalLabel.textContent="Total due";
+  const totalLabel=document.createElement("span");totalLabel.textContent=T("pass.totalDue",undefined,"Total due");
   const totalValue=document.createElement("strong");totalValue.textContent=priceTotal;
   total.append(totalLabel,totalValue);
   passFooter.append(total);
@@ -6512,7 +6853,7 @@ function renderPassDialog(opts={}){
   const actions=document.createElement("div");actions.className="pass-actions";
   if(!backend.user){
     const signBtn=document.createElement("button");signBtn.type="button";signBtn.className="pass-primary-btn pass-cta";
-    signBtn.textContent="Sign in to subscribe";
+    signBtn.textContent=T("pass.signInToSubscribe",undefined,"Sign in to subscribe");
     signBtn.addEventListener("click",()=>{
       passSheet.__opener=null;
       closeSheet(passSheet);
@@ -6522,27 +6863,27 @@ function renderPassDialog(opts={}){
     actions.append(signBtn);
   }else if(!paymentsEnabled){
     const disabledBtn=document.createElement("button");disabledBtn.type="button";disabledBtn.className="pass-primary-btn pass-cta";
-    disabledBtn.disabled=true;disabledBtn.textContent="Payments unavailable";
+    disabledBtn.disabled=true;disabledBtn.textContent=T("pass.paymentsUnavailable",undefined,"Payments unavailable");
     const muted=document.createElement("p");muted.className="pass-muted-note";
-    muted.textContent="Online payments are not configured yet. Free chapters remain available.";
+    muted.textContent=T("pass.paymentsUnavailableNote",undefined,"Online payments are not configured yet. Free chapters remain available.");
     actions.append(disabledBtn,muted);
   }else{
     const payBtn=document.createElement("button");payBtn.type="button";payBtn.className="pass-primary-btn pass-cta";
     payBtn.disabled=passState.orderBusy;
     if(passState.orderBusy){
       const spinner=document.createElement("span");spinner.className="pass-spinner";spinner.setAttribute("aria-hidden","true");
-      const label=document.createElement("span");label.textContent="Opening secure checkout…";
+      const label=document.createElement("span");label.textContent=T("pass.openingCheckout",undefined,"Opening secure checkout…");
       payBtn.append(spinner,label);
     }else{
-      payBtn.textContent=(sub.active||sub.status==="expired"||sub.status==="revoked")?"Renew pass":"Get Monthly Pass";
+      payBtn.textContent=(sub.active||sub.status==="expired"||sub.status==="revoked")?T("pass.renewPass",undefined,"Renew pass"):T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
     }
     payBtn.addEventListener("click",()=>void startPassCheckout());
     actions.append(payBtn);
   }
   passFooter.append(actions);
 
-  const links=document.createElement("nav");links.className="pass-footer-links";links.setAttribute("aria-label","Legal and support");
-  [["/terms","Terms"],["/privacy","Privacy"],["/support","Support"]].forEach(([href,label],i)=>{
+  const links=document.createElement("nav");links.className="pass-footer-links";links.setAttribute("aria-label",T("pass.legalAndSupportAria",undefined,"Legal and support"));
+  [["/terms",T("legal.terms",undefined,"Terms")],["/privacy",T("legal.privacy",undefined,"Privacy")],["/support",T("legal.support",undefined,"Support")]].forEach(([href,label],i)=>{
     if(i>0){const sep=document.createElement("span");sep.className="pass-footer-sep";sep.setAttribute("aria-hidden","true");sep.textContent="·";links.append(sep);}
     const a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=label;links.append(a);
   });
@@ -6565,7 +6906,7 @@ async function refreshSubscription({silent=true}={}){
     return data;
   }catch(error){
     if(!silent&&passSheet.open){
-      announcePass(error.message||"Could not refresh pass status.");
+      announcePass(error.message||T("pass.couldNotRefresh",undefined,"Could not refresh pass status."));
     }
     throw error;
   }
@@ -6584,7 +6925,7 @@ async function startPassCheckout(){
   try{
     const res=await backend.createSubscriptionOrder();
     const orderId=res.orderId||res.id;
-    if(!orderId)throw new Error("Checkout order was not created.");
+    if(!orderId)throw new Error(T("pass.orderNotCreated",undefined,"Checkout order was not created."));
     const target="/payment/success?order="+encodeURIComponent(orderId);
     if(popup&&res.checkoutUrl){
       try{popup.location.href=res.checkoutUrl;}catch{try{popup.close();}catch{}}
@@ -6596,7 +6937,7 @@ async function startPassCheckout(){
   }catch(error){
     if(popup){try{popup.close();}catch{}}
     passState.orderBusy=false;
-    passState.error=error.message||"Could not start secure checkout. No payment was taken.";
+    passState.error=error.message||T("pass.checkoutStartFailed",undefined,"Could not start secure checkout. No payment was taken.");
     renderPassDialog({force:true,moveFocus:true});
   }
 }
@@ -6634,6 +6975,88 @@ passSheet?.addEventListener("keydown",e=>{
 });
 
 void refreshSubscription({silent:true}).catch(()=>{});
+
+/* ---------- live language switching ----------
+   Re-render every dynamic surface in place without reloading, without moving
+   the current view or scroll position, without closing open dialogs, and
+   without touching native audio playback (no pause/seek/play calls here). */
+function applyLanguageChange(){
+  if(!booted)return;
+  langQuiet=true;
+  try{
+    metaCache.clear();
+    libUserLast="";
+    passState.lastRenderKey="";
+    listBuiltFor="";
+    gridSig="";
+    moreSig="";
+    if(barTitle)barTitle.textContent=viewTitle(currentView);
+    if(ptrLabel){
+      if(ptrEl&&ptrEl.classList.contains("is-refreshing"))ptrLabel.textContent=T("home.refreshing",undefined,"Refreshing");
+      else if(ptrEl&&ptrEl.classList.contains("is-armed"))ptrLabel.textContent=T("home.releaseToRefresh",undefined,"Release to refresh");
+      else ptrLabel.textContent=T("home.pullToRefresh",undefined,"Pull to refresh");
+    }
+    buildGenreTabs();
+    renderTrend();
+    renderGrid();
+    buildShelves();
+    buildDiscovery();
+    buildFeatured();
+    renderHomeRows();
+    cancelClearConfirm();
+    if(genresSheet&&genresSheet.open)paintGenresList();
+    paintLibSeg();
+    paintLibUser();
+    if(currentView==="library")renderLibrary();
+    if(currentView==="community")void renderCommunity();
+    if(editProfile&&editProfile.open&&epDraft){buildEpCoverGrid();paintEpDraft();}
+    if(top4Sheet&&top4Sheet.open&&top4Slot>=0){
+      const keepTop=top4PickGrid?top4PickGrid.scrollTop:0;
+      openTop4Picker(top4Slot);
+      if(top4PickGrid)top4PickGrid.scrollTop=keepTop;
+    }
+    if(searchOverlay&&searchOverlay.open)renderSearch();
+    if(collectionSheet&&collectionSheet.open&&openCollectionId){
+      const c=COLLECTIONS.find(x=>x.id===openCollectionId);
+      if(c)paintCollection(c);
+    }
+    if(ctxMenu&&ctxMenu.open&&ctxSlug&&bySlug[ctxSlug])openCtx(ctxSlug);
+    if(drawer&&drawer.open&&drawer.dataset.slug&&bySlug[drawer.dataset.slug])renderSheet(bySlug[drawer.dataset.slug]);
+    if(shortsBuilt)refreshShortsLanguage();
+    if(reader&&reader.open)refreshReaderLanguage();
+    if(player){
+      paintPlayer();
+      renderBookmarks();
+      if(toc&&toc.open){
+        if(tocPickerSlug&&bySlug[tocPickerSlug]){
+          const b=bySlug[tocPickerSlug],meta=metaFor(b.slug),title=bookTitle(b);
+          tocMeta.textContent=TN("player.tocMeta",meta.chapters.length,{title},`${title}, {count} chapter`,`${title}, {count} chapters`);
+          buildTocRows(b.slug,true);
+        }else{
+          listBuiltFor="";
+          paintPlayer();
+          paintTocAccess(player.slug);
+        }
+      }
+    }else if(toc&&toc.open&&tocPickerSlug&&bySlug[tocPickerSlug]){
+      const b=bySlug[tocPickerSlug],meta=metaFor(b.slug),title=bookTitle(b);
+      tocMeta.textContent=TN("player.tocMeta",meta.chapters.length,{title},`${title}, {count} chapter`,`${title}, {count} chapters`);
+      buildTocRows(b.slug,true);
+    }
+    paintProfilePass();
+    if(passSheet&&passSheet.open)renderPassDialog({force:true});
+    if(lastToast&&toastEl&&toastEl.classList.contains("show"))toastEl.textContent=T(lastToast.key,lastToast.params,lastToast.fallback);
+  }finally{
+    langQuiet=false;
+  }
+  requestAnimationFrame(()=>{
+    syncSegThumb(themeSeg);
+    syncSegThumb(document.getElementById("langSeg"));
+    syncThumb();
+    syncDockThumb(false);
+  });
+}
+onLanguageChange(()=>applyLanguageChange());
 
 /* ---------- boot ---------- */
 watchImages();

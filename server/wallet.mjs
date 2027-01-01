@@ -17,6 +17,36 @@ export const EXPIRY_REREAD_GRACE_MS = 70 * 60 * 1000;
 const PROVIDER_MAX_RETRY_WAIT_SEC = 60;
 const ORDER_ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
+// Optional API copy localization. Default language stays English so every
+// existing client contract is unchanged unless a caller explicitly requests
+// 'km'. Payment verification, pricing, entitlements, and timestamps never
+// depend on these labels.
+const API_COPY = {
+  en: {
+    planName: 'SdabNovel Monthly Pass',
+    renewalNote:
+      'Manual renewal only. Your pass lasts 1 calendar month from confirmed payment and expires on that date unless you pay again.',
+    pricingSummary:
+      'The $2.00 USD monthly pass unlocks every playable book and chapter while active; free chapters always stay free.',
+    refundSummary:
+      'Approved refunds require Order ID and ABA transaction reference, are returned to the original payment method, and immediately revoke the active pass.',
+    eligibility: (books, chapters, paid, free) =>
+      `${books} playable ${books === 1 ? 'book' : 'books'} (${chapters} ${chapters === 1 ? 'chapter' : 'chapters'}, ${paid} paid, ${free} free)`,
+  },
+  km: {
+    planName: 'សមាជិកភាពប្រចាំខែ SdabNovel',
+    renewalNote:
+      'បន្តដោយដៃតែប៉ុណ្ណោះ។ សមាជិកភាពរបស់អ្នកមានរយៈពេល ១ ខែប្រតិទិន គិតចាប់ពីការបង់ប្រាក់ដែលបានផ្ទៀងផ្ទាត់ ហើយនឹងផុតកំណត់នៅថ្ងៃនោះ លុះត្រាតែអ្នកបង់ប្រាក់ម្តងទៀត។',
+    pricingSummary:
+      'សមាជិកភាពប្រចាំខែតម្លៃ $2.00 USD បើកសៀវភៅ និងជំពូកដែលអាចស្តាប់បានទាំងអស់ ខណៈសមាជិកភាពសកម្ម។ ជំពូកឥតគិតថ្លៃនៅតែឥតគិតថ្លៃជានិច្ច។',
+    refundSummary:
+      'ការសងប្រាក់វិញដែលត្រូវបានអនុម័តត្រូវការ Order ID និងលេខយោងប្រតិបត្តិការ ABA ត្រូវបានផ្តល់ជូនតាមវិធីបង់ប្រាក់ដើម ហើយផ្អាកសមាជិកភាពសកម្មភ្លាមៗ។',
+    eligibility: (books, chapters, paid, free) =>
+      `${books} សៀវភៅអាចស្តាប់បាន (${chapters} ជំពូក, ${paid} បង់ប្រាក់, ${free} ឥតគិតថ្លៃ)`,
+  },
+};
+const copyOf = lang => API_COPY[lang === 'km' ? 'km' : 'en'];
+
 /**
  * Adds calendar months in UTC, clamping the day-of-month to the target month's length
  * (e.g. Jan 31 + 1 month -> Feb 28, or Feb 29 in leap years).
@@ -39,7 +69,7 @@ export function addUtcCalendarMonth(timestampMs, months = 1) {
   );
 }
 
-function computeEligibility(books = []) {
+function computeEligibility(books = [], lang = 'en') {
   const list = Array.isArray(books) ? books : [...books];
   const eligibleBooks = [];
   for (const b of list) {
@@ -68,16 +98,17 @@ function computeEligibility(books = []) {
     freeChapterCount,
     paidChapterCount,
     freeChaptersRemainFree: true,
-    summaryText: `${playableBookCount} playable ${playableBookCount === 1 ? 'book' : 'books'} (${totalChapterCount} ${totalChapterCount === 1 ? 'chapter' : 'chapters'}, ${paidChapterCount} paid, ${freeChapterCount} free)`,
+    summaryText: copyOf(lang).eligibility(playableBookCount, totalChapterCount, paidChapterCount, freeChapterCount),
   };
   return { eligibleBooks, eligibilitySummary };
 }
 
-function subscriptionPlanMeta(books = []) {
-  const { eligibleBooks, eligibilitySummary } = computeEligibility(books);
+function subscriptionPlanMeta(books = [], lang = 'en') {
+  const copy = copyOf(lang);
+  const { eligibleBooks, eligibilitySummary } = computeEligibility(books, lang);
   return {
     id: SUBSCRIPTION_PLAN_ID,
-    name: 'SdabNovel Monthly Pass',
+    name: copy.planName,
     amountCents: SUBSCRIPTION_AMOUNT_CENTS,
     priceUsd: SUBSCRIPTION_PRICE_USD,
     currency: SUBSCRIPTION_CURRENCY,
@@ -86,8 +117,7 @@ function subscriptionPlanMeta(books = []) {
     renewalType: 'manual',
     manualRenewal: true,
     autoRenew: false,
-    renewalNote:
-      'Manual renewal only. Your pass lasts 1 calendar month from confirmed payment and expires on that date unless you pay again.',
+    renewalNote: copy.renewalNote,
     merchantName: SUBSCRIPTION_MERCHANT_NAME,
     eligibilityScope: 'all-playable-books',
     freeChaptersRemainFree: true,
@@ -96,14 +126,12 @@ function subscriptionPlanMeta(books = []) {
     pricingPolicy: {
       passCoverage: 'all-playable-books',
       freeChaptersRemainFree: true,
-      summary:
-        'The $2.00 USD monthly pass unlocks every playable book and chapter while active; free chapters always stay free.',
+      summary: copy.pricingSummary,
     },
     refundPolicy: {
       windowDays: 7,
       revokesActivePass: true,
-      summary:
-        'Approved refunds require Order ID and ABA transaction reference, are returned to the original payment method, and immediately revoke the active pass.',
+      summary: copy.refundSummary,
     },
   };
 }
@@ -574,13 +602,13 @@ export function createWallet(
     return `${normalizedBaseUrl}/api/render/khqr/${encodeURIComponent(qrString)}.svg`;
   }
 
-  function formatKhqrOrder(order, attempt, nowMs = clock(), { includeSubscription = true } = {}) {
+  function formatKhqrOrder(order, attempt, nowMs = clock(), { includeSubscription = true, lang = 'en' } = {}) {
     const pending = order.status === 'pending';
     return {
       id: order.id,
       orderId: order.id,
       planId: order.plan_id,
-      planName: 'SdabNovel Monthly Pass',
+      planName: copyOf(lang).planName,
       amountCents: order.amount_cents,
       currency: order.currency,
       priceUsd: SUBSCRIPTION_PRICE_USD,
@@ -615,13 +643,13 @@ export function createWallet(
     };
   }
 
-  function formatLegacySubOrder(row) {
+  function formatLegacySubOrder(row, lang = 'en') {
     if (!row) return null;
     return {
       id: row.id,
       orderId: row.id,
       planId: row.plan_id,
-      planName: 'SdabNovel Monthly Pass',
+      planName: copyOf(lang).planName,
       amountCents: row.amount_cents,
       currency: row.currency,
       priceUsd: SUBSCRIPTION_PRICE_USD,
@@ -663,30 +691,31 @@ export function createWallet(
     LEFT JOIN subscription_claims c ON c.order_id=o.id
   `;
 
-  function getSubscriptionOrder(userId, orderId) {
+  function getSubscriptionOrder(userId, orderId, lang = 'en') {
     if (!userId || typeof orderId !== 'string' || !ORDER_ID_RE.test(orderId)) return null;
     const order = db.prepare('SELECT * FROM khqrpay_orders WHERE id=? AND user_id=?').get(orderId, userId);
-    if (order) return formatKhqrOrder(order, latestAttempt(order.id));
+    if (order) return formatKhqrOrder(order, latestAttempt(order.id), clock(), { lang });
     const legacy = db.prepare(`${LEGACY_SUB_SELECT} WHERE o.id=? AND o.user_id=?`).get(orderId, userId);
-    return legacy ? formatLegacySubOrder(legacy) : null;
+    return legacy ? formatLegacySubOrder(legacy, lang) : null;
   }
 
-  function listSubscriptionOrders(userId) {
+  function listSubscriptionOrders(userId, lang = 'en') {
     if (!userId) return [];
     const nowMs = clock();
     const fresh = db
       .prepare('SELECT * FROM khqrpay_orders WHERE user_id=? ORDER BY created DESC, rowid DESC LIMIT 30')
       .all(userId)
-      .map(o => formatKhqrOrder(o, latestAttempt(o.id), nowMs));
+      .map(o => formatKhqrOrder(o, latestAttempt(o.id), nowMs, { lang }));
     const legacy = db
       .prepare(`${LEGACY_SUB_SELECT} WHERE o.user_id=? ORDER BY o.created DESC, o.rowid DESC LIMIT 30`)
       .all(userId)
-      .map(formatLegacySubOrder);
+      .map(row => formatLegacySubOrder(row, lang));
     return [...fresh, ...legacy].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 30);
   }
 
-  function subscriptionSnapshot(userId, books = []) {
-    const plan = subscriptionPlanMeta(books);
+  function subscriptionSnapshot(userId, books = [], options = {}) {
+    const lang = typeof options === 'string' ? options : options?.lang || 'en';
+    const plan = subscriptionPlanMeta(books, lang);
     return {
       paymentsEnabled: enabled,
       paymentMode: enabled ? 'khqrpay' : 'disabled',
@@ -694,7 +723,7 @@ export function createWallet(
       eligibleBooks: plan.eligibleBooks,
       eligibilitySummary: plan.eligibilitySummary,
       subscription: getSubscription(userId),
-      orders: userId ? listSubscriptionOrders(userId) : [],
+      orders: userId ? listSubscriptionOrders(userId, lang) : [],
     };
   }
 
@@ -734,30 +763,54 @@ export function createWallet(
     throw lastError;
   }
 
-  function mapProviderCreateError(err) {
+  function mapProviderCreateError(err, lang = 'en') {
+    const km = lang === 'km';
     const code = typeof err?.code === 'string' ? err.code : '';
     const status = Number.isFinite(err?.status) ? err.status : 0;
     const retryAfter = Number.isFinite(err?.retryAfter) ? err.retryAfter : null;
     let out;
     if (code === 'rate_limited' || status === 429) {
-      out = fail(
-        429,
-        retryAfter
-          ? `Too many payment attempts. Please try again in ${Math.ceil(retryAfter)} seconds.`
-          : 'Too many payment attempts. Please try again shortly.'
-      );
+      const secs = retryAfter ? Math.ceil(retryAfter) : 0;
+      const msg = km
+        ? secs
+          ? `មានការសាកល្បងបង់ប្រាក់ច្រើនពេក។ សូមព្យាយាមម្តងទៀតបន្ទាប់ពី ${secs} វិនាទី។`
+          : 'មានការសាកល្បងបង់ប្រាក់ច្រើនពេក។ សូមព្យាយាមម្តងទៀតក្នុងពេលឆាប់ៗនេះ។'
+        : retryAfter
+          ? `Too many payment attempts. Please try again in ${secs} seconds.`
+          : 'Too many payment attempts. Please try again shortly.';
+      out = fail(429, msg);
       if (retryAfter !== null) out.retryAfter = retryAfter;
     } else if (code === 'quota_exceeded' || status === 402) {
-      out = fail(402, 'Payment limit reached. Please try again later or contact support.');
+      out = fail(
+        402,
+        km
+          ? 'ឈានដល់កំណត់ការបង់ប្រាក់ហើយ។ សូមព្យាយាមម្តងទៀតនៅពេលក្រោយ ឬទាក់ទងផ្នែកជំនួយ។'
+          : 'Payment limit reached. Please try again later or contact support.'
+      );
     } else if (
       ['account_blocked', 'account_held', 'api_key_blocked', 'unauthorized'].includes(code) ||
       [401, 403].includes(status)
     ) {
-      out = fail(503, 'Payments are temporarily unavailable. Please try again later or contact support.');
+      out = fail(
+        503,
+        km
+          ? 'ការបង់ប្រាក់មិនអាចប្រើប្រាស់បានជាបណ្តោះអាសន្ន។ សូមព្យាយាមម្តងទៀតនៅពេលក្រោយ ឬទាក់ទងផ្នែកជំនួយ។'
+          : 'Payments are temporarily unavailable. Please try again later or contact support.'
+      );
     } else if (code === 'idempotency_conflict') {
-      out = fail(409, 'Payment checkout conflicted. Please try again.');
+      out = fail(
+        409,
+        km
+          ? 'ការទូទាត់មានជម្លោះគ្នា។ សូមព្យាយាមម្តងទៀត។'
+          : 'Payment checkout conflicted. Please try again.'
+      );
     } else {
-      out = fail(503, 'Payments are temporarily unavailable. Please try again shortly.');
+      out = fail(
+        503,
+        km
+          ? 'ការបង់ប្រាក់មិនអាចប្រើប្រាស់បានជាបណ្តោះអាសន្ន។ សូមព្យាយាមម្តងទៀតក្នុងពេលឆាប់ៗនេះ។'
+          : 'Payments are temporarily unavailable. Please try again shortly.'
+      );
     }
     out.providerCode = code || 'unknown';
     if (retryAfter !== null && out.retryAfter === undefined) out.retryAfter = retryAfter;
@@ -857,10 +910,10 @@ export function createWallet(
     });
   }
 
-  function createResponse(orderId, attemptId, reused = false) {
+  function createResponse(orderId, attemptId, reused = false, lang = 'en') {
     const order = db.prepare('SELECT * FROM khqrpay_orders WHERE id=?').get(orderId);
     const attempt = db.prepare('SELECT * FROM khqrpay_attempts WHERE id=?').get(attemptId);
-    return { ...formatKhqrOrder(order, attempt), reused };
+    return { ...formatKhqrOrder(order, attempt, clock(), { lang }), reused };
   }
 
   function activeReusableAttempt(orderId, nowMs) {
@@ -883,10 +936,11 @@ export function createWallet(
     return run;
   }
 
-  async function createSubscriptionOrderImpl(userId, { planId, orderId } = {}) {
-    require(enabled && client, 503, 'Payments are not configured yet.');
-    if (planId !== undefined) require(planId === SUBSCRIPTION_PLAN_ID, 400, 'Unknown subscription plan');
-    if (orderId !== undefined) require(typeof orderId === 'string' && ORDER_ID_RE.test(orderId), 400, 'Invalid order');
+  async function createSubscriptionOrderImpl(userId, { planId, orderId, lang = 'en' } = {}) {
+    const km = lang === 'km';
+    require(enabled && client, 503, km ? 'ការបង់ប្រាក់មិនទាន់បានកំណត់រួចរាល់នៅឡើយទេ។' : 'Payments are not configured yet.');
+    if (planId !== undefined) require(planId === SUBSCRIPTION_PLAN_ID, 400, km ? 'មិនស្គាល់គម្រោងសមាជិកភាព' : 'Unknown subscription plan');
+    if (orderId !== undefined) require(typeof orderId === 'string' && ORDER_ID_RE.test(orderId), 400, km ? 'លេខបញ្ជាទិញមិនត្រឹមត្រូវ' : 'Invalid order');
     const nowMs = clock();
 
     let order = null;
@@ -895,12 +949,26 @@ export function createWallet(
       const found = db.prepare('SELECT * FROM khqrpay_orders WHERE id=? AND user_id=?').get(orderId, userId);
       if (!found) {
         if (db.prepare('SELECT 1 FROM subscription_orders WHERE id=? AND user_id=?').get(orderId, userId)) {
-          throw fail(409, 'This legacy order is read-only. Start a new Monthly Pass checkout.');
+          throw fail(
+            409,
+            km
+              ? 'បញ្ជាទិញចាស់នេះអាចអានបានតែប៉ុណ្ណោះ។ សូមចាប់ផ្តើមការទូទាត់សមាជិកភាពប្រចាំខែថ្មី។'
+              : 'This legacy order is read-only. Start a new Monthly Pass checkout.'
+          );
         }
-        throw fail(404, 'Subscription order not found');
+        throw fail(404, km ? 'រកមិនឃើញបញ្ជាទិញសមាជិកភាព' : 'Subscription order not found');
       }
       if (found.status !== 'pending') {
-        throw fail(409, found.status === 'paid' ? 'This order is already paid.' : 'This order can no longer be paid.');
+        throw fail(
+          409,
+          found.status === 'paid'
+            ? km
+              ? 'បញ្ជាទិញនេះបានបង់ប្រាក់រួចហើយ។'
+              : 'This order is already paid.'
+            : km
+              ? 'បញ្ជាទិញនេះមិនអាចបង់ប្រាក់បានទៀតទេ។'
+              : 'This order can no longer be paid.'
+        );
       }
       order = found;
     } else {
@@ -920,11 +988,13 @@ export function createWallet(
       ) {
         throw fail(
           409,
-          'Your previous payment is still being confirmed. Please wait or contact support before trying again.'
+          km
+            ? 'ការបង់ប្រាក់មុនរបស់អ្នកកំពុងស្ថិតក្នុងការផ្ទៀងផ្ទាត់។ សូមរង់ចាំ ឬទាក់ទងផ្នែកជំនួយមុនពេលសាកល្បងម្តងទៀត។'
+            : 'Your previous payment is still being confirmed. Please wait or contact support before trying again.'
         );
       }
       reuseAttempt = activeReusableAttempt(order.id, nowMs);
-      if (reuseAttempt) return { ...createResponse(order.id, reuseAttempt.id, true), statusCode: 200 };
+      if (reuseAttempt) return { ...createResponse(order.id, reuseAttempt.id, true, lang), statusCode: 200 };
     }
 
     let attemptId;
@@ -985,7 +1055,7 @@ export function createWallet(
       } catch {
         /* Preserve the original provider error mapping. */
       }
-      throw mapProviderCreateError(err);
+      throw mapProviderCreateError(err, lang);
     }
 
     let persisted;
@@ -1008,7 +1078,12 @@ export function createWallet(
       } catch {
         /* Preserve the generic 502 below. */
       }
-      const out = fail(502, 'Could not create a secure payment checkout. No payment was taken.');
+      const out = fail(
+        502,
+        km
+          ? 'មិនអាចបង្កើតការទូទាត់សុវត្ថិភាពបានទេ។ គ្មានការកាត់ប្រាក់ណាមួយត្រូវបានធ្វើឡើងទេ។'
+          : 'Could not create a secure payment checkout. No payment was taken.'
+      );
       out.providerCode = String(code);
       throw out;
     }
@@ -1016,7 +1091,7 @@ export function createWallet(
     if (newlyCreatedOrder) {
       // order is already committed with the attempt; nothing else to do.
     }
-    return { ...createResponse(order.id, persisted.id, false), statusCode: 201 };
+    return { ...createResponse(order.id, persisted.id, false, lang), statusCode: 201 };
   }
 
   // ---------------------------------------------------------------------------

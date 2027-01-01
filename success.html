@@ -2,29 +2,36 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Payment status — SdabNovel</title>
+<title data-i18n="success.meta.title">Payment status — SdabNovel</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#f2f2f7" id="sxThemeColor" />
 <meta name="format-detection" content="telephone=no" />
 <meta name="application-name" content="SdabNovel" />
+<link rel="preload" href="/assets/fonts/noto-sans-khmer-khmer-variable.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg" />
 <link rel="stylesheet" href="/success.css" />
+<script src="/i18n/prepaint.js"></script>
 <script src="/success.js" defer></script>
 </head>
 <body>
 <header class="sx-bar">
-  <a class="sx-brand" href="/" aria-label="SdabNovel home">
+  <a class="sx-brand" href="/" aria-label="SdabNovel home" data-i18n-attr="aria-label:success.chrome.homeAria">
     <img src="/assets/icons/favicon.svg" width="28" height="28" alt="" />
     <span>SdabNovel</span>
   </a>
+  <div class="sx-lang" role="group" aria-label="Language" data-i18n-attr="aria-label:success.chrome.langAria">
+    <button type="button" class="sx-lang-btn" data-lang-toggle="en" lang="en" aria-pressed="false">English</button>
+    <button type="button" class="sx-lang-btn" data-lang-toggle="km" lang="km" aria-pressed="true">ភាសាខ្មែរ</button>
+  </div>
 </header>
 <main class="sx-main" id="sxMain">
   <p class="sx-notice" id="sxNotice" role="status" hidden></p>
   <section class="sx-card" id="sxCard" aria-live="polite" aria-busy="true">
+    <h1 class="sx-title" id="sxTitle" hidden></h1>
     <div class="sx-loading" role="status">
       <span class="sx-spinner" aria-hidden="true"></span>
-      <p>Checking your payment…</p>
+      <p data-i18n="success.loading">Checking your payment…</p>
     </div>
   </section>
   <noscript>
@@ -32,8 +39,8 @@
   </noscript>
 </main>
 <footer class="sx-foot">
-  <nav aria-label="Legal">
-    <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refund Policy</a> · <a href="/support">Support</a>
+  <nav aria-label="Legal" data-i18n-attr="aria-label:success.chrome.legalNavAria">
+    <a href="/terms" data-i18n="success.nav.terms">Terms</a> · <a href="/privacy" data-i18n="success.nav.privacy">Privacy</a> · <a href="/refund" data-i18n="success.nav.refund">Refund Policy</a> · <a href="/support" data-i18n="success.nav.support">Support</a>
   </nav>
 </footer>
 </body>

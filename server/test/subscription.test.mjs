@@ -755,7 +755,9 @@ test('legal/support and success pages, operator summary, and account recovery CL
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  // Legal & support pages served with strict CSP-safe HTML (no scripts).
+  // Legal & support pages served with strict CSP-safe HTML: only same-origin
+  // external scripts (for the language switcher) are allowed; inline script
+  // bodies, inline event handlers, and javascript: URLs stay forbidden.
   for (const [route, needle] of [
     ['/terms', 'Terms of Service'],
     ['/refund', 'Refund Policy'],
@@ -768,7 +770,15 @@ test('legal/support and success pages, operator summary, and account recovery CL
     assert.match(res.headers.get('content-type') || '', /text\/html/);
     const html = await res.text();
     assert.match(html, new RegExp(needle));
-    assert.equal(/<script\b/i.test(html), false, route + ' must not include scripts');
+    for (const tag of html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || []) {
+      const open = tag.match(/^<script\b([^>]*)>/i)?.[1] || '';
+      assert.match(open, /\bsrc="\/[^"]+"/, route + ' scripts must be external same-origin: ' + tag.slice(0, 120));
+      const inlineBody = tag.replace(/^<script\b[^>]*>/i, '').replace(/<\/script>$/i, '').trim();
+      assert.equal(inlineBody, '', route + ' script tags must not contain inline code');
+    }
+    assert.equal(/<script\b(?![^>]*\bsrc=)/i.test(html), false, route + ' must not include inline scripts');
+    assert.equal(/<[a-z][^>]*\son[a-z]+\s*=/i.test(html), false, route + ' must not include inline event handlers');
+    assert.equal(/(?:href|src|action|formaction)\s*=\s*["']?\s*javascript:/i.test(html), false, route + ' must not include javascript: URLs');
     assert.equal(/coin/i.test(html), false, route + ' must not mention coins');
   }
 

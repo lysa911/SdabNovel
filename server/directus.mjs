@@ -14,25 +14,48 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
   const base=new URL(url);if(!['http:','https:'].includes(base.protocol)||base.username||base.password||base.search||base.hash)throw Error('Invalid Directus URL');
   const endpoint=path=>base.href.replace(/\/$/,'')+path;
   const request=(path,options={})=>fetch(endpoint(path),{...options,headers:{Authorization:'Bearer '+token,...options.headers},redirect:'error',signal:options.signal||AbortSignal.timeout(12000)});
-  async function list(collection,fields){
+  async function fetchList(collection,fields){
     const result=[];const limit=250;
     for(let offset=0;offset<=150000;offset+=limit){
       const query=new URLSearchParams({fields,limit:String(limit),offset:String(offset),sort:'id','filter[status][_eq]':'published'});
       const r=await request('/items/'+collection+'?'+query);
-      if(!r.ok)throw fail('Content service unavailable');
+      if(!r.ok){const err=fail('Content service unavailable');err.httpStatus=r.status;throw err;}
       const {data}=await r.json();if(!Array.isArray(data))throw fail('Invalid content response');
       result.push(...data);if(data.length<limit)return result;
     }
     throw fail('Content limit reached');
   }
+  async function list(collection,fields,optionalFields=''){
+    if(!optionalFields)return fetchList(collection,fields);
+    try{
+      return await fetchList(collection,fields+','+optionalFields);
+    }catch(err){
+      // Older Directus schemas may not define optional Khmer metadata fields yet;
+      // retry once with the stable base fields so publication keeps working.
+      if(err?.httpStatus===400||err?.httpStatus===403)return fetchList(collection,fields);
+      throw err;
+    }
+  }
   let cache=null,expires=0,flight=null;
   async function load(){
-    const [novels,chapters]=await Promise.all([list('sdab_novels','id,slug,title,author,description,tags,color,cover,status'),list('sdab_chapters','id,novel,number,title,duration,price,audio,has_text,status')]);
+    const [novels,chapters]=await Promise.all([
+      list('sdab_novels','id,slug,title,author,description,tags,color,cover,status','title_km,description_km,synopsis_km,tags_km'),
+      list('sdab_chapters','id,novel,number,title,duration,price,audio,has_text,status','title_km')
+    ]);
     const books=new Map(),media=new Map(),covers=new Map(),byId=new Map();
     for(const n of novels){
       if(n.status!=='published'||typeof n.slug!=='string'||!SLUG.test(n.slug)||n.slug.length>140||n.slug==='lantern-at-dawn'||!clean(n.title,200)||!clean(n.author,200)||books.has(n.slug))continue;
       const tags=Array.isArray(n.tags)?n.tags.map(t=>clean(t,60)).filter(Boolean).slice(0,12):[];
       const book={slug:n.slug,t:n.title.trim(),a:n.author.trim(),description:clean(n.description,10000)||'',tags:tags.length?tags:['Fiction'],c:/^#[a-f0-9]{6}$/i.test(n.color)?n.color:'#685443',chapters:[],coverUrl:UUID.test(idOf(n.cover))?'/api/covers/'+n.slug:null};
+      const titleKm=clean(n.title_km??n.titleKm,200);
+      const descriptionKm=clean(n.description_km??n.descriptionKm,10000);
+      const synopsisKm=clean(n.synopsis_km??n.synopsisKm,10000);
+      const rawTagsKm=n.tags_km??n.tagsKm;
+      const tagsKm=Array.isArray(rawTagsKm)?rawTagsKm.map(t=>clean(t,60)).filter(Boolean).slice(0,12):[];
+      if(titleKm)book.titleKm=titleKm;
+      if(descriptionKm)book.descriptionKm=descriptionKm;
+      if(synopsisKm)book.synopsisKm=synopsisKm;
+      if(tagsKm.length)book.tagsKm=tagsKm;
       books.set(n.slug,book);byId.set(n.id,book);
       if(book.coverUrl)covers.set(n.slug,idOf(n.cover));
     }
@@ -48,7 +71,10 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
       for(let i=0;i<rows.length;i++){
         const c=rows[i];if(c.number!==i+1||rows[i+1]?.number===c.number)break;
         const key=book.slug+'/'+c.number;const hasText=c.has_text===true;
-        book.chapters.push({no:c.number,title:c.title.trim(),duration:Number(c.duration),paid:c.price>0,audioUrl:'/api/media/'+key,hasText});
+        const chapter={no:c.number,title:c.title.trim(),duration:Number(c.duration),paid:c.price>0,audioUrl:'/api/media/'+key,hasText};
+        const titleKm=clean(c.title_km??c.titleKm,200);
+        if(titleKm)chapter.titleKm=titleKm;
+        book.chapters.push(chapter);
         media.set(key,{asset:idOf(c.audio),chapterId:c.id,hasText});
       }
     }
