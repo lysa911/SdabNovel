@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v304";
+const APP_VERSION = "v305";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -6264,6 +6264,15 @@ function announcePass(text){
   if(!passLiveStatus)return;
   if(passLiveStatus.textContent!==text)passLiveStatus.textContent=text;
 }
+function passLink(href,label){
+  const a=document.createElement("a");a.className="pass-inline-link";a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=label;return a;
+}
+function appendPassLegalLinks(parent,prefix="By continuing, you agree to our "){
+  const row=document.createElement("p");row.className="pass-legal-row";
+  if(prefix){const span=document.createElement("span");span.textContent=prefix;row.append(span);}
+  row.append(passLink("/terms","Terms"),document.createTextNode(" · "),passLink("/privacy","Privacy"),document.createTextNode(" · "),passLink("/refund","Refund Policy"),document.createTextNode(" · "),passLink("/support","Support"));
+  parent.append(row);
+}
 function clearPassTimers(){
   if(passState.countdownTimer){clearInterval(passState.countdownTimer);passState.countdownTimer=0;}
 }
@@ -6509,6 +6518,9 @@ function buildClaimForm(order){
     }finally{passState.claimBusy=false;}
   });
   wrap.append(form);
+  const help=document.createElement("p");help.className="pass-claim-help";
+  help.append(document.createTextNode("Need help? "),passLink("/support","Contact support"),document.createTextNode(" · "),passLink("/refund","Refund Policy"));
+  wrap.append(help);
   return wrap;
 }
 function renderPassDialog(opts={}){
@@ -6562,6 +6574,14 @@ function renderPassDialog(opts={}){
         const parts=[eb.chapterCount+" chapter"+(eb.chapterCount===1?"":"s")];
         if(eb.paidChapterCount>0)parts.push(eb.paidChapterCount+" paid");
         if(eb.freeChapterCount>0)parts.push(eb.freeChapterCount+" free");
+        const coinParts=[];
+        if(eb.bookPrice)coinParts.push("whole novel "+eb.bookPrice+" coins");
+        if(eb.paidChapterCount>0){
+          if(eb.minPaidChapterPrice!=null&&eb.maxPaidChapterPrice!=null&&eb.minPaidChapterPrice!==eb.maxPaidChapterPrice)coinParts.push("chapters "+eb.minPaidChapterPrice+"–"+eb.maxPaidChapterPrice+" coins");
+          else if(eb.minPaidChapterPrice!=null)coinParts.push("paid chapters "+eb.minPaidChapterPrice+" coins");
+          else coinParts.push("paid chapters");
+        }
+        if(coinParts.length)parts.push("permanent coin option: "+coinParts.join(" / "));
         meta.textContent=parts.join(" · ");
         li.append(name,meta);list.append(li);
       }
@@ -6578,6 +6598,12 @@ function renderPassDialog(opts={}){
     const termsCopy=document.createElement("p");
     termsCopy.textContent=plan.renewalNote||"This pass does not auto-renew. Your access lasts 1 calendar month from verified payment and expires unless you pay again.";
     termsBox.append(termsTitle,termsCopy);
+    if(plan.refundPolicy?.summary){
+      const refundCopy=document.createElement("p");refundCopy.className="pass-refund-note";
+      refundCopy.textContent=plan.refundPolicy.summary;
+      termsBox.append(refundCopy);
+    }
+    appendPassLegalLinks(termsBox);
     passBody.append(termsBox);
     const summaryBox=document.createElement("dl");summaryBox.className="pass-summary-grid";
     const rows=[
@@ -6730,7 +6756,11 @@ function renderPassDialog(opts={}){
     checkBtn.textContent="Check original order";
     checkBtn.addEventListener("click",()=>void refreshSubscription({silent:false}));
     const supportNote=document.createElement("p");supportNote.className="pass-support-note";
-    supportNote.textContent="If funds were deducted, submit your ABA transaction reference below or contact support with Order ID: "+order.id;
+    supportNote.append(
+      document.createTextNode("If funds were deducted, submit your ABA transaction reference below or "),
+      passLink("/support","contact support"),
+      document.createTextNode(" with Order ID: "+order.id)
+    );
     box.append(title,guide,checkBtn,supportNote);
     passBody.append(box);
     passBody.append(buildClaimForm(order));
@@ -6748,7 +6778,19 @@ function renderPassDialog(opts={}){
     const title=document.createElement("strong");title.textContent="Payment checkout error";
     const msg=document.createElement("p");msg.textContent=errMsg;
     const guide=document.createElement("p");guide.className="pass-support-note";
-    guide.textContent=order?"Check your original order ("+order.id+") or contact support if you already paid before trying again.":"No payment was charged. You can try again or contact support if needed.";
+    if(order){
+      guide.append(
+        document.createTextNode("Check your original order ("+order.id+") or "),
+        passLink("/support","contact support"),
+        document.createTextNode(" if you already paid before trying again.")
+      );
+    }else{
+      guide.append(
+        document.createTextNode("No payment was charged. You can try again or "),
+        passLink("/support","contact support"),
+        document.createTextNode(" if needed.")
+      );
+    }
     const row=document.createElement("div");row.className="pass-error-actions";
     const retryBtn=document.createElement("button");retryBtn.type="button";retryBtn.className="pass-primary-btn";
     retryBtn.textContent="Try again";

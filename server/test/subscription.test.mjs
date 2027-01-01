@@ -216,7 +216,16 @@ test('sandbox checkout, $2 server-enforced price, audio/Range/transcript gating,
   assert.equal(walletBefore.subscriptionPlan.amountCents, 200);
   assert.equal(walletBefore.subscriptionPlan.eligibilitySummary.playableBookCount, 2);
   assert.equal(walletBefore.subscriptionPlan.eligibilitySummary.paidChapterCount, 2);
-  assert.equal(walletBefore.subscriptionPlan.eligibilitySummary.freeChapterCount, 3);
+  assert.equal(walletBefore.subscriptionPlan.eligibleBooks.length, 2);
+  const premiumEligible = walletBefore.subscriptionPlan.eligibleBooks.find(b => b.slug === 'premium-novel');
+  assert.equal(premiumEligible.includedInPass, true);
+  assert.equal(premiumEligible.bookPrice, 100);
+  assert.equal(premiumEligible.minPaidChapterPrice, 60);
+  assert.equal(premiumEligible.maxPaidChapterPrice, 80);
+  assert.equal(walletBefore.subscriptionPlan.pricingPolicy.coinRate, '100 coins = $1.00 USD');
+  assert.equal(walletBefore.subscriptionPlan.pricingPolicy.passCoverage, 'all-playable-books');
+  assert.equal(walletBefore.subscriptionPlan.refundPolicy.revokesActivePass, true);
+  assert.equal(walletBefore.subscriptionPlan.refundPolicy.preservesCoinBalancesAndPermanentPurchases, true);
 
   // Chapter 3 is locked before pass
   assert.equal((await a('/api/media/premium-novel/3')).status, 402);
@@ -258,6 +267,9 @@ test('sandbox checkout, $2 server-enforced price, audio/Range/transcript gating,
   // Paid chapter 3 now unlocked via pass for media, Range, transcript, listens, and access endpoint
   const accessActive = (await a('/api/books/premium-novel/access')).body;
   assert.equal(accessActive.passActive, true);
+  assert.equal(accessActive.passEligible, true);
+  assert.equal(accessActive.passExpiresAt, settled.body.subscription.expiresAt);
+  assert.equal(accessActive.bookPrice, 100);
   assert.deepEqual(
     accessActive.chapters.map(c => ({ no: c.no, unlocked: c.unlocked, viaPass: c.viaPass })),
     [
@@ -561,5 +573,88 @@ test('manual claim, CLI review, refund revocation, append-only subscription_audi
   assert.deepEqual(audits.map(x => x.action), ['approved', 'refunded']);
   assert.throws(() => db.exec("UPDATE subscription_audit SET action='settled'"), /Append-only audit/);
   assert.throws(() => db.exec('DELETE FROM subscription_audit'), /Append-only audit/);
+  db.close();
+});
+
+test('legal/support pages, operator summary, and account recovery CLI', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sdab-ops-'));
+  const dbPath = join(tmp, 'app.sqlite');
+  const app = await start(createApp({ dbPath, paymentOptions: { sandboxEnabled: true } }));
+  t.after(async () => {
+    await app.close();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  // Legal & support pages served with strict CSP-safe HTML (no scripts)
+  for (const [route, needle] of [
+    ['/terms', 'Terms of Service'],
+    ['/refund', 'Refund Policy'],
+    ['/privacy', 'Privacy Policy'],
+    ['/support', 'Support'],
+    ['/terms.html', 'Terms of Service'],
+  ]) {
+    const res = await fetch(app.url + route);
+    assert.equal(res.status, 200, route);
+    assert.match(res.headers.get('content-type') || '', /text\/html/);
+    const html = await res.text();
+    assert.match(html, new RegExp(needle));
+    assert.equal(/<script\b/i.test(html), false, route + ' must not include scripts');
+  }
+
+  // Account registration + session
+  const c = client(app.url);
+  assert.equal(
+    (await c('/api/auth/register', { method: 'POST', data: { email: 'recover@example.test', password: 'strong-password-12345' } })).status,
+    201
+  );
+  assert.equal((await c('/api/wallet')).status, 200);
+
+  // Operator summary CLI works read-only
+  const summaryOut = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('../payway-review.mjs', import.meta.url)), 'summary'],
+    { env: { ...process.env, DB_PATH: dbPath }, encoding: 'utf8' }
+  );
+  const summary = JSON.parse(summaryOut);
+  assert.equal(summary.users, 1);
+  assert.equal(summary.activeSessions, 1);
+
+  // Recovery CLI requires --confirm and rejects short passwords
+  assert.throws(() =>
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(new URL('../../scripts/recover-account.mjs', import.meta.url)), 'reset-password', 'recover@example.test', 'new-password-12345', 'ops', 'User forgot password'],
+      { env: { ...process.env, DB_PATH: dbPath }, encoding: 'utf8', stdio: 'pipe' }
+    )
+  );
+  assert.throws(() =>
+    execFileSync(
+      process.execPath,
+      [fileURLToPath(new URL('../../scripts/recover-account.mjs', import.meta.url)), 'reset-password', 'recover@example.test', 'short', 'ops', 'User forgot password', '--confirm'],
+      { env: { ...process.env, DB_PATH: dbPath }, encoding: 'utf8', stdio: 'pipe' }
+    )
+  );
+
+  // Valid password reset revokes existing sessions
+  const resetOut = execFileSync(
+    process.execPath,
+    [fileURLToPath(new URL('../../scripts/recover-account.mjs', import.meta.url)), 'reset-password', 'recover@example.test', 'brand-new-password-12345', 'ops', 'Verified support request', '--confirm'],
+    { env: { ...process.env, DB_PATH: dbPath }, encoding: 'utf8' }
+  );
+  const resetResult = JSON.parse(resetOut);
+  assert.equal(resetResult.ok, true);
+  assert.equal(resetResult.sessionsRevoked, 1);
+  assert.equal((await c('/api/wallet')).status, 401);
+
+  // Old password fails; new password signs in
+  assert.equal((await c('/api/auth/login', { method: 'POST', data: { email: 'recover@example.test', password: 'strong-password-12345' } })).status, 401);
+  assert.equal((await c('/api/auth/login', { method: 'POST', data: { email: 'recover@example.test', password: 'brand-new-password-12345' } })).status, 200);
+  assert.equal((await c('/api/wallet')).status, 200);
+
+  // Recovery audit recorded and append-only
+  const db = new DatabaseSync(dbPath);
+  const rows = db.prepare('SELECT action, reviewer, note FROM account_recovery_audit').all();
+  assert.deepEqual(rows.map(r => r.action), ['reset-password']);
+  assert.throws(() => db.exec('DELETE FROM account_recovery_audit'), /Append-only audit/);
   db.close();
 });

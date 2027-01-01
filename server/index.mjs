@@ -139,6 +139,9 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     CREATE INDEX IF NOT EXISTS comments_slug ON comments(slug,created);
     CREATE TABLE IF NOT EXISTS ratings(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,slug TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10),PRIMARY KEY(user_id,slug));
     CREATE TABLE IF NOT EXISTS listens(user_id TEXT NOT NULL REFERENCES users(id),slug TEXT NOT NULL,chapter INTEGER NOT NULL,day TEXT NOT NULL,PRIMARY KEY(user_id,slug,chapter,day));
+    CREATE TABLE IF NOT EXISTS account_recovery_audit(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL CHECK(action IN ('reset-password','revoke-sessions')),reviewer TEXT NOT NULL,note TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS account_recovery_audit_no_update BEFORE UPDATE ON account_recovery_audit BEGIN SELECT RAISE(ABORT, 'Append-only audit'); END;
+    CREATE TRIGGER IF NOT EXISTS account_recovery_audit_no_delete BEFORE DELETE ON account_recovery_audit BEGIN SELECT RAISE(ABORT, 'Append-only audit'); END;
   `);
   const wallet=createWallet(db,{...paymentOptions,production});
   const defaultSalt=randomBytes(16).toString('hex');
@@ -222,8 +225,10 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         assert(['GET','HEAD'].includes(method),405,'Method not allowed');
         let decodedPath;
         try{decodedPath=decodeURIComponent(pathname);}catch{throw fail(400,'Invalid URL encoding');}
-        const path=decodedPath.replace(/^\//,'')||'index.html';
-        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','demo.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
+        const cleanPath=decodedPath.replace(/^\//,'').replace(/\/$/,'');
+        const staticPages=new Map([['terms','terms.html'],['privacy','privacy.html'],['refund','refund.html'],['support','support.html']]);
+        const path=cleanPath?(staticPages.get(cleanPath)||cleanPath):'index.html';
+        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
         return stream(req,res,file,'no-cache');
       }

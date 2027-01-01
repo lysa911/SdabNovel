@@ -60,7 +60,9 @@ function computeEligibility(books = []) {
   for (const b of list) {
     if (!b || !Array.isArray(b.chapters) || b.chapters.length === 0) continue;
     const freeChapterCount = b.chapters.filter(c => c.price === 0).length;
-    const paidChapterCount = b.chapters.filter(c => c.price > 0).length;
+    const paidPrices = b.chapters.filter(c => c.price > 0).map(c => c.price);
+    const paidChapterCount = paidPrices.length;
+    const bookPrice = Number.isSafeInteger(b.bookPrice) && b.bookPrice > 0 ? b.bookPrice : null;
     eligibleBooks.push({
       slug: b.slug,
       title: b.t || b.title || b.slug,
@@ -68,6 +70,10 @@ function computeEligibility(books = []) {
       chapterCount: b.chapters.length,
       freeChapterCount,
       paidChapterCount,
+      includedInPass: true,
+      bookPrice,
+      minPaidChapterPrice: paidChapterCount ? Math.min(...paidPrices) : null,
+      maxPaidChapterPrice: paidChapterCount ? Math.max(...paidPrices) : null,
     });
   }
   const playableBookCount = eligibleBooks.length;
@@ -76,6 +82,7 @@ function computeEligibility(books = []) {
   const paidChapterCount = eligibleBooks.reduce((sum, b) => sum + b.paidChapterCount, 0);
   const eligibilitySummary = {
     scope: 'all-playable-books',
+    allPlayableBooksIncluded: true,
     playableBookCount,
     totalChapterCount,
     freeChapterCount,
@@ -105,6 +112,20 @@ function subscriptionPlanMeta(books = []) {
     freeChaptersRemainFree: true,
     eligibleBooks,
     eligibilitySummary,
+    pricingPolicy: {
+      coinRate: '100 coins = $1.00 USD',
+      passCoverage: 'all-playable-books',
+      permanentChapterUnlock: true,
+      permanentNovelBundle: 'when a whole-novel bookPrice is configured',
+      freeChaptersRemainFree: true,
+      summary: 'The $2.00 USD monthly pass unlocks every playable book and chapter while active. Readers may also permanently unlock paid chapters or whole novels with coins (100 coins = $1.00 USD); free chapters always stay free.',
+    },
+    refundPolicy: {
+      windowDays: 7,
+      revokesActivePass: true,
+      preservesCoinBalancesAndPermanentPurchases: true,
+      summary: 'Approved refunds require Order ID and ABA transaction reference, are returned to the original payment method, and immediately revoke the active pass. Coin balances and permanent purchases remain intact.',
+    },
   };
 }
 
@@ -344,11 +365,14 @@ export function createWallet(
   }
 
   const access = (id, book) => {
-    const passActive = hasActiveSubscription(id);
+    const pass = getSubscription(id);
+    const passActive = pass.active;
     return {
       bookOwned: owned(id, book.slug, 0),
       bookPrice: book.bookPrice ?? null,
+      passEligible: true,
       passActive,
+      passExpiresAt: passActive ? pass.expiresAt : null,
       chapters: book.chapters.map(c => {
         const permanent = owned(id, book.slug, c.no);
         const viaPass = c.price > 0 && !permanent && passActive;
@@ -1005,8 +1029,9 @@ export function createWallet(
       db.prepare(
         `UPDATE ${qrTable} SET status=CASE WHEN status='verifying' AND ?!='verifying' THEN status WHEN status IN ('expired','failed') AND ? IN ('pending','scanned','processing') THEN status ELSE ? END WHERE order_id=? AND status!='paid'`
       ).run(status, status, status, q.order_id);
-    } catch {
+    } catch (err) {
       /* No activation/credit on timeouts, invalid status or mismatched payment. Retry safely. */
+      if (!closed && err?.message) console.warn(`[payment-poll] order=${q.order_id} error=${err.message}`);
     }
   }
 

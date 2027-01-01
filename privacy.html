@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — SdabNovel</title>
+  <style>
+    :root { color-scheme: light; --bg: #f6f1e7; --card: #fffdf8; --ink: #241c14; --muted: #6b5e50; --line: #e4d9c8; --accent: #8c4f24; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 740px; margin: 0 auto; padding: 32px 20px 64px; }
+    nav { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; font-size: 14px; }
+    nav a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    nav a:hover, nav a:focus-visible { text-decoration: underline; outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    article { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 28px 24px; box-shadow: 0 8px 24px rgba(36, 28, 20, 0.06); }
+    h1 { margin: 0 0 8px; font-size: 1.8rem; line-height: 1.2; }
+    h2 { margin: 24px 0 8px; font-size: 1.15rem; }
+    .meta { color: var(--muted); font-size: 14px; margin-top: 0; }
+    ul { padding-left: 20px; }
+    a { color: var(--accent); }
+    footer { margin-top: 20px; color: var(--muted); font-size: 13px; text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="SdabNovel policies">
+      <a href="/">← SdabNovel</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="/privacy" aria-current="page">Privacy Policy</a>
+      <a href="/refund">Refund Policy</a>
+      <a href="/support">Support</a>
+    </nav>
+    <article>
+      <h1>Privacy Policy</h1>
+      <p class="meta">What SdabNovel stores to run reader accounts, balances, and pass access.</p>
+
+      <h2>1. Information we store</h2>
+      <ul>
+        <li><strong>Account:</strong> email address, salted scrypt password hash (never plaintext), and account creation time.</li>
+        <li><strong>Session:</strong> a hashed session token in an HttpOnly, SameSite cookie to keep you signed in.</li>
+        <li><strong>Reader activity:</strong> saved shelf, reading/listening progress, bookmarks, profile display name/bio/avatar, Top 4 shelf, comments, and ratings you choose to submit.</li>
+        <li><strong>Wallet and pass records:</strong> coin balance, append-only ledger entries, permanent chapter/book entitlements, subscription pass start/end dates, order IDs, amount, currency, and payment transaction references.</li>
+        <li><strong>Operational logs:</strong> basic request rate-limit and account recovery audit records used for security and payment reconciliation.</li>
+      </ul>
+
+      <h2>2. Payment processing</h2>
+      <ul>
+        <li>Payments are processed through ABA PayWay / KHQR. SdabNovel does not collect or store your bank credentials, card numbers, or ABA Mobile PIN.</li>
+        <li>We store only the order ID, exact amount ($2.00 USD for a Monthly Pass or coin package amount), currency, status, and provider transaction reference needed to confirm payment or investigate a support request.</li>
+      </ul>
+
+      <h2>3. How we use information</h2>
+      <ul>
+        <li>To authenticate your account, sync reading progress, enforce chapter/pass access, verify payments, prevent duplicate claims or fraud, and respond to support requests.</li>
+        <li>We do not sell your personal information.</li>
+      </ul>
+
+      <h2>4. Retention and requests</h2>
+      <ul>
+        <li>Account and payment audit records are retained while your account is active and as needed for accounting and dispute resolution.</li>
+        <li>To request account or data help, contact <a href="/support">Support</a>.</li>
+      </ul>
+    </article>
+    <footer>SdabNovel · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="/refund">Refund</a> · <a href="/support">Support</a></footer>
+  </main>
+</body>
+</html>

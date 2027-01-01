@@ -9687,7 +9687,12 @@ body.view-home .home-search:hover{ background: transparent; }
 .pass-retry-wrap small{font-size:12.5px;color:var(--muted);}
 .pass-step2-foot{display:flex;justify-content:flex-end;}
 
-:is(.pass-profile-btn,.pass-entry-btn,.pass-toc-btn,.pass-primary-btn,.pass-secondary-btn,.pass-back-btn,.pass-sandbox-btn,.pass-checkout-link,.pass-claim-row input,.pass-close):focus-visible{
+.pass-legal-links,.pass-legal-row,.pass-refund-note,.pass-claim-help{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--muted);}
+.pass-legal-row,.pass-claim-help{margin-top:8px;}
+.pass-inline-link{color:var(--link);text-decoration:underline;text-underline-offset:2px;font-weight:600;}
+.pass-inline-link:hover{opacity:.85;}
+
+:is(.pass-profile-btn,.pass-entry-btn,.pass-toc-btn,.pass-primary-btn,.pass-secondary-btn,.pass-back-btn,.pass-sandbox-btn,.pass-checkout-link,.pass-claim-row input,.pass-close,.pass-inline-link,.pass-legal-links a):focus-visible{
   outline:2px solid var(--accent);outline-offset:2px;
 }
 

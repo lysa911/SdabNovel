@@ -67,8 +67,28 @@ try {
       throw Error('Usage: sub-refund ORDER_ID REVIEWER "Refund reason" --confirm-refund');
     }
     console.log(JSON.stringify(wallet.refundSubscription({ orderId, reviewer, note })));
+  } else if (command === 'summary') {
+    const count = (sql, ...args) => db.prepare(sql).get(...args)?.n ?? 0;
+    const nowMs = Date.now();
+    const byStatus = table => db.prepare(`SELECT status, COUNT(*) AS n FROM ${table} GROUP BY status ORDER BY status`).all();
+    const summary = {
+      generatedAt: new Date(nowMs).toISOString(),
+      users: count('SELECT COUNT(*) AS n FROM users'),
+      activeSessions: count('SELECT COUNT(*) AS n FROM sessions WHERE expires>?', nowMs),
+      walletBalanceTotalCoins: count('SELECT COALESCE(SUM(balance),0) AS n FROM wallets'),
+      permanentEntitlements: count('SELECT COUNT(*) AS n FROM entitlements'),
+      activeMonthlyPasses: count("SELECT COUNT(*) AS n FROM subscriptions WHERE status='active' AND expires_at>?", nowMs),
+      topupOrdersByStatus: byStatus('topup_orders'),
+      topupPendingClaims: count("SELECT COUNT(*) AS n FROM topup_claims WHERE status='submitted'"),
+      subscriptionOrdersByStatus: byStatus('subscription_orders'),
+      subscriptionPendingClaims: count("SELECT COUNT(*) AS n FROM subscription_claims WHERE status='submitted'"),
+      recentSubscriptionAudit: db
+        .prepare('SELECT id,order_id,user_id,action,actor,note,created FROM subscription_audit ORDER BY created DESC LIMIT 10')
+        .all(),
+    };
+    console.log(JSON.stringify(summary, null, 2));
   } else {
-    throw Error('Usage: node server/payway-review.mjs list | approve ... | reject ... | sub-list | sub-approve ... | sub-reject ... | sub-refund ...');
+    throw Error('Usage: node server/payway-review.mjs summary | list | approve ... | reject ... | sub-list | sub-approve ... | sub-reject ... | sub-refund ...');
   }
 } finally {
   db.close();
