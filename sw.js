@@ -4,7 +4,7 @@
    live now — and falls back to the precached copy when the network is slow or
    gone. Covers, icons and the self-hosted Khmer webfont are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v312";
+const CACHE = "sdabnovel-v313";
 const SHELL = [
   "./",
   "index.html",

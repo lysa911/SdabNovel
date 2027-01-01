@@ -38,12 +38,22 @@ try{
   await page.locator('#homeSearch').waitFor({state:'visible'});
   await assertNoWalletUI('library');
   assert.equal(await page.locator('#homeSearch .wallet-coin').count(),0);
-  // Profile tab opens sign-in for a guest; registering shows the account without any coin card.
+  // Profile tab opens sign-in for a guest; Create account opens the dedicated
+  // sign-up modal, and registering shows the account without any coin card.
   await page.locator('#dock [data-view-btn="profile"]').click();
   await page.locator('#profileSignin').waitFor({state:'visible'});
-  await page.locator('#signinEmail').fill('smoke@example.test');
-  await page.locator('#signinPassword').fill('smoke-password-12345');
   await page.locator('#registerSubmit').click();
+  await page.locator('#signupSheet').waitFor({state:'visible'});
+  assert.equal(await page.locator('#authSheet').isVisible(),false,'sign-in modal stays closed when opening sign-up from profile');
+  assert.equal(await page.locator('#signupSheetTitle').textContent(),'Create account');
+  assert.equal(await page.locator('#signupFirstName').isVisible(),true,'sign-up modal has first name field');
+  assert.equal(await page.locator('#signupLastName').isVisible(),true,'sign-up modal has last name field');
+  assert.equal(await page.locator('#signupSheetGoogle').isVisible(),true,'sign-up modal offers Google sign-in');
+  await page.locator('#signupFirstName').fill('Smoke');
+  await page.locator('#signupLastName').fill('Tester');
+  await page.locator('#signupEmail').fill('smoke@example.test');
+  await page.locator('#signupPassword').fill('smoke-password-12345');
+  await page.locator('#signupSheetSubmit').click();
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libEmail').textContent(),'smoke@example.test');
   await assertNoWalletUI('profile');
@@ -196,9 +206,13 @@ try{
     const p2=await ctx2.newPage();
     p2.on('pageerror',error=>errors.push('active: '+error.message));
     await p2.goto(activeOrigin+'/?theme=dark&view=profile');
-    await p2.locator('#signinEmail').fill('active@example.test');
-    await p2.locator('#signinPassword').fill('smoke-password-12345');
     await p2.locator('#registerSubmit').click();
+    await p2.locator('#signupSheet').waitFor({state:'visible'});
+    await p2.locator('#signupFirstName').fill('Active');
+    await p2.locator('#signupLastName').fill('Member');
+    await p2.locator('#signupEmail').fill('active@example.test');
+    await p2.locator('#signupPassword').fill('smoke-password-12345');
+    await p2.locator('#signupSheetSubmit').click();
     await p2.locator('#libEmail').waitFor({state:'visible'});
     const now=Date.now();
     const expiresAt=now+21*24*60*60*1000;
@@ -616,7 +630,7 @@ try{
     await p.goto(origin+'/?theme=dark');
     await p.locator('#homeSearch').waitFor({state:'visible'});
     await p.waitForFunction(()=>document.documentElement.lang==='km');
-    // Hero Listen CTA opens the auth modal instead of starting playback.
+    // Hero Listen CTA opens the sign-in modal instead of starting playback.
     await p.locator('.trend-panel.is-current .trend-cta').click();
     await p.locator('#authSheet').waitFor({state:'visible'});
     assert.equal(await p.locator('#authSheet').evaluate(el=>el.open),true,'auth modal opens as a native modal dialog');
@@ -624,6 +638,12 @@ try{
     assert.equal(await p.locator('#np').isVisible(),false,'player dialog stays closed for guests');
     assert.match(await p.locator('#authSheetTitle').innerText(),KHMER,'auth modal title is localized in Khmer');
     assert.match(await p.locator('#authSheet .auth-lede').innerText(),KHMER,'auth modal subtitle is localized in Khmer');
+    const kmSignInTitle=await p.locator('#authSheetTitle').innerText();
+    const kmSignUpTitle=await p.locator('#signupSheetTitle').textContent();
+    assert.match(kmSignUpTitle,KHMER,'sign-up modal title is localized in Khmer');
+    assert.notEqual(kmSignInTitle,kmSignUpTitle,'sign-in and sign-up modals have distinct titles');
+    assert.equal(await p.locator('#authSheetGoogle').isVisible(),true,'sign-in modal offers Google sign-in');
+    assert.equal(await p.locator('#authSheetGoogle .auth-google-mark svg').count(),1,'Google mark is rendered');
     const kmNote=await p.locator('#authSheetFreeNote').innerText();
     assert.match(kmNote,KHMER,'free-chapter note is localized in Khmer');
     assert.match(kmNote,/2/,'free-chapter note states the 2 free chapters');
@@ -646,11 +666,83 @@ try{
     assert.match(await p.locator('#authSheetError').innerText(),KHMER,'validation error is localized in Khmer');
     await setLangWhileOpen(p,'en');
     assert.equal(await p.locator('#authSheet').isVisible(),true,'auth modal stays open across a live language switch');
+    assert.equal(await p.locator('#authSheetTitle').innerText(),'Sign in');
     assert.equal(await p.locator('#authSheetError').innerText(),'Enter a valid email address.','validation error refreshes in English');
     assert.match(await p.locator('#authSheetFreeNote').innerText(),/Only 2 chapters are free/,'free-chapter note refreshes in English');
     assert.equal(await p.locator('#authSheetForgot').getAttribute('href'),'/support?lang=en');
+    assert.equal(await p.locator('#authSheetGoogle').innerText(),'Continue with Google','Google option label is localized in English');
+    assert.equal(await p.locator('#signupSheetTitle').textContent(),'Create account','sign-up title is localized in English and distinct from sign-in');
     assert.equal(await p.locator('#authSheet').evaluate(el=>el.open),true);
     await assertNoRawKeys(p,'English auth modal');
+    // Google sign-in while unconfigured explains inline without leaving the modal.
+    const urlBeforeGoogle=p.url();
+    await p.locator('#authSheetGoogle').click();
+    await p.locator('#authSheetError').waitFor({state:'visible'});
+    assert.equal(await p.locator('#authSheetError').innerText(),"Google sign-in isn't configured yet. Please continue with email.");
+    assert.equal(await p.locator('#authSheet').isVisible(),true,'sign-in modal stays open when Google is unconfigured');
+    assert.equal(p.url(),urlBeforeGoogle,'unconfigured Google click does not navigate');
+    // Switching to the dedicated sign-up modal carries the email and keeps a distinct form.
+    await p.locator('#authSheetEmail').fill('gate-switch@example.test');
+    await p.locator('#authSheetRegister').click();
+    await p.locator('#signupSheet').waitFor({state:'visible'});
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#signupSheet').evaluate(el=>el.open),true,'sign-up opens as its own native modal dialog');
+    assert.equal(await p.locator('#signupSheetTitle').innerText(),'Create account');
+    assert.notEqual(await p.locator('#signupSheetTitle').innerText(),await p.locator('#authSheetTitle').textContent(),'sign-up and sign-in titles remain distinct');
+    assert.equal(await p.locator('#signupFirstName').isVisible(),true,'sign-up modal has first name field');
+    assert.equal(await p.locator('#signupLastName').isVisible(),true,'sign-up modal has last name field');
+    assert.equal(await p.locator('#signupEmail').inputValue(),'gate-switch@example.test','email carries from sign-in to sign-up');
+    assert.equal(await p.locator('#signupSheetGoogle').isVisible(),true,'sign-up modal offers Google sign-in');
+    assert.match(await p.locator('#signupSheetFreeNote').innerText(),/Only 2 chapters are free/,'sign-up modal states the 2 free chapters');
+    assert.equal(await p.locator('#signupSheet .auth-brandline').innerText(),'SdabNovel © 2027');
+    await assertNoRawKeys(p,'English sign-up modal');
+    // Required names and password strength meter respond inline.
+    await p.locator('#signupSheetSubmit').click();
+    await p.locator('#signupSheetError').waitFor({state:'visible'});
+    assert.equal(await p.locator('#signupSheetError').innerText(),'Enter your first name.');
+    assert.equal(await p.locator('#signupSheetStrength').getAttribute('data-score'),'0');
+    assert.equal(await p.locator('#signupSheetStrengthText').isHidden(),true,'empty password hides the strength label');
+    await p.locator('#signupPassword').fill('short');
+    assert.equal(await p.locator('#signupSheetStrength').getAttribute('data-score'),'1');
+    assert.equal(await p.locator('#signupSheetStrength').getAttribute('aria-valuenow'),'25');
+    assert.equal(await p.locator('#signupSheetStrengthText').innerText(),'Weak');
+    await p.locator('#signupPassword').fill('Very-Strong-Pass-2027!');
+    assert.equal(await p.locator('#signupSheetStrength').getAttribute('data-score'),'4');
+    assert.equal(await p.locator('#signupSheetStrength').getAttribute('aria-valuenow'),'100');
+    assert.equal(await p.locator('#signupSheetStrengthText').innerText(),'Strong');
+    await p.locator('#signupSheetPwToggle').click();
+    assert.equal(await p.locator('#signupPassword').getAttribute('type'),'text','sign-up eye toggle reveals the password');
+    assert.equal(await p.locator('#signupSheetPwToggle').getAttribute('aria-label'),'Hide password');
+    await p.locator('#signupSheetPwToggle').click();
+    assert.equal(await p.locator('#signupPassword').getAttribute('type'),'password');
+    await p.locator('#signupSheetGoogle').click();
+    await p.locator('#signupSheetError').waitFor({state:'visible'});
+    assert.equal(await p.locator('#signupSheetError').innerText(),"Google sign-in isn't configured yet. Please continue with email.");
+    assert.equal(await p.locator('#signupSheet').isVisible(),true,'sign-up modal stays open when Google is unconfigured');
+    assert.equal(p.url(),urlBeforeGoogle,'unconfigured Google click in sign-up does not navigate');
+    // Live language switch keeps the sign-up dialog, inputs and strength state.
+    await p.locator('#signupFirstName').fill('Dara');
+    await setLangWhileOpen(p,'km');
+    assert.equal(await p.locator('#signupSheet').isVisible(),true,'sign-up modal stays open across a live language switch');
+    assert.match(await p.locator('#signupSheetTitle').innerText(),KHMER,'sign-up title refreshes to Khmer');
+    assert.match(await p.locator('#signupSheetFreeNote').innerText(),KHMER,'sign-up free-chapter note refreshes to Khmer');
+    assert.equal(await p.locator('#signupSheetError').innerText(),'ការចូលដោយ Google មិនទាន់បានកំណត់នៅឡើយទេ។ សូមបន្តដោយប្រើអ៊ីមែល។','sign-up error refreshes in Khmer');
+    assert.equal(await p.locator('#signupFirstName').inputValue(),'Dara','first name input preserved across language switch');
+    assert.equal(await p.locator('#signupEmail').inputValue(),'gate-switch@example.test','email input preserved across language switch');
+    assert.equal(await p.locator('#signupPassword').inputValue(),'Very-Strong-Pass-2027!','password input preserved across language switch');
+    assert.equal(await p.locator('#signupSheetStrengthText').innerText(),'រឹងមាំ','strength label refreshes to Khmer');
+    await assertNoRawKeys(p,'Khmer sign-up modal');
+    await setLangWhileOpen(p,'en');
+    assert.equal(await p.locator('#signupSheetTitle').innerText(),'Create account');
+    assert.equal(await p.locator('#signupSheetStrengthText').innerText(),'Strong');
+    // Returning to sign-in carries the email back and clears stale errors.
+    await p.locator('#signupSheetSignin').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    await p.locator('#signupSheet').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#authSheetTitle').innerText(),'Sign in');
+    assert.equal(await p.locator('#authSheetEmail').inputValue(),'gate-switch@example.test','email carries back to sign-in');
+    assert.equal(await p.locator('#authSheetError').isHidden(),true,'sign-in error cleared after returning from sign-up');
+    assert.equal(await p.locator('#authSheetRemember').isChecked(),true,'Remember me default restored');
     await p.locator('#authSheetClose').click();
     await p.locator('#authSheet').waitFor({state:'hidden'});
     // Shorts listen action is gated too (pick the seeded narrated title).
@@ -685,15 +777,104 @@ try{
     await p.locator('#authSheetRemember').click();
     assert.equal(await p.locator('#authSheetRemember').isChecked(),false,'Remember me can be unchecked');
     await p.locator('#authSheetRegister').click();
+    await p.locator('#signupSheet').waitFor({state:'visible'});
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#signupEmail').inputValue(),email,'email carries from sign-in to sign-up');
+    // Switching back preserves the unchecked Remember me state; switching again keeps both.
+    await p.locator('#signupSheetSignin').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    await p.locator('#signupSheet').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#authSheetEmail').inputValue(),email,'email preserved when switching back to sign-in');
+    assert.equal(await p.locator('#authSheetRemember').isChecked(),false,'Remember me stays unchecked across modal switches');
+    await p.locator('#authSheetRegister').click();
+    await p.locator('#signupSheet').waitFor({state:'visible'});
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#signupEmail').inputValue(),email,'email still carried on second switch');
+    await p.locator('#signupFirstName').fill('Gate');
+    await p.locator('#signupLastName').fill('Tester');
+    await p.locator('#signupPassword').fill(password);
+    await p.locator('#signupSheetSubmit').click();
     await p.locator('#toc.is-picker').waitFor({state:'visible',timeout:12000});
     const sess=await p.evaluate(()=>fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()));
     assert.equal(sess.user?.email,email,'registering from the play gate creates a real account');
+    assert.equal(sess.user?.firstName,'Gate','sign-up persists first name');
+    assert.equal(sess.user?.lastName,'Tester','sign-up persists last name');
     const sessionCookie=(await ctx.cookies()).find(c=>c.name==='sdab_session');
     assert.ok(sessionCookie,'session cookie set after registering');
     assert.equal(sessionCookie.expires,-1,'unchecked Remember me stores a browser-session cookie');
     await p.locator('#npList .np-ch[data-ch="1"]').click();
     await p.locator('#player').waitFor({state:'visible',timeout:10000});
     await p.locator('#np').waitFor({state:'visible',timeout:10000});
+    await ctx.close();
+  }
+
+  // --- B3. Google OAuth handoff: configured state, remember flag, pending play, error returns ---
+  {
+    const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await pinEnglish(ctx);
+    await ctx.route('**/api/session',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({user:null,state:{},google:true})}));
+    await ctx.route(/\/api\/auth\/google\/start(\?|$)/,route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Google stub</title><p id="google-stub">Google OAuth stub</p>'}));
+    const p=await ctx.newPage();
+    p.on('pageerror',e=>errors.push('google-auth: '+e.message));
+    await p.goto(origin+'/?theme=dark');
+    await p.locator('#homeSearch').waitFor({state:'visible'});
+    const heroSlug=await p.locator('.trend-panel.is-current').getAttribute('data-slug');
+    await p.locator('.trend-panel.is-current .trend-cta').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    // Configured Google button starts the server OAuth handoff instead of showing the unconfigured notice.
+    assert.equal(await p.locator('#authSheetError').isHidden(),true);
+    await p.locator('#authSheetRemember').click();
+    assert.equal(await p.locator('#authSheetRemember').isChecked(),false);
+    await p.locator('#authSheetGoogle').click();
+    await p.waitForURL(/\/api\/auth\/google\/start\?/);
+    const startUrl=new URL(p.url());
+    assert.equal(startUrl.pathname,'/api/auth/google/start');
+    assert.equal(startUrl.searchParams.get('remember'),'0','unchecked Remember me is forwarded to Google OAuth');
+    assert.equal(startUrl.searchParams.get('next'),'/?theme=dark','current page is forwarded as the OAuth return target');
+    const handoff=await p.evaluate(()=>({
+      pending:(()=>{try{return JSON.parse(sessionStorage.getItem('sdabnovel-pending-play')||'null');}catch{return null;}})(),
+      mode:(()=>{try{return sessionStorage.getItem('sdabnovel-google-mode');}catch{return null;}})()
+    }));
+    assert.ok(handoff.pending&&handoff.pending.slug===heroSlug,'pending play intent is saved before redirecting to Google');
+    assert.equal(handoff.mode,'signin','Google handoff records the sign-in mode');
+    // OAuth denial returns to the original guarded action with a localized error and a cleaned URL.
+    await p.goto(origin+'/?theme=dark&auth=google&authError=access_denied');
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    assert.equal(await p.locator('#authSheetError').innerText(),'Google sign-in was cancelled.');
+    assert.equal(await p.locator('#authSheetTitle').innerText(),'Sign in');
+    assert.match(await p.locator('#authSheetFreeNote').innerText(),/Only 2 chapters are free/,'pending action note is restored after Google error');
+    const returnedUrl=new URL(p.url());
+    assert.equal(returnedUrl.searchParams.has('auth'),false,'auth param is removed from the URL');
+    assert.equal(returnedUrl.searchParams.has('authError'),false,'authError param is removed from the URL');
+    assert.equal(returnedUrl.searchParams.get('theme'),'dark','unrelated query params are preserved');
+    await p.locator('#authSheetClose').click();
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    // Profile return without pending play surfaces the error on the inline sign-in form.
+    await p.evaluate(()=>{try{sessionStorage.removeItem('sdabnovel-pending-play');}catch{}});
+    await p.goto(origin+'/?view=profile&auth=google&authError=email_unverified');
+    await p.locator('#profileSignin').waitFor({state:'visible'});
+    assert.equal(await p.locator('#signinError').innerText(),"Your Google email isn't verified. Please use email sign-up instead.");
+    assert.equal(new URL(p.url()).searchParams.has('auth'),false,'auth param stripped on profile return');
+    assert.equal(new URL(p.url()).searchParams.get('view'),'profile','profile view kept on Google return');
+    // Sign-up mode returns to the dedicated sign-up modal with the error.
+    await p.evaluate(()=>{try{sessionStorage.setItem('sdabnovel-google-mode','signup');}catch{}});
+    await p.goto(origin+'/?auth=google&authError=unavailable');
+    await p.locator('#signupSheet').waitFor({state:'visible'});
+    assert.equal(await p.locator('#signupSheetError').innerText(),'Google sign-in is temporarily unavailable. Please try again or use email.');
+    assert.equal(new URL(p.url()).searchParams.has('auth'),false,'auth param stripped on sign-up return');
+    await p.locator('#signupSheetClose').click();
+    await p.locator('#signupSheet').waitFor({state:'hidden'});
+    // Google button inside the sign-up modal also hands off to the server with its own mode.
+    await p.locator('.trend-panel.is-current .trend-cta').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    await p.locator('#authSheetRegister').click();
+    await p.locator('#signupSheet').waitFor({state:'visible'});
+    await p.locator('#signupSheetGoogle').click();
+    await p.waitForURL(/\/api\/auth\/google\/start\?/);
+    const signupStart=new URL(p.url());
+    assert.equal(signupStart.searchParams.get('next'),'/','sign-up Google handoff returns to the home page');
+    assert.equal(signupStart.searchParams.get('remember'),null,'default Remember me keeps a persistent Google session');
+    assert.equal(await p.evaluate(()=>{try{return sessionStorage.getItem('sdabnovel-google-mode');}catch{return null;}}),'signup','Google handoff records the sign-up mode');
     await ctx.close();
   }
 
@@ -765,9 +946,19 @@ try{
     await p.locator('#profileSignin').waitFor({state:'visible'});
     await p.waitForFunction(()=>document.documentElement.lang==='km');
     assert.match(await p.locator('#profileSignin').innerText(),KHMER,'guest sign-in form localized in Khmer');
-    await p.locator('#signinEmail').fill(email);
-    await p.locator('#signinPassword').fill(password);
     await p.locator('#registerSubmit').click();
+    await p.locator('#signupSheet').waitFor({state:'visible'});
+    assert.match(await p.locator('#signupSheetTitle').innerText(),KHMER,'sign-up modal title localized in Khmer');
+    assert.match(await p.locator('#signupSheet .auth-lede').innerText(),KHMER,'sign-up modal lede localized in Khmer');
+    assert.match(await p.locator('#signupSheet').innerText(),KHMER,'sign-up modal localized in Khmer');
+    assert.equal(await p.locator('#signupFirstName').isVisible(),true,'sign-up modal exposes first name field');
+    assert.match(await p.locator('#signupSheetFreeNote').innerText(),/2/,'sign-up modal states the 2 free chapters');
+    await assertNoRawKeys(p,'Khmer sign-up modal');
+    await p.locator('#signupFirstName').fill('ណារា');
+    await p.locator('#signupLastName').fill('សុខ');
+    await p.locator('#signupEmail').fill(email);
+    await p.locator('#signupPassword').fill(password);
+    await p.locator('#signupSheetSubmit').click();
     await p.locator('#libEmail').waitFor({state:'visible'});
     assert.equal(await p.locator('#libEmail').innerText(),email,'account email unchanged across localization');
     // Loading pass card state in Khmer (delayed real subscription response).
@@ -1063,6 +1254,20 @@ try{
           await assertLayout(`${lang} ${theme} auth modal ${width}`);
           await p.locator('#authSheetClose').click();
           await p.locator('#authSheet').waitFor({state:'hidden'});
+        }
+        // Dedicated sign-up modal (name row, helpers, strength meter) must not clip or overflow.
+        for(const width of [320,390,1280]){
+          await p.setViewportSize({width,height:860});
+          await p.locator('.trend-panel.is-current .trend-cta').click();
+          await p.locator('#authSheet').waitFor({state:'visible'});
+          await p.locator('#authSheetRegister').click();
+          await p.locator('#signupSheet').waitFor({state:'visible'});
+          await p.locator('#authSheet').waitFor({state:'hidden'});
+          await p.locator('#signupPassword').fill('Very-Strong-Pass-2027!');
+          await p.waitForTimeout(280);
+          await assertLayout(`${lang} ${theme} signup modal ${width}`);
+          await p.locator('#signupSheetClose').click();
+          await p.locator('#signupSheet').waitFor({state:'hidden'});
         }
         // Guest profile sign-in page uses the same card surface.
         await p.goto(origin+`/?theme=${theme}&view=profile`);

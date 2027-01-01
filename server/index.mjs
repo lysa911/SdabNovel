@@ -12,6 +12,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const derive = promisify(scrypt);
 const DAY = 86400000;
 const COOKIE = 'sdab_session';
+const OAUTH_COOKIE = 'sdab_oauth_state';
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
+const PERSON_NAME_MAX = 80;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
 const AUTH_STATES = new Set(['sdabnovel-saved','sdabnovel-progress','sdabnovel-player','sdabnovel-days','sdabnovel-goal','sdabnovel-name','sdabnovel-cover','sdabnovel-avatar','sdabnovel-bio','sdabnovel-top4','sdabnovel-bookmarks','sdabnovel-recent-opened','sdabnovel-recent','sdabnovel-reader','sdabnovel-lang']);
@@ -20,6 +25,35 @@ const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
 const fail = (status,message) => Object.assign(new Error(message),{status});
 const assert = (condition,status,message) => { if (!condition) throw fail(status,message); };
 const jsonFile = path => JSON.parse(readFileSync(path,'utf8'));
+const publicUser = user => user ? {id:user.id,email:user.email,firstName:user.first_name??null,lastName:user.last_name??null} : null;
+function parsePersonName(value){
+  if(value===undefined||value===null) return null;
+  assert(typeof value==='string',400,'Invalid name');
+  const cleaned=value.trim().replace(/\s+/g,' ');
+  assert(cleaned.length<=PERSON_NAME_MAX && !/[\u0000-\u001f\u007f]/.test(cleaned),400,'Invalid name');
+  return cleaned||null;
+}
+function oauthPersonName(value){
+  if(typeof value!=='string') return null;
+  const cleaned=value.trim().replace(/\s+/g,' ').replace(/[\u0000-\u001f\u007f]/g,'');
+  return cleaned?cleaned.slice(0,PERSON_NAME_MAX):null;
+}
+function safeNextPath(value){
+  if(typeof value!=='string'||!value||value.length>512) return '/';
+  if(!value.startsWith('/')||value.startsWith('//')||value.startsWith('/\\')) return '/';
+  if(/[\\\u0000-\u001f\u007f]/.test(value)) return '/';
+  try{
+    const parsed=new URL(value,'https://sdabnovel.invalid');
+    if(parsed.origin!=='https://sdabnovel.invalid'||!parsed.pathname.startsWith('/')) return '/';
+    return parsed.pathname+parsed.search;
+  }catch{return '/';}
+}
+function withAuthError(next,code){
+  const url=new URL(safeNextPath(next),'https://sdabnovel.invalid');
+  url.searchParams.set('auth','google');
+  url.searchParams.set('authError',code);
+  return url.pathname+url.search;
+}
 
 function safeFile(base, relative) {
   if (typeof relative !== 'string' || !relative || relative.includes('\\') || relative.includes('\0')) return null;
@@ -116,7 +150,7 @@ function body(req,limit=1024*1024) {
   });
 }
 
-export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},paymentOptions={}}={}) {
+export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},paymentOptions={},googleOptions={}}={}) {
   let normalizedOrigin=null;
   if(origin){
     const u=new URL(origin);
@@ -126,14 +160,23 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
   }else if(production){
     throw Error('Production requires an HTTPS APP_ORIGIN');
   }
+  const googleClientId=typeof googleOptions.clientId==='string'?googleOptions.clientId.trim():(process.env.GOOGLE_CLIENT_ID||'').trim();
+  const googleClientSecret=typeof googleOptions.clientSecret==='string'?googleOptions.clientSecret.trim():(process.env.GOOGLE_CLIENT_SECRET||'').trim();
+  const googleConfigured=!!(googleClientId&&googleClientSecret);
+  const googleFetch=typeof googleOptions.fetch==='function'?googleOptions.fetch:(...args)=>fetch(...args);
+  const googleAuthEndpoint=googleOptions.authEndpoint||GOOGLE_AUTH_URL;
+  const googleTokenEndpoint=googleOptions.tokenEndpoint||GOOGLE_TOKEN_URL;
+  const googleUserinfoEndpoint=googleOptions.userinfoEndpoint||GOOGLE_USERINFO_URL;
   const local=loadCatalog(mediaDir);
   const cms=createCMS(cmsOptions);
   if(dbPath!==':memory:')mkdirSync(dirname(resolve(dbPath)),{recursive:true,mode:0o700});
   const db=new DatabaseSync(dbPath);
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,email TEXT UNIQUE NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,created INTEGER NOT NULL,first_name TEXT,last_name TEXT);
     CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,expires INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS sessions_exp ON sessions(expires);
+    CREATE TABLE IF NOT EXISTS oauth_accounts(provider TEXT NOT NULL,provider_user_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,email TEXT,created INTEGER NOT NULL,PRIMARY KEY(provider,provider_user_id));
+    CREATE INDEX IF NOT EXISTS oauth_accounts_user ON oauth_accounts(user_id);
     CREATE TABLE IF NOT EXISTS user_state(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(user_id,key));
     CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),slug TEXT NOT NULL,text TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS comments_slug ON comments(slug,created);
@@ -143,6 +186,9 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     CREATE TRIGGER IF NOT EXISTS account_recovery_audit_no_update BEFORE UPDATE ON account_recovery_audit BEGIN SELECT RAISE(ABORT, 'Append-only audit'); END;
     CREATE TRIGGER IF NOT EXISTS account_recovery_audit_no_delete BEFORE DELETE ON account_recovery_audit BEGIN SELECT RAISE(ABORT, 'Append-only audit'); END;
   `);
+  const userColumns=db.prepare('PRAGMA table_info(users)').all().map(c=>c.name);
+  if(!userColumns.includes('first_name')) db.exec('ALTER TABLE users ADD COLUMN first_name TEXT');
+  if(!userColumns.includes('last_name')) db.exec('ALTER TABLE users ADD COLUMN last_name TEXT');
   const wallet=createWallet(db,{...paymentOptions,production});
   const defaultSalt=randomBytes(16).toString('hex');
   const limits=new Map();
@@ -153,12 +199,21 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     let x=limits.get(key);if(!x||x.until<=now){x={n:0,until:now+window};limits.set(key,x)}
     assert(++x.n<=n,429,'Too many requests. Try again later.');
   };
-  const cookie=(res,token,maxAge)=>res.setHeader('Set-Cookie',COOKIE+'='+token+'; Path=/; HttpOnly; SameSite=Lax'+(maxAge===null?'':'; Max-Age='+maxAge)+(production?'; Secure':''));
-  const tokenOf=req=>(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'';
+  const cookieString=(name,value,maxAge)=>name+'='+value+'; Path=/; HttpOnly; SameSite=Lax'+(maxAge===null?'':'; Max-Age='+maxAge)+(production?'; Secure':'');
+  const appendCookie=(res,value)=>{
+    const existing=res.getHeader('Set-Cookie');
+    if(!existing)res.setHeader('Set-Cookie',value);
+    else res.setHeader('Set-Cookie',Array.isArray(existing)?[...existing,value]:[String(existing),value]);
+  };
+  const cookie=(res,token,maxAge)=>appendCookie(res,cookieString(COOKIE,token,maxAge));
+  const cookieOf=(req,name)=>(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||'';
+  const tokenOf=req=>cookieOf(req,COOKIE);
+  const googleRedirectUri=req=>googleOptions.redirectUri||((normalizedOrigin||((production?'https':'http')+'://'+(req.headers.host||'localhost')))+'/api/auth/google/callback');
+  const redirect=(res,location)=>{res.writeHead(302,{'Location':location,'Cache-Control':'no-store'});res.end();};
   const getUser=req=>{
     const token=tokenOf(req);
     if(!/^[a-f0-9]{64}$/.test(token))return null;
-    return db.prepare('SELECT u.id,u.email FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?').get(sha(token),Date.now())||null;
+    return publicUser(db.prepare('SELECT u.id,u.email,u.first_name,u.last_name FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?').get(sha(token),Date.now()));
   };
   const requireUser=req=>{const u=getUser(req);assert(u,401,'Sign in first');return u};
   const state=id=>Object.fromEntries(db.prepare('SELECT key,value FROM user_state WHERE user_id=?').all(id).map(x=>[x.key,x.value]));
@@ -219,7 +274,8 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy',csp);
     try{
-      const {pathname}=new URL(req.url,'http://localhost');
+      const parsedUrl=new URL(req.url,'http://localhost');
+      const {pathname}=parsedUrl;
       const method=req.method;
       if(!pathname.startsWith('/api/')){
         assert(['GET','HEAD'].includes(method),405,'Method not allowed');
@@ -239,6 +295,133 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         return send(res,200,wallet.handleWebhook(raw,req.headers));
       }
       if(!['GET','HEAD'].includes(method))verifyOrigin(req);
+      if(pathname==='/api/auth/google/start'&&method==='GET'){
+        limiter('oauth-start:'+clientIp(req),30,15*60000);
+        const next=safeNextPath(parsedUrl.searchParams.get('next'));
+        const remember=parsedUrl.searchParams.get('remember')!=='0';
+        if(!googleConfigured)return redirect(res,withAuthError(next,'not_configured'));
+        const state=randomBytes(24).toString('base64url');
+        const verifier=randomBytes(32).toString('base64url');
+        const challenge=createHash('sha256').update(verifier).digest('base64url');
+        const payload=Buffer.from(JSON.stringify({state,next,verifier,remember}),'utf8').toString('base64url');
+        appendCookie(res,cookieString(OAUTH_COOKIE,payload,600));
+        const target=new URL(googleAuthEndpoint);
+        target.searchParams.set('client_id',googleClientId);
+        target.searchParams.set('redirect_uri',googleRedirectUri(req));
+        target.searchParams.set('response_type','code');
+        target.searchParams.set('scope','openid email profile');
+        target.searchParams.set('state',state);
+        target.searchParams.set('code_challenge',challenge);
+        target.searchParams.set('code_challenge_method','S256');
+        target.searchParams.set('prompt','select_account');
+        target.searchParams.set('access_type','online');
+        return redirect(res,target.toString());
+      }
+      if(pathname==='/api/auth/google/callback'&&method==='GET'){
+        const stateParam=parsedUrl.searchParams.get('state')||'';
+        const code=parsedUrl.searchParams.get('code')||'';
+        const oauthError=parsedUrl.searchParams.get('error')||'';
+        let payload=null;
+        const rawState=cookieOf(req,OAUTH_COOKIE);
+        if(rawState&&rawState.length<=2048&&/^[A-Za-z0-9_-]+$/.test(rawState)){
+          try{
+            const parsed=JSON.parse(Buffer.from(rawState,'base64url').toString('utf8'));
+            if(plain(parsed))payload=parsed;
+          }catch{}
+        }
+        const next=safeNextPath(payload&&payload.next);
+        const finish=errorCode=>{
+          appendCookie(res,cookieString(OAUTH_COOKIE,'',0));
+          return redirect(res,errorCode?withAuthError(next,errorCode):next);
+        };
+        try{limiter('oauth-callback:'+clientIp(req),60,15*60000);}catch{return finish('unavailable');}
+        if(!googleConfigured)return finish('not_configured');
+        if(oauthError)return finish(oauthError==='access_denied'?'access_denied':'oauth_failed');
+        const expected=typeof payload?.state==='string'?payload.state:'';
+        const verifier=typeof payload?.verifier==='string'?payload.verifier:'';
+        const stateOk=!!(expected&&stateParam&&expected.length===stateParam.length&&timingSafeEqual(Buffer.from(expected),Buffer.from(stateParam)));
+        if(!stateOk||verifier.length<40||verifier.length>128)return finish('invalid_state');
+        if(!code||code.length>4096)return finish('oauth_failed');
+        let profile=null;
+        try{
+          const tokenRes=await googleFetch(googleTokenEndpoint,{
+            method:'POST',
+            headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
+            body:new URLSearchParams({
+              code,
+              client_id:googleClientId,
+              client_secret:googleClientSecret,
+              redirect_uri:googleRedirectUri(req),
+              grant_type:'authorization_code',
+              code_verifier:verifier
+            }).toString(),
+            signal:AbortSignal.timeout(10000)
+          });
+          if(!tokenRes.ok)return finish('oauth_failed');
+          const tokenData=await tokenRes.json().catch(()=>null);
+          const accessToken=tokenData&&typeof tokenData.access_token==='string'?tokenData.access_token:'';
+          if(!accessToken||accessToken.length>4096)return finish('oauth_failed');
+          const userRes=await googleFetch(googleUserinfoEndpoint,{
+            method:'GET',
+            headers:{Authorization:'Bearer '+accessToken,'Accept':'application/json'},
+            signal:AbortSignal.timeout(10000)
+          });
+          if(!userRes.ok)return finish('oauth_failed');
+          profile=await userRes.json().catch(()=>null);
+        }catch(error){
+          console.error('[google-oauth]',error?.name||'request failed');
+          return finish('unavailable');
+        }
+        const sub=profile&&typeof profile.sub==='string'?profile.sub.trim():'';
+        const rawEmail=profile&&typeof profile.email==='string'?profile.email.trim().toLowerCase():'';
+        const verified=!!profile&&(profile.email_verified===true||profile.email_verified==='true');
+        if(!sub||sub.length>255||!rawEmail||rawEmail.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail))return finish('oauth_failed');
+        if(!verified)return finish('email_unverified');
+        const given=oauthPersonName(profile.given_name);
+        const family=oauthPersonName(profile.family_name);
+        let userId='';
+        try{
+          const linked=db.prepare('SELECT user_id FROM oauth_accounts WHERE provider=? AND provider_user_id=?').get('google',sub);
+          if(linked){
+            userId=linked.user_id;
+            if(given)db.prepare("UPDATE users SET first_name=COALESCE(NULLIF(first_name,''),?) WHERE id=?").run(given,userId);
+            if(family)db.prepare("UPDATE users SET last_name=COALESCE(NULLIF(last_name,''),?) WHERE id=?").run(family,userId);
+            db.prepare('UPDATE oauth_accounts SET email=? WHERE provider=? AND provider_user_id=? AND (email IS NULL OR email<>?)').run(rawEmail,'google',sub,rawEmail);
+          }else{
+            const existing=db.prepare('SELECT id FROM users WHERE email=?').get(rawEmail);
+            if(existing){
+              userId=existing.id;
+              const other=db.prepare('SELECT provider_user_id FROM oauth_accounts WHERE provider=? AND user_id=?').get('google',userId);
+              if(other&&other.provider_user_id!==sub)return finish('oauth_failed');
+              db.exec('BEGIN');
+              try{
+                if(!other)db.prepare('INSERT INTO oauth_accounts(provider,provider_user_id,user_id,email,created) VALUES(?,?,?,?,?)').run('google',sub,userId,rawEmail,Date.now());
+                if(given)db.prepare("UPDATE users SET first_name=COALESCE(NULLIF(first_name,''),?) WHERE id=?").run(given,userId);
+                if(family)db.prepare("UPDATE users SET last_name=COALESCE(NULLIF(last_name,''),?) WHERE id=?").run(family,userId);
+                db.exec('COMMIT');
+              }catch(e){db.exec('ROLLBACK');throw e;}
+            }else{
+              const newId=randomUUID();
+              const salt=randomBytes(16).toString('hex');
+              const hash=createHash('sha512').update(randomBytes(32)).digest('hex');
+              db.exec('BEGIN');
+              try{
+                db.prepare('INSERT INTO users(id,email,salt,hash,created,first_name,last_name) VALUES(?,?,?,?,?,?,?)').run(newId,rawEmail,salt,hash,Date.now(),given,family);
+                db.prepare('INSERT INTO oauth_accounts(provider,provider_user_id,user_id,email,created) VALUES(?,?,?,?,?)').run('google',sub,newId,rawEmail,Date.now());
+                db.exec('COMMIT');
+              }catch(e){db.exec('ROLLBACK');throw e;}
+              userId=newId;
+            }
+          }
+          const account=db.prepare('SELECT id FROM users WHERE id=?').get(userId);
+          if(!account)return finish('oauth_failed');
+          signIn(res,userId,payload?.remember!==false);
+          return finish(null);
+        }catch(error){
+          console.error('[google-oauth]',error?.message||'account failed');
+          return finish('oauth_failed');
+        }
+      }
       if(pathname==='/api/subscription/orders'&&method==='POST'){
         const user=requireUser(req);limiter('sub-order:'+user.id,10,60000);
         const data=req.headers['content-type']?await body(req,1024):{};
@@ -301,26 +484,27 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         return send(res,200,{books:[...catalog.values()].map(b=>({...b,listens:counts[b.slug]||0,rating:ratings[b.slug]?.average??null,ratingCount:ratings[b.slug]?.count||0}))});
       }
       if(pathname==='/api/session'&&['GET','POST'].includes(method)){
-        const user=getUser(req);return send(res,200,{user,state:user?state(user.id):{}});
+        const user=getUser(req);return send(res,200,{user,state:user?state(user.id):{},google:googleConfigured});
       }
       if(['/api/auth/register','/api/auth/login'].includes(pathname)&&method==='POST'){
         const ip=clientIp(req);limiter('auth-ip:'+ip,30,15*60000);
-        const {email:raw,password,remember}=await body(req,8192);
+        const {email:raw,password,remember,firstName:rawFirst,lastName:rawLast}=await body(req,8192);
         const email=typeof raw==='string'?raw.trim().toLowerCase():'';
         assert(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&typeof password==='string'&&password.length<=128&&password.length>=12,400,'Enter an email and a password of 12–128 characters');
         limiter('auth-email:'+email,10,15*60000);
         if(pathname.endsWith('register')){
+          const firstName=parsePersonName(rawFirst),lastName=parsePersonName(rawLast);
           assert(!db.prepare('SELECT id FROM users WHERE email=?').get(email),409,'Account already exists. Sign in instead.');
           const salt=randomBytes(16).toString('hex'),hash=(await derive(password,salt,64)).toString('hex'),id=randomUUID();
-          try{db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run(id,email,salt,hash,Date.now())}catch(e){if(String(e.message).includes('UNIQUE'))throw fail(409,'Account already exists. Sign in instead.');throw e}
-          signIn(res,id,remember!==false);return send(res,201,{user:{id,email}});
+          try{db.prepare('INSERT INTO users(id,email,salt,hash,created,first_name,last_name) VALUES(?,?,?,?,?,?,?)').run(id,email,salt,hash,Date.now(),firstName,lastName)}catch(e){if(String(e.message).includes('UNIQUE'))throw fail(409,'Account already exists. Sign in instead.');throw e}
+          signIn(res,id,remember!==false);return send(res,201,{user:{id,email,firstName,lastName}});
         }
         const user=db.prepare('SELECT * FROM users WHERE email=?').get(email);
         const hash=await derive(password,user?.salt||defaultSalt,64);
         assert(user&&timingSafeEqual(hash,Buffer.from(user.hash,'hex')),401,'Incorrect email or password');
         // Rotate the current session on login.
         const old=tokenOf(req);if(old)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(old));
-        signIn(res,user.id,remember!==false);return send(res,200,{user:{id:user.id,email:user.email}});
+        signIn(res,user.id,remember!==false);return send(res,200,{user:publicUser(user)});
       }
       if(pathname==='/api/auth/logout'&&method==='POST'){
         const token=tokenOf(req);if(token)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(token));

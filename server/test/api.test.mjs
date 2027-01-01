@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createApp } from '../index.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -97,6 +98,187 @@ test('remember me: unchecked keeps a browser-session cookie',async t=>{
   const persistent=await c.call('/api/auth/login',{method:'POST',data:creds});
   assert.equal(persistent.status,200);assert.match(persistent.headers.get('set-cookie'),/Max-Age=2592000/);
 });
+test('sign-up names are validated, stored and returned; google status defaults off',async t=>{
+  const app=await listen({dbPath:':memory:'});
+  t.after(()=>app.close());
+  const c=client(app.origin);
+  const guest=await c.call('/api/session');
+  assert.equal(guest.data.google,false);
+  assert.equal(guest.data.user,null);
+  const named={email:'named@example.test',password:'named-password-12345',firstName:'  Lina  ',lastName:' Sok '};
+  const created=await c.call('/api/auth/register',{method:'POST',data:named});
+  assert.equal(created.status,201);
+  assert.deepEqual(created.data.user,{id:created.data.user.id,email:named.email,firstName:'Lina',lastName:'Sok'});
+  const session=await c.call('/api/session');
+  assert.equal(session.data.user.firstName,'Lina');
+  assert.equal(session.data.user.lastName,'Sok');
+  const login=await client(app.origin).call('/api/auth/login',{method:'POST',data:{email:named.email,password:named.password}});
+  assert.equal(login.status,200);
+  assert.equal(login.data.user.firstName,'Lina');
+  assert.equal(login.data.user.lastName,'Sok');
+  assert.equal((await client(app.origin).call('/api/auth/register',{method:'POST',data:{...named,email:'long@example.test',firstName:'x'.repeat(81)}})).status,400);
+  assert.equal((await client(app.origin).call('/api/auth/register',{method:'POST',data:{...named,email:'bad@example.test',firstName:42}})).status,400);
+  const legacy=await client(app.origin).call('/api/auth/register',{method:'POST',data:{email:'legacy@example.test',password:'legacy-password-12345'}});
+  assert.equal(legacy.status,201);
+  assert.equal(legacy.data.user.firstName,null);
+  assert.equal(legacy.data.user.lastName,null);
+});
+function cookieJar(res){
+  const raw=typeof res.headers.getSetCookie==='function'?res.headers.getSetCookie():[res.headers.get('set-cookie')||''];
+  return raw.filter(Boolean);
+}
+async function googleStart(origin,{next='/',remember=true}={}){
+  const url=origin+'/api/auth/google/start?next='+encodeURIComponent(next)+(remember?'':'&remember=0');
+  const res=await fetch(url,{redirect:'manual'});
+  const cookies=cookieJar(res);
+  const location=res.headers.get('location')||'';
+  const stateCookie=(cookies.find(c=>c.startsWith('sdab_oauth_state='))||'').split(';')[0];
+  let state='';
+  try{ state=location?new URL(location,origin).searchParams.get('state')||'':''; }catch{}
+  return {res,cookies,location,stateCookie,state};
+}
+async function googleCallback(origin,{state,cookie,code='test-code',error}={}){
+  const params=new URLSearchParams();
+  if(code)params.set('code',code);
+  if(state)params.set('state',state);
+  if(error)params.set('error',error);
+  const res=await fetch(origin+'/api/auth/google/callback?'+params.toString(),{redirect:'manual',headers:cookie?{Cookie:cookie}:{}});
+  return {res,cookies:cookieJar(res),location:res.headers.get('location')||''};
+}
+test('google oauth unconfigured explains the state and sanitizes next',async t=>{
+  const app=await listen({dbPath:':memory:'});
+  t.after(()=>app.close());
+  const start=await googleStart(app.origin,{next:'/?view=profile'});
+  assert.equal(start.res.status,302);
+  assert.equal(start.location,'/?view=profile&auth=google&authError=not_configured');
+  const hostile=await googleStart(app.origin,{next:'//evil.example/steal'});
+  assert.equal(hostile.res.status,302);
+  assert.equal(hostile.location,'/?auth=google&authError=not_configured');
+  assert.equal(hostile.location.includes('evil.example'),false);
+  const callback=await googleCallback(app.origin,{state:'abc',cookie:'sdab_oauth_state=x',code:'c'});
+  assert.equal(callback.res.status,302);
+  assert.equal(callback.location,'/?auth=google&authError=not_configured');
+});
+test('google oauth configured flow validates state/PKCE, links accounts and handles failures',async t=>{
+  const calls=[];
+  let profile={sub:'google-sub-1',email:'Google.Reader@Example.Test',email_verified:true,given_name:'Google',family_name:'Reader'};
+  let tokenResponse={ok:true,json:async()=>({access_token:'mock-access-token'})};
+  const googleFetch=async(url,options={})=>{
+    calls.push({url:String(url),options});
+    if(String(url).includes('/token'))return tokenResponse;
+    if(String(url).includes('/userinfo'))return {ok:true,json:async()=>profile};
+    throw Error('Unexpected Google endpoint '+url);
+  };
+  const app=await listen({dbPath:':memory:',googleOptions:{
+    clientId:'google-client-id',clientSecret:'google-client-secret',
+    authEndpoint:'https://accounts.google.test/o/oauth2/v2/auth',
+    tokenEndpoint:'https://oauth2.googleapis.test/token',
+    userinfoEndpoint:'https://openidconnect.google.test/v1/userinfo',
+    fetch:googleFetch
+  }});
+  t.after(()=>app.close());
+  const guest=await client(app.origin).call('/api/session');
+  assert.equal(guest.data.google,true);
+  // Start: redirects to Google with PKCE + state and an HttpOnly state cookie.
+  const start=await googleStart(app.origin,{next:'/?view=profile',remember:false});
+  assert.equal(start.res.status,302);
+  const authUrl=new URL(start.location);
+  assert.equal(authUrl.origin+authUrl.pathname,'https://accounts.google.test/o/oauth2/v2/auth');
+  assert.equal(authUrl.searchParams.get('client_id'),'google-client-id');
+  assert.equal(authUrl.searchParams.get('response_type'),'code');
+  assert.equal(authUrl.searchParams.get('scope'),'openid email profile');
+  assert.equal(authUrl.searchParams.get('code_challenge_method'),'S256');
+  assert.equal(authUrl.searchParams.get('redirect_uri'),app.origin+'/api/auth/google/callback');
+  assert.match(authUrl.searchParams.get('state'),/^[A-Za-z0-9_-]{20,}$/);
+  assert.match(start.cookies.find(c=>c.startsWith('sdab_oauth_state=')),/HttpOnly/);
+  assert.match(start.cookies.find(c=>c.startsWith('sdab_oauth_state=')),/Max-Age=600/);
+  // State mismatch is rejected before any token exchange.
+  const beforeCalls=calls.length;
+  const mismatch=await googleCallback(app.origin,{state:'wrong-state',cookie:start.stateCookie,code:'c'});
+  assert.equal(mismatch.res.status,302);
+  assert.equal(mismatch.location,'/?view=profile&auth=google&authError=invalid_state');
+  assert.equal(calls.length,beforeCalls);
+  assert.ok(mismatch.cookies.some(c=>c.startsWith('sdab_oauth_state=;')&&/Max-Age=0/.test(c)),'state cookie cleared');
+  assert.equal(mismatch.cookies.some(c=>c.startsWith('sdab_session=')),false);
+  // Access denied from Google.
+  const denied=await googleCallback(app.origin,{state:start.state,cookie:start.stateCookie,error:'access_denied'});
+  assert.equal(denied.location,'/?view=profile&auth=google&authError=access_denied');
+  // Valid callback creates a session and account with names.
+  const ok=await googleCallback(app.origin,{state:start.state,cookie:start.stateCookie,code:'auth-code'});
+  assert.equal(ok.res.status,302);
+  assert.equal(ok.location,'/?view=profile');
+  const sessionCookie=(ok.cookies.find(c=>c.startsWith('sdab_session='))||'').split(';')[0];
+  assert.ok(sessionCookie,'session cookie set');
+  const sessionSetCookie=ok.cookies.find(c=>c.startsWith('sdab_session='))||'';
+  assert.match(sessionSetCookie,/HttpOnly/);
+  assert.match(sessionSetCookie,/SameSite=Lax/);
+  assert.doesNotMatch(sessionSetCookie,/Max-Age=/,'remember=0 keeps browser-session cookie');
+  assert.ok(ok.cookies.some(c=>c.startsWith('sdab_oauth_state=;')&&/Max-Age=0/.test(c)));
+  const tokenCall=calls.find(c=>c.url.includes('/token'));
+  assert.ok(tokenCall,'token endpoint called');
+  const tokenBody=new URLSearchParams(tokenCall.options.body);
+  assert.equal(tokenBody.get('code'),'auth-code');
+  assert.equal(tokenBody.get('client_id'),'google-client-id');
+  assert.equal(tokenBody.get('client_secret'),'google-client-secret');
+  assert.equal(tokenBody.get('grant_type'),'authorization_code');
+  assert.equal(tokenBody.get('redirect_uri'),app.origin+'/api/auth/google/callback');
+  assert.equal(createHash('sha256').update(tokenBody.get('code_verifier')).digest('base64url'),authUrl.searchParams.get('code_challenge'));
+  const userCall=calls.find(c=>c.url.includes('/userinfo'));
+  assert.equal(userCall.options.headers.Authorization,'Bearer mock-access-token');
+  const sess=await fetch(app.origin+'/api/session',{headers:{Cookie:sessionCookie}}).then(r=>r.json());
+  assert.equal(sess.user.email,'google.reader@example.test');
+  assert.equal(sess.user.firstName,'Google');
+  assert.equal(sess.user.lastName,'Reader');
+  const firstUserId=sess.user.id;
+  // Same Google subject signs into the same account.
+  const again=await googleStart(app.origin,{next:'/'});
+  const againRes=await googleCallback(app.origin,{state:again.state,cookie:again.stateCookie,code:'auth-code-2'});
+  const againSession=(againRes.cookies.find(c=>c.startsWith('sdab_session='))||'').split(';')[0];
+  const sessAgain=await fetch(app.origin+'/api/session',{headers:{Cookie:againSession}}).then(r=>r.json());
+  assert.equal(sessAgain.user.id,firstUserId);
+  // Existing password account is linked by verified email without duplicating users.
+  const c=client(app.origin);
+  const register=await c.call('/api/auth/register',{method:'POST',data:{email:'link@example.test',password:'link-password-12345',firstName:'Existing'}});
+  assert.equal(register.status,201);
+  const linkId=register.data.user.id;
+  profile={sub:'google-sub-link',email:'link@example.test',email_verified:true,given_name:'Linked',family_name:'Family'};
+  const linkStart=await googleStart(app.origin,{next:'/'});
+  const linkRes=await googleCallback(app.origin,{state:linkStart.state,cookie:linkStart.stateCookie,code:'link-code'});
+  assert.equal(linkRes.location,'/');
+  const linkSession=(linkRes.cookies.find(c=>c.startsWith('sdab_session='))||'').split(';')[0];
+  const linked=await fetch(app.origin+'/api/session',{headers:{Cookie:linkSession}}).then(r=>r.json());
+  assert.equal(linked.user.id,linkId);
+  assert.equal(linked.user.firstName,'Existing','existing profile name preserved');
+  assert.equal(linked.user.lastName,'Family','missing profile name filled from Google');
+  // Unverified Google email is rejected and creates no session.
+  profile={sub:'google-sub-unverified',email:'unverified@example.test',email_verified:false};
+  const badStart=await googleStart(app.origin,{next:'/'});
+  const badRes=await googleCallback(app.origin,{state:badStart.state,cookie:badStart.stateCookie,code:'bad-code'});
+  assert.equal(badRes.location,'/?auth=google&authError=email_unverified');
+  assert.equal(badRes.cookies.some(c=>c.startsWith('sdab_session=')),false);
+  // Hostile next values never leave the origin.
+  profile={sub:'google-sub-evil',email:'evil@example.test',email_verified:true,given_name:'Safe',family_name:'Redirect'};
+  const evilStart=await googleStart(app.origin,{next:'//evil.example/path'});
+  const evilRes=await googleCallback(app.origin,{state:evilStart.state,cookie:evilStart.stateCookie,code:'evil-code'});
+  assert.equal(evilRes.location,'/');
+  // Upstream failure returns a safe error redirect.
+  tokenResponse={ok:false,json:async()=>({error:'invalid_grant'})};
+  const failStart=await googleStart(app.origin,{next:'/'});
+  const failRes=await googleCallback(app.origin,{state:failStart.state,cookie:failStart.stateCookie,code:'fail-code'});
+  assert.equal(failRes.location,'/?auth=google&authError=oauth_failed');
+});
+test('google oauth network failure reports unavailable',async t=>{
+  const app=await listen({dbPath:':memory:',googleOptions:{
+    clientId:'google-client-id',clientSecret:'google-client-secret',
+    authEndpoint:'https://accounts.google.test/o/oauth2/v2/auth',
+    tokenEndpoint:'https://oauth2.googleapis.test/token',
+    fetch:async()=>{throw new Error('offline');}
+  }});
+  t.after(()=>app.close());
+  const start=await googleStart(app.origin,{next:'/'});
+  const res=await googleCallback(app.origin,{state:start.state,cookie:start.stateCookie,code:'c'});
+  assert.equal(res.location,'/?auth=google&authError=unavailable');
+});
 test('production requires HTTPS origin',()=>assert.throws(()=>createApp({production:true,origin:'http://example.test',dbPath:':memory:'}),/HTTPS/));
 test('frontend shell and module served, server implementation not exposed',async t=>{
   const app=await listen({dbPath:':memory:'});
@@ -128,5 +310,7 @@ test('coin wallet UI is removed while the original logo asset and sign-in brandi
   assert.equal(/coin/i.test(js),false);
   const sw=(await c.call('/sw.js')).data.toString();
   assert.match(sw,/assets\/icons\/sdab-mark\.svg/);
-  assert.match(sw,/sdabnovel-v312/);
+  assert.match(sw,/sdabnovel-v313/);
+  assert.ok(html.includes('id="authSheet"')&&html.includes('id="signupSheet"'),'distinct sign-in and sign-up dialogs exist');
+  for(const id of ['authSheetGoogle','signupSheetGoogle','signinGoogle'])assert.ok(html.includes('id="'+id+'"'),id+' Google option exists');
 });

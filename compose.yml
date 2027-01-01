@@ -74,6 +74,8 @@ services:
       KHQRPAY_WEBHOOK_SECRET: ${KHQRPAY_WEBHOOK_SECRET:-}
       KHQRPAY_BASE_URL: ${KHQRPAY_BASE_URL:-https://khqrpay.dev}
       KHQRPAY_STORE_ID: ${KHQRPAY_STORE_ID:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - app-data:/data
       - media-data:/media

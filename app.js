@@ -1,6 +1,6 @@
 import { createClient } from "./api-client.mjs";
 import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
-const APP_VERSION = "v312";
+const APP_VERSION = "v313";
 const backend = await createClient();
 const appStorage = backend.storage;
 setStorageAdapter(appStorage);
@@ -1746,6 +1746,7 @@ const signinPassword = document.getElementById("signinPassword");
 const signinRemember = document.getElementById("signinRemember");
 const signinSubmit = document.getElementById("signinSubmit");
 const registerSubmit = document.getElementById("registerSubmit");
+const signinGoogle = document.getElementById("signinGoogle");
 const authSheet = document.getElementById("authSheet");
 const authSheetCard = document.getElementById("authSheetCard");
 const authSheetClose = document.getElementById("authSheetClose");
@@ -1756,12 +1757,34 @@ const authSheetRemember = document.getElementById("authSheetRemember");
 const authSheetError = document.getElementById("authSheetError");
 const authSheetSubmit = document.getElementById("authSheetSubmit");
 const authSheetRegister = document.getElementById("authSheetRegister");
+const authSheetGoogle = document.getElementById("authSheetGoogle");
+const signupSheet = document.getElementById("signupSheet");
+const signupSheetCard = document.getElementById("signupSheetCard");
+const signupSheetClose = document.getElementById("signupSheetClose");
+const signupForm = document.getElementById("signupForm");
+const signupFirstName = document.getElementById("signupFirstName");
+const signupLastName = document.getElementById("signupLastName");
+const signupEmail = document.getElementById("signupEmail");
+const signupPassword = document.getElementById("signupPassword");
+const signupSheetPwToggle = document.getElementById("signupSheetPwToggle");
+const signupSheetError = document.getElementById("signupSheetError");
+const signupSheetSubmit = document.getElementById("signupSheetSubmit");
+const signupSheetSignin = document.getElementById("signupSheetSignin");
+const signupSheetGoogle = document.getElementById("signupSheetGoogle");
+const signupSheetStrength = document.getElementById("signupSheetStrength");
+const signupSheetStrengthFill = document.getElementById("signupSheetStrengthFill");
+const signupSheetStrengthText = document.getElementById("signupSheetStrengthText");
 const libEmail = document.getElementById("libEmail");
 const libNameEl = document.getElementById("libName");
 const libSignOut = document.getElementById("libSignOut");
 const AUTH_PENDING_KEY = "sdabnovel-pending-play";
 const AUTH_PENDING_TTL = 5 * 60 * 1000;
+const GOOGLE_MODE_KEY = "sdabnovel-google-mode";
 let pendingPlayIntent = null;
+let authIntentSlug = null;
+let authRememberChoice = true;
+let authModalOpener = null;
+let authSwitchGuard = false;
 function readAccount(){ return backend.user; }
 function hasSession(){ return !!backend.user; }
 function paintProfileGate(opts){
@@ -1796,7 +1819,7 @@ function syncAuthLinks(){
   document.querySelectorAll("[data-auth-forgot]").forEach(a => a.setAttribute("href", href));
 }
 function syncAuthEyeLabels(){
-  [["signinPwToggle", "signinPassword"], ["authSheetPwToggle", "authSheetPassword"]].forEach(([btnId, inputId]) => {
+  [["signinPwToggle", "signinPassword"], ["authSheetPwToggle", "authSheetPassword"], ["signupSheetPwToggle", "signupPassword"]].forEach(([btnId, inputId]) => {
     const btn = document.getElementById(btnId);
     const input = document.getElementById(inputId);
     if (!btn) return;
@@ -1808,19 +1831,21 @@ function syncAuthEyeLabels(){
   });
 }
 function refreshAuthErrors(){
-  [signinError, authSheetError].forEach(el => {
+  [signinError, authSheetError, signupSheetError].forEach(el => {
     if (el && !el.hidden && el.__authError) el.textContent = T(el.__authError.key, el.__authError.params, el.__authError.fallback);
   });
 }
 function paintAuthNotes(slug){
-  const text = authFreeNote(slug);
-  const profileNote = document.getElementById("signinFreeNote");
-  const sheetNote = document.getElementById("authSheetFreeNote");
-  if (profileNote) profileNote.textContent = text;
-  if (sheetNote) sheetNote.textContent = text;
+  if (slug !== undefined) authIntentSlug = slug || null;
+  const profileText = authFreeNote(null);
+  const modalText = authFreeNote(authIntentSlug);
+  document.querySelectorAll("[data-auth-free-note]").forEach(el => {
+    el.textContent = el.getAttribute("data-auth-free-note") === "profile" ? profileText : modalText;
+  });
   syncAuthLinks();
   syncAuthEyeLabels();
   refreshAuthErrors();
+  paintSignupStrength();
 }
 function showAuthError(el, key, params, fallback){
   if (!el) return;
@@ -1838,10 +1863,63 @@ function authErrorDetail(error){
   const raw = error && error.message ? String(error.message) : "";
   if (/already exists/i.test(raw)) return { key: "auth.accountExists", fallback: "Account already exists. Sign in instead." };
   if (/incorrect email or password/i.test(raw)) return { key: "auth.invalidCredentials", fallback: "Incorrect email or password" };
+  if (/invalid name/i.test(raw)) return { key: "auth.nameTooLong", fallback: "Name must be 80 characters or fewer." };
   if (/12\s*[–-]\s*128|enter an email/i.test(raw)) return { key: "auth.validation", fallback: "Enter an email and a password of 12–128 characters" };
   if (/too many/i.test(raw)) return { key: "errors.tooMany", fallback: "Too many requests. Try again later." };
   if (/unavailable|network|failed to fetch/i.test(raw)) return { key: "auth.serviceUnavailable", fallback: "The account service is unavailable. Please reconnect and reload." };
   return { key: "errors.generic", fallback: "Something went wrong. Please try again." };
+}
+const GOOGLE_ERROR_MAP = {
+  not_configured: ["auth.googleNotConfigured", "Google sign-in isn't configured yet. Please continue with email."],
+  access_denied: ["auth.googleDenied", "Google sign-in was cancelled."],
+  invalid_state: ["auth.googleInvalidState", "Your Google sign-in session expired. Please try again."],
+  email_unverified: ["auth.googleEmailUnverified", "Your Google email isn't verified. Please use email sign-up instead."],
+  unavailable: ["auth.googleUnavailable", "Google sign-in is temporarily unavailable. Please try again or use email."]
+};
+function googleErrorDetail(code){
+  const entry = GOOGLE_ERROR_MAP[code];
+  if (entry) return { key: entry[0], fallback: entry[1] };
+  return { key: "auth.googleFailed", fallback: "We couldn't sign you in with Google. Please try again." };
+}
+const STRENGTH_KEYS = [
+  null,
+  ["auth.passwordWeak", "Weak"],
+  ["auth.passwordFair", "Fair"],
+  ["auth.passwordGood", "Good"],
+  ["auth.passwordStrong", "Strong"]
+];
+function passwordStrengthScore(value){
+  if (!value) return 0;
+  if (value.length < 12) return 1;
+  let variety = 0;
+  if (/[a-z]/.test(value)) variety++;
+  if (/[A-Z]/.test(value)) variety++;
+  if (/\d/.test(value)) variety++;
+  if (/[^A-Za-z0-9]/.test(value)) variety++;
+  if (variety <= 1) return 1;
+  if (value.length >= 16 && variety >= 3) return 4;
+  if (variety >= 3) return 3;
+  return 2;
+}
+function paintSignupStrength(){
+  if (!signupSheetStrength || !signupPassword) return;
+  const score = passwordStrengthScore(signupPassword.value);
+  signupSheetStrength.dataset.score = String(score);
+  signupSheetStrength.setAttribute("aria-valuenow", String(score * 25));
+  if (signupSheetStrengthFill) signupSheetStrengthFill.style.setProperty("inline-size", (score * 25) + "%");
+  if (signupSheetStrengthText){
+    const entry = score > 0 ? STRENGTH_KEYS[score] : null;
+    if (entry){
+      const label = T(entry[0], undefined, entry[1]);
+      signupSheetStrengthText.textContent = label;
+      signupSheetStrengthText.hidden = false;
+      signupSheetStrength.setAttribute("aria-valuetext", label);
+    } else {
+      signupSheetStrengthText.textContent = "";
+      signupSheetStrengthText.hidden = true;
+      signupSheetStrength.removeAttribute("aria-valuetext");
+    }
+  }
 }
 function bindPasswordToggle(btnId, inputId){
   const btn = document.getElementById(btnId);
@@ -1853,60 +1931,11 @@ function bindPasswordToggle(btnId, inputId){
     input.focus({ preventScroll: true });
   });
 }
-function initAuthForm({ form, emailEl, passwordEl, rememberEl, errorEl, registerBtn, modal }){
-  if (!form) return;
-  form.addEventListener("submit", async e => {
-    e.preventDefault();
-    showAuthError(errorEl, null);
-    const email = emailEl ? emailEl.value.trim() : "";
-    const password = passwordEl ? passwordEl.value : "";
-    if (!email){ showAuthError(errorEl, "auth.emailRequired", undefined, "Enter your email address."); emailEl?.focus(); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254){ showAuthError(errorEl, "auth.invalidEmail", undefined, "Enter a valid email address."); emailEl?.focus(); return; }
-    if (password.length < 12 || password.length > 128){ showAuthError(errorEl, "auth.passwordLength", undefined, "Password must be 12–128 characters."); passwordEl?.focus(); return; }
-    if (!backend.connected){ showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
-    const register = !!(e.submitter && registerBtn && e.submitter.id === registerBtn.id);
-    const remember = rememberEl ? rememberEl.checked : true;
-    const buttons = form.querySelectorAll('button[type="submit"]');
-    buttons.forEach(b => { b.disabled = true; });
-    try {
-      await backend.signIn(email, password, register, remember);
-      if (modal && pendingPlayIntent){
-        try { sessionStorage.setItem(AUTH_PENDING_KEY, JSON.stringify({ ...pendingPlayIntent, ts: Date.now() })); } catch {}
-      }
-      location.reload();
-    } catch (error) {
-      const detail = authErrorDetail(error);
-      showAuthError(errorEl, detail.key, undefined, detail.fallback);
-      buttons.forEach(b => { b.disabled = false; });
-    }
-  });
+function savePendingPlay(intent){
+  if (!intent) return;
+  try { sessionStorage.setItem(AUTH_PENDING_KEY, JSON.stringify({ ...intent, ts: Date.now() })); } catch {}
 }
-function openAuthSheet(opener, intent){
-  if (!authSheet) return;
-  pendingPlayIntent = intent || null;
-  if (authSheetForm) authSheetForm.reset();
-  if (authSheetEmail) authSheetEmail.value = "";
-  if (authSheetPassword){ authSheetPassword.value = ""; authSheetPassword.type = "password"; }
-  if (authSheetRemember) authSheetRemember.checked = true;
-  showAuthError(authSheetError, null);
-  paintAuthNotes(intent && intent.slug ? intent.slug : null);
-  openSheet(authSheet, opener instanceof HTMLElement ? opener : null);
-  requestAnimationFrame(() => { if (authSheetEmail) authSheetEmail.focus({ preventScroll: true }); });
-}
-function closeAuthSheet(){
-  if (!authSheet || !authSheet.open) return;
-  pendingPlayIntent = null;
-  animateClose(authSheet);
-}
-function ensurePlaybackAuth(intent, opener){
-  if (backend.user) return true;
-  const next = intent || { action: "play", slug: "lantern-at-dawn", chNo: 1, resume: true, openPlayer: true };
-  openAuthSheet(opener instanceof HTMLElement ? opener : (document.activeElement instanceof HTMLElement ? document.activeElement : null), next);
-  return false;
-}
-function takePendingPlay(){
-  let raw = null;
-  try { raw = sessionStorage.getItem(AUTH_PENDING_KEY); sessionStorage.removeItem(AUTH_PENDING_KEY); } catch {}
+function parsePendingPlay(raw){
   if (!raw) return null;
   try {
     const intent = JSON.parse(raw);
@@ -1916,6 +1945,224 @@ function takePendingPlay(){
     if (!chapterMedia(intent.slug).length) return null;
     return intent;
   } catch { return null; }
+}
+function peekPendingPlay(){
+  let raw = null;
+  try { raw = sessionStorage.getItem(AUTH_PENDING_KEY); } catch {}
+  return parsePendingPlay(raw);
+}
+function takePendingPlay(){
+  let raw = null;
+  try { raw = sessionStorage.getItem(AUTH_PENDING_KEY); sessionStorage.removeItem(AUTH_PENDING_KEY); } catch {}
+  return parsePendingPlay(raw);
+}
+function validateSigninEmail(email, errorEl, emailEl){
+  if (!email){ showAuthError(errorEl, "auth.emailRequired", undefined, "Enter your email address."); emailEl?.focus(); return false; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254){ showAuthError(errorEl, "auth.invalidEmail", undefined, "Enter a valid email address."); emailEl?.focus(); return false; }
+  return true;
+}
+function validatePasswordLength(password, errorEl, passwordEl){
+  if (password.length < 12 || password.length > 128){ showAuthError(errorEl, "auth.passwordLength", undefined, "Password must be 12–128 characters."); passwordEl?.focus(); return false; }
+  return true;
+}
+function setAuthControlsDisabled(controls, disabled){
+  controls.forEach(el => { if (el) el.disabled = disabled; });
+}
+function initSigninForm({ form, emailEl, passwordEl, rememberEl, errorEl, modal, googleBtn }){
+  if (!form) return;
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    showAuthError(errorEl, null);
+    const email = emailEl ? emailEl.value.trim() : "";
+    const password = passwordEl ? passwordEl.value : "";
+    if (!validateSigninEmail(email, errorEl, emailEl)) return;
+    if (!validatePasswordLength(password, errorEl, passwordEl)) return;
+    if (!backend.connected){ showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
+    const remember = rememberEl ? rememberEl.checked : authRememberChoice;
+    authRememberChoice = remember;
+    const controls = [...form.querySelectorAll("button"), googleBtn].filter(Boolean);
+    setAuthControlsDisabled(controls, true);
+    try {
+      await backend.signIn(email, password, false, remember);
+      if (modal && pendingPlayIntent) savePendingPlay(pendingPlayIntent);
+      location.reload();
+    } catch (error) {
+      const detail = authErrorDetail(error);
+      showAuthError(errorEl, detail.key, undefined, detail.fallback);
+      setAuthControlsDisabled(controls, false);
+    }
+  });
+}
+function initSignupForm(){
+  if (!signupForm) return;
+  signupForm.addEventListener("submit", async e => {
+    e.preventDefault();
+    showAuthError(signupSheetError, null);
+    const firstName = signupFirstName ? signupFirstName.value.trim().replace(/\s+/g, " ") : "";
+    const lastName = signupLastName ? signupLastName.value.trim().replace(/\s+/g, " ") : "";
+    const email = signupEmail ? signupEmail.value.trim() : "";
+    const password = signupPassword ? signupPassword.value : "";
+    if (!firstName){ showAuthError(signupSheetError, "auth.firstNameRequired", undefined, "Enter your first name."); signupFirstName?.focus(); return; }
+    if (!lastName){ showAuthError(signupSheetError, "auth.lastNameRequired", undefined, "Enter your last name."); signupLastName?.focus(); return; }
+    if (firstName.length > 80 || lastName.length > 80){
+      showAuthError(signupSheetError, "auth.nameTooLong", undefined, "Name must be 80 characters or fewer.");
+      (firstName.length > 80 ? signupFirstName : signupLastName)?.focus();
+      return;
+    }
+    if (!validateSigninEmail(email, signupSheetError, signupEmail)) return;
+    if (!validatePasswordLength(password, signupSheetError, signupPassword)) return;
+    if (!backend.connected){ showAuthError(signupSheetError, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
+    const controls = [...signupForm.querySelectorAll("button"), signupSheetGoogle].filter(Boolean);
+    setAuthControlsDisabled(controls, true);
+    try {
+      await backend.signUp({ firstName, lastName, email, password, remember: authRememberChoice });
+      if (pendingPlayIntent) savePendingPlay(pendingPlayIntent);
+      location.reload();
+    } catch (error) {
+      const detail = authErrorDetail(error);
+      showAuthError(signupSheetError, detail.key, undefined, detail.fallback);
+      setAuthControlsDisabled(controls, false);
+    }
+  });
+}
+function currentAuthNext(){
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete("auth");
+    u.searchParams.delete("authError");
+    return u.pathname + u.search;
+  } catch { return location.pathname || "/"; }
+}
+function bindGoogleButton(btn, { mode, errorEl, modal, getRemember }){
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    showAuthError(errorEl, null);
+    if (!backend.connected){ showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
+    if (!backend.googleConfigured){ showAuthError(errorEl, "auth.googleNotConfigured", undefined, "Google sign-in isn't configured yet. Please continue with email."); return; }
+    if (modal && pendingPlayIntent) savePendingPlay(pendingPlayIntent);
+    try { sessionStorage.setItem(GOOGLE_MODE_KEY, mode || "signin"); } catch {}
+    const params = new URLSearchParams({ next: currentAuthNext() });
+    const remember = getRemember ? !!getRemember() : true;
+    if (!remember) params.set("remember", "0");
+    location.assign("/api/auth/google/start?" + params.toString());
+  });
+}
+function openAuthSheet(opener, intent, opts = {}){
+  if (!authSheet) return;
+  const switching = !!opts.switch;
+  if (!switching){
+    pendingPlayIntent = intent || null;
+    authIntentSlug = intent && intent.slug ? intent.slug : null;
+    authModalOpener = opener instanceof HTMLElement ? opener : null;
+    authRememberChoice = true;
+    if (authSheetForm) authSheetForm.reset();
+    if (authSheetEmail) authSheetEmail.value = "";
+    if (authSheetPassword){ authSheetPassword.value = ""; authSheetPassword.type = "password"; }
+    if (authSheetRemember) authSheetRemember.checked = true;
+    showAuthError(authSheetError, null);
+  } else {
+    if (authSheetPassword) authSheetPassword.type = "password";
+    if (authSheetRemember) authSheetRemember.checked = authRememberChoice;
+    showAuthError(authSheetError, null);
+    if (authSheetEmail && signupEmail && signupEmail.value) authSheetEmail.value = signupEmail.value.trim();
+  }
+  if (signupSheet && signupSheet.open){
+    authSwitchGuard = true;
+    closeSheet(signupSheet);
+  }
+  paintAuthNotes();
+  openSheet(authSheet, authModalOpener || (opener instanceof HTMLElement ? opener : null));
+  authSwitchGuard = false;
+  requestAnimationFrame(() => { if (authSheetEmail) authSheetEmail.focus({ preventScroll: true }); });
+}
+function openSignupSheet(opener, opts = {}){
+  if (!signupSheet) return;
+  const switching = !!opts.switch;
+  if (!switching){
+    authModalOpener = opener instanceof HTMLElement ? opener : null;
+    if (signupForm) signupForm.reset();
+    if (signupFirstName) signupFirstName.value = "";
+    if (signupLastName) signupLastName.value = "";
+    if (signupEmail) signupEmail.value = "";
+    if (signupPassword){ signupPassword.value = ""; signupPassword.type = "password"; }
+    showAuthError(signupSheetError, null);
+  } else {
+    if (signupPassword) signupPassword.type = "password";
+    if (authSheetRemember) authRememberChoice = authSheetRemember.checked;
+    showAuthError(signupSheetError, null);
+    if (signupEmail && authSheetEmail && authSheetEmail.value) signupEmail.value = authSheetEmail.value.trim();
+  }
+  if (authSheet && authSheet.open){
+    authSwitchGuard = true;
+    closeSheet(authSheet);
+  }
+  paintAuthNotes();
+  paintSignupStrength();
+  openSheet(signupSheet, authModalOpener || (opener instanceof HTMLElement ? opener : null));
+  authSwitchGuard = false;
+  requestAnimationFrame(() => {
+    if (signupFirstName) signupFirstName.focus({ preventScroll: true });
+    else if (signupEmail) signupEmail.focus({ preventScroll: true });
+  });
+}
+function authDialogOpen(){
+  return !!((authSheet && authSheet.open) || (signupSheet && signupSheet.open));
+}
+function dismissAuthDialog(dialog){
+  if (!dialog || !dialog.open) return;
+  animateClose(dialog);
+}
+function closeAuthSheet(){ dismissAuthDialog(authSheet); }
+function onAuthDialogClosed(){
+  if (authSwitchGuard || authDialogOpen()) return;
+  pendingPlayIntent = null;
+  authIntentSlug = null;
+  authModalOpener = null;
+  showAuthError(authSheetError, null);
+  showAuthError(signupSheetError, null);
+}
+function readAuthReturn(){
+  const params = new URLSearchParams(location.search);
+  if (params.get("auth") !== "google") return null;
+  const code = params.get("authError") || "";
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete("auth");
+    u.searchParams.delete("authError");
+    history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
+  } catch {}
+  return { error: code };
+}
+function handleAuthReturn(info){
+  let mode = "";
+  try { mode = sessionStorage.getItem(GOOGLE_MODE_KEY) || ""; sessionStorage.removeItem(GOOGLE_MODE_KEY); } catch {}
+  if (backend.user) return;
+  const pending = peekPendingPlay();
+  pendingPlayIntent = pending;
+  authIntentSlug = pending && pending.slug ? pending.slug : null;
+  const detail = googleErrorDetail(info && info.error ? info.error : "");
+  if (pending){
+    openAuthSheet(null, pending);
+    showAuthError(authSheetError, detail.key, undefined, detail.fallback);
+    return;
+  }
+  if (mode === "signup"){
+    openSignupSheet(null);
+    showAuthError(signupSheetError, detail.key, undefined, detail.fallback);
+    return;
+  }
+  if (currentView === "profile" && profileSignin && !profileSignin.hidden){
+    showAuthError(signinError, detail.key, undefined, detail.fallback);
+    return;
+  }
+  openAuthSheet(null, null);
+  showAuthError(authSheetError, detail.key, undefined, detail.fallback);
+}
+function ensurePlaybackAuth(intent, opener){
+  if (backend.user) return true;
+  const next = intent || { action: "play", slug: "lantern-at-dawn", chNo: 1, resume: true, openPlayer: true };
+  openAuthSheet(opener instanceof HTMLElement ? opener : (document.activeElement instanceof HTMLElement ? document.activeElement : null), next);
+  return false;
 }
 function resumePendingPlay(){
   if (!backend.user) return;
@@ -1939,20 +2186,44 @@ async function signOutProfile(){
   catch(error){showToast(T("auth.signOutFailed", { message: error.message }, "Could not sign out: " + error.message));libSignOut.disabled=false;}
 }
 if (signinForm){
-  initAuthForm({ form: signinForm, emailEl: signinEmail, passwordEl: signinPassword, rememberEl: signinRemember, errorEl: signinError, registerBtn: registerSubmit, modal: false });
+  initSigninForm({ form: signinForm, emailEl: signinEmail, passwordEl: signinPassword, rememberEl: signinRemember, errorEl: signinError, modal: false, googleBtn: signinGoogle });
   libSignOut?.addEventListener("click", signOutProfile);
   paintProfileGate();
 }
 if (authSheetForm){
-  initAuthForm({ form: authSheetForm, emailEl: authSheetEmail, passwordEl: authSheetPassword, rememberEl: authSheetRemember, errorEl: authSheetError, registerBtn: authSheetRegister, modal: true });
-  authSheetClose?.addEventListener("click", closeAuthSheet);
-  authSheet.addEventListener("cancel", e => { e.preventDefault(); closeAuthSheet(); });
-  authSheet.addEventListener("click", e => { if (e.target === authSheet) closeAuthSheet(); });
-  authSheet.addEventListener("close", () => { pendingPlayIntent = null; showAuthError(authSheetError, null); });
+  initSigninForm({ form: authSheetForm, emailEl: authSheetEmail, passwordEl: authSheetPassword, rememberEl: authSheetRemember, errorEl: authSheetError, modal: true, googleBtn: authSheetGoogle });
+  authSheetClose?.addEventListener("click", () => dismissAuthDialog(authSheet));
+  authSheet.addEventListener("cancel", e => { e.preventDefault(); dismissAuthDialog(authSheet); });
+  authSheet.addEventListener("click", e => { if (e.target === authSheet) dismissAuthDialog(authSheet); });
+  authSheet.addEventListener("close", onAuthDialogClosed);
+}
+if (signupForm){
+  initSignupForm();
+  signupSheetClose?.addEventListener("click", () => dismissAuthDialog(signupSheet));
+  signupSheet?.addEventListener("cancel", e => { e.preventDefault(); dismissAuthDialog(signupSheet); });
+  signupSheet?.addEventListener("click", e => { if (e.target === signupSheet) dismissAuthDialog(signupSheet); });
+  signupSheet?.addEventListener("close", onAuthDialogClosed);
 }
 bindPasswordToggle("signinPwToggle", "signinPassword");
 bindPasswordToggle("authSheetPwToggle", "authSheetPassword");
+bindPasswordToggle("signupSheetPwToggle", "signupPassword");
+signupPassword?.addEventListener("input", paintSignupStrength);
+authSheetRemember?.addEventListener("change", () => { authRememberChoice = authSheetRemember.checked; });
+signinRemember?.addEventListener("change", () => { authRememberChoice = signinRemember.checked; });
+bindGoogleButton(signinGoogle, { mode: "signin", errorEl: signinError, modal: false, getRemember: () => signinRemember ? signinRemember.checked : true });
+bindGoogleButton(authSheetGoogle, { mode: "signin", errorEl: authSheetError, modal: true, getRemember: () => authSheetRemember ? authSheetRemember.checked : true });
+bindGoogleButton(signupSheetGoogle, { mode: "signup", errorEl: signupSheetError, modal: true, getRemember: () => authRememberChoice });
+registerSubmit?.addEventListener("click", () => {
+  pendingPlayIntent = null;
+  authIntentSlug = null;
+  openSignupSheet(registerSubmit);
+});
+authSheetRegister?.addEventListener("click", () => openSignupSheet(authSheetRegister, { switch: true }));
+signupSheetSignin?.addEventListener("click", () => openAuthSheet(signupSheetSignin, null, { switch: true }));
 paintAuthNotes();
+if (backend.user){
+  try { sessionStorage.removeItem(GOOGLE_MODE_KEY); } catch {}
+}
 function renderLibrary(){
   const grid = document.getElementById("libraryGrid");
   paintLibUser();
@@ -7265,6 +7536,8 @@ const bootView = new URLSearchParams(location.search).get("view");
 setView(VIEW_TITLES.hasOwnProperty(bootView) ? bootView : "home");
 booted = true;
 syncViewUrl(currentView, true);
+const bootAuthReturn = readAuthReturn();
+if (bootAuthReturn) handleAuthReturn(bootAuthReturn);
 // deep link: ?book=slug opens that details sheet once; the URL is cleaned
 // before the sheet pushes its own history entry, so back → clean home
 const deepBook = new URLSearchParams(location.search).get("book");

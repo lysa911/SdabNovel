@@ -21,6 +21,7 @@ test('client account state is isolated from guest state and confirmed across ses
  t.after(async()=>{globalThis.fetch=fetchOrig;globalThis.window=previous.window;globalThis.localStorage=previous.localStorage;await new Promise(r=>server.close(r));});
  const before=await createClient();
  assert.equal(before.connected,true);
+ assert.equal(before.googleConfigured,false);
  assert.equal(before.storage.getItem('sdabnovel-saved'),'["pride-and-prejudice"]');
  await before.signIn('sync@example.test','correct-password-123',true);
  const signed=await createClient();

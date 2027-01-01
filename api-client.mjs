@@ -17,9 +17,10 @@ async function request(path,{method='GET',data,keepalive=false,timeout=10000}={}
 export async function createClient(){
   const [catalogResult,sessionResult]=await Promise.allSettled([request('/api/catalog',{timeout:4000}),request('/api/session',{method:'POST',data:{},timeout:4000})]);
   const books=catalogResult.status==='fulfilled'?catalogResult.value.books:[];
-  const session=sessionResult.status==='fulfilled'?sessionResult.value:{user:null,state:{}};
+  const session=sessionResult.status==='fulfilled'?sessionResult.value:{user:null,state:{},google:false};
   const connected=catalogResult.status==='fulfilled'&&sessionResult.status==='fulfilled';
   const user=session.user;
+  const googleConfigured=session.google===true;
   const values=new Map(Object.entries(session.state||{}));
   const dirty=new Map();
   let timer=null,flight=null,retry=0,closed=false;
@@ -64,8 +65,10 @@ export async function createClient(){
   window.addEventListener('pagehide',()=>{void flush().catch(()=>{});});
   return {
     user,connected,books:Array.isArray(books)?books:[],storage,
+    googleConfigured,
     request,flush,
     async signIn(email,password,register=false,remember=true){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password,remember:remember!==false}});},
+    async signUp({firstName='',lastName='',email='',password='',remember=true}={}){return request('/api/auth/register',{method:'POST',data:{firstName,lastName,email,password,remember:remember!==false}});},
     async signOut(){await flush();await request('/api/auth/logout',{method:'POST',data:{}});closed=true;clearTimeout(timer);},
     async getSubscription(){return request('/api/subscription');},
     async createSubscriptionOrder(data={}){return request('/api/subscription/orders',{method:'POST',data,timeout:70000});},
