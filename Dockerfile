@@ -1,6 +1,6 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
-COPY --chown=node:node package.json index.html demo.html app.js api-client.mjs styles.css sw.js manifest.webmanifest ./
+COPY --chown=node:node package.json index.html demo.html app.js api-client.mjs styles.css sw.js manifest.webmanifest terms.html privacy.html refund.html support.html ./
 COPY --chown=node:node assets ./assets
 COPY --chown=node:node server ./server
 COPY --chown=node:node scripts ./scripts
