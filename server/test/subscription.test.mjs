@@ -178,7 +178,7 @@ test('UTC calendar month math clamps month-end including leap years', () => {
   );
 });
 
-test('production and staging require a live key; disabled mode returns 503 for orders and retires top-ups', async t => {
+test('production and staging require a live key; disabled mode returns 503 for orders and retires coin wallet/purchase routes', async t => {
   assert.throws(
     () =>
       createApp({
@@ -250,14 +250,10 @@ test('production and staging require a live key; disabled mode returns 503 for o
   assert.equal(sub.body.eligibleBooks.length, 1);
   assert.equal(sub.body.eligibleBooks[0].slug, 'lantern-at-dawn');
 
-  const wallet = (await c('/api/wallet')).body;
-  assert.equal(wallet.paymentsEnabled, false);
-  assert.equal(wallet.paymentMode, 'disabled');
-  assert.equal(wallet.balance, 0);
-  assert.deepEqual(wallet.packages, []);
-  assert.equal('orders' in wallet, false);
+  assert.equal((await c('/api/wallet')).status, 404);
+  assert.equal((await c('/api/purchases', { method: 'POST', data: {} })).status, 404);
 
-  // Disabled checkout is 503; retired top-up, legacy webhook, and claim routes are gone.
+  // Disabled checkout is 503; retired top-up, coin wallet, purchase, legacy webhook, and claim routes are gone.
   assert.equal((await c('/api/subscription/orders', { method: 'POST', data: {} })).status, 503);
   assert.equal(
     (await c('/api/subscription/orders/00000000-0000-4000-8000-000000000000/sandbox-settle', { method: 'POST', data: {} })).status,
@@ -274,10 +270,11 @@ test('production and staging require a live key; disabled mode returns 503 for o
   });
   assert.equal(unsignedHook.status, 400);
   assert.equal((await guest('/api/subscription')).body.subscription.status, 'none');
-  assert.equal((await c('/api/wallet')).body.balance, 0);
+  assert.equal((await c('/api/wallet')).status, 404);
+  assert.equal((await c('/api/purchases', { method: 'POST', data: { slug: 'premium-novel', chapter: 2, expectedPrice: 60 } })).status, 404);
 });
 
-test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcript gating, early renewal, expiry, and coin preservation', async t => {
+test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcript gating, early renewal, and expiry', async t => {
   const cms = await startCms();
   let fakeNow = Date.UTC(2025, 0, 31, 10, 0, 0); // Jan 31, 2025
   const provider = createKhqrProvider(() => fakeNow);
@@ -313,47 +310,52 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
     201
   );
 
-  // Give user A permanent coins and a permanent purchase of chapter 2 BEFORE any subscription.
-  const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  const userAId = db.prepare("SELECT id FROM users WHERE email='sub-a@example.test'").get().id;
-  db.prepare('INSERT INTO wallets(user_id,balance) VALUES(?,500)').run(userAId);
-  db.prepare("INSERT INTO wallet_ledger VALUES('l-seed',?,500,500,'topup','payment:seed-1',?)").run(userAId, fakeNow);
-  db.close();
-
-  const buyCh2 = await a('/api/purchases', { method: 'POST', data: { slug: 'premium-novel', chapter: 2, expectedPrice: 60 } });
-  assert.equal(buyCh2.status, 200);
-  assert.equal(buyCh2.body.balance, 440);
-
-  // Wallet & subscription snapshot before subscribing.
-  const walletBefore = (await a('/api/wallet')).body;
-  assert.equal(walletBefore.paymentMode, 'khqrpay');
-  assert.equal(walletBefore.paymentsEnabled, true);
-  assert.equal(walletBefore.balance, 440);
-  assert.deepEqual(walletBefore.packages, []);
-  assert.equal('orders' in walletBefore, false);
-  assert.equal(walletBefore.subscription.status, 'none');
-  assert.equal(walletBefore.subscriptionPlan.amountCents, 200);
-  assert.equal(walletBefore.subscriptionPlan.priceUsd, '2.00');
-  assert.equal(walletBefore.subscriptionPlan.currency, 'USD');
-  assert.equal(walletBefore.subscriptionPlan.manualRenewal, true);
-  assert.equal(walletBefore.subscriptionPlan.eligibilitySummary.playableBookCount, 2);
-  assert.equal(walletBefore.subscriptionPlan.eligibilitySummary.paidChapterCount, 2);
-  assert.equal(walletBefore.subscriptionPlan.eligibleBooks.length, 2);
-  const premiumEligible = walletBefore.subscriptionPlan.eligibleBooks.find(x => x.slug === 'premium-novel');
+  // Subscription snapshot before subscribing: Monthly Pass only, no coin pricing fields.
+  const subBefore = (await a('/api/subscription')).body;
+  assert.equal(subBefore.paymentMode, 'khqrpay');
+  assert.equal(subBefore.paymentsEnabled, true);
+  assert.equal(subBefore.subscription.status, 'none');
+  assert.equal(subBefore.subscriptionPlan.amountCents, 200);
+  assert.equal(subBefore.subscriptionPlan.priceUsd, '2.00');
+  assert.equal(subBefore.subscriptionPlan.currency, 'USD');
+  assert.equal(subBefore.subscriptionPlan.manualRenewal, true);
+  assert.equal(subBefore.subscriptionPlan.eligibilitySummary.playableBookCount, 2);
+  assert.equal(subBefore.subscriptionPlan.eligibilitySummary.paidChapterCount, 2);
+  assert.equal(subBefore.subscriptionPlan.eligibleBooks.length, 2);
+  const premiumEligible = subBefore.subscriptionPlan.eligibleBooks.find(x => x.slug === 'premium-novel');
   assert.equal(premiumEligible.includedInPass, true);
-  assert.equal(premiumEligible.bookPrice, 100);
-  assert.equal(premiumEligible.minPaidChapterPrice, 60);
-  assert.equal(premiumEligible.maxPaidChapterPrice, 80);
-  assert.equal(walletBefore.subscriptionPlan.pricingPolicy.coinRate, '100 coins = $1.00 USD');
-  assert.equal(walletBefore.subscriptionPlan.pricingPolicy.passCoverage, 'all-playable-books');
-  assert.equal(walletBefore.subscriptionPlan.refundPolicy.revokesActivePass, true);
-  assert.equal(walletBefore.subscriptionPlan.refundPolicy.preservesCoinBalancesAndPermanentPurchases, true);
+  assert.equal(premiumEligible.chapterCount, 3);
+  assert.equal(premiumEligible.freeChapterCount, 1);
+  assert.equal(premiumEligible.paidChapterCount, 2);
+  assert.equal('bookPrice' in premiumEligible, false);
+  assert.equal('minPaidChapterPrice' in premiumEligible, false);
+  assert.equal('maxPaidChapterPrice' in premiumEligible, false);
+  assert.equal('bookPrice' in subBefore.subscriptionPlan, false);
+  assert.equal('minPaidChapterPrice' in subBefore.subscriptionPlan, false);
+  assert.equal('maxPaidChapterPrice' in subBefore.subscriptionPlan, false);
+  assert.equal('coinRate' in subBefore.subscriptionPlan.pricingPolicy, false);
+  assert.equal('permanentChapterUnlock' in subBefore.subscriptionPlan.pricingPolicy, false);
+  assert.equal('permanentNovelBundle' in subBefore.subscriptionPlan.pricingPolicy, false);
+  assert.equal(subBefore.subscriptionPlan.pricingPolicy.passCoverage, 'all-playable-books');
+  assert.equal(subBefore.subscriptionPlan.pricingPolicy.freeChaptersRemainFree, true);
+  assert.equal(subBefore.subscriptionPlan.refundPolicy.revokesActivePass, true);
+  assert.equal('preservesCoinBalancesAndPermanentPurchases' in subBefore.subscriptionPlan.refundPolicy, false);
+  assert.equal((await a('/api/wallet')).status, 404);
+  assert.equal(
+    (await a('/api/purchases', { method: 'POST', data: { slug: 'premium-novel', chapter: 2, expectedPrice: 60 } })).status,
+    404
+  );
+  const catalogBody = (await guest('/api/catalog')).body;
+  const catalogPremium = catalogBody.books.find(x => x.slug === 'premium-novel');
+  assert.deepEqual(catalogPremium.chapters.map(c => c.paid), [false, true, true]);
+  assert.equal(catalogPremium.chapters.some(c => 'price' in c), false);
+  assert.equal('bookPrice' in catalogPremium, false);
 
-  // Chapter 3 is locked before pass; free chapter 1 stays free for guests.
+  // Paid chapters are locked before any pass; free chapter 1 stays free for guests.
   assert.equal((await a('/api/media/premium-novel/3')).status, 402);
   assert.equal((await a('/api/media/premium-novel/3', { headers: { Range: 'bytes=2-6' } })).status, 402);
   assert.equal((await a('/api/text/premium-novel/3')).status, 402);
+  assert.equal((await a('/api/media/premium-novel/2')).status, 402);
   assert.equal((await guest('/api/media/premium-novel/1')).status, 200);
 
   // Reject unknown planId; enforce server price ($2.00 USD) against tampered body.
@@ -456,12 +458,12 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   assert.equal(accessActive.passActive, true);
   assert.equal(accessActive.passEligible, true);
   assert.equal(new Date(accessActive.passExpiresAt).toISOString(), '2025-02-28T10:00:00.000Z');
-  assert.equal(accessActive.bookPrice, 100);
+  assert.equal('bookPrice' in accessActive, false);
   assert.deepEqual(
     accessActive.chapters.map(c => ({ no: c.no, unlocked: c.unlocked, viaPass: c.viaPass })),
     [
       { no: 1, unlocked: true, viaPass: false },
-      { no: 2, unlocked: true, viaPass: false }, // permanently owned
+      { no: 2, unlocked: true, viaPass: true },
       { no: 3, unlocked: true, viaPass: true },
     ]
   );
@@ -474,12 +476,9 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   // User B still blocked from chapter 3.
   assert.equal((await b('/api/media/premium-novel/3')).status, 402);
 
-  // Coin wallet stays separate: balance and permanent purchase preserved, no top-up packages.
-  const walletAfter = (await a('/api/wallet')).body;
-  assert.equal(walletAfter.balance, 440);
-  assert.deepEqual(walletAfter.packages, []);
-  assert.equal(walletAfter.transactions.length, 2); // seeded topup + ch2 purchase only
-  assert.equal(walletAfter.subscription.status, 'active');
+  // Coin wallet and purchase routes remain removed while the pass is active.
+  assert.equal((await a('/api/wallet')).status, 404);
+  assert.equal((await a('/api/subscription')).body.subscription.status, 'active');
 
   // Early renewal on Feb 10, 2025 stacks from current expiry (Feb 28 10:00 -> Mar 28 10:00).
   fakeNow = Date.UTC(2025, 1, 10, 8, 0, 0);
@@ -503,7 +502,7 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
     '2025-03-28T10:00:00.000Z'
   );
 
-  // Advance past expiry (Mar 28, 2025 10:00:01Z): pass expires, chapter 3 locks, permanent chapter 2 stays open.
+  // Advance past expiry (Mar 28, 2025 10:00:01Z): pass expires and every paid chapter locks again.
   fakeNow = Date.UTC(2025, 2, 28, 10, 0, 1);
   const subExpired = (await a('/api/subscription')).body;
   assert.equal(subExpired.subscription.active, false);
@@ -511,8 +510,14 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   assert.equal((await a('/api/media/premium-novel/3')).status, 402);
   assert.equal((await a('/api/media/premium-novel/3', { headers: { Range: 'bytes=2-6' } })).status, 402);
   assert.equal((await a('/api/text/premium-novel/3')).status, 402);
-  assert.equal((await a('/api/media/premium-novel/2')).status, 200);
-  assert.equal((await a('/api/wallet')).body.balance, 440);
+  assert.equal((await a('/api/media/premium-novel/2')).status, 402);
+  const accessExpired = (await a('/api/books/premium-novel/access')).body;
+  assert.equal(accessExpired.passActive, false);
+  assert.deepEqual(accessExpired.chapters, [
+    { no: 1, unlocked: true, viaPass: false },
+    { no: 2, unlocked: false, viaPass: false },
+    { no: 3, unlocked: false, viaPass: false },
+  ]);
 
   // Renewal after expiry starts from now (Apr 5 12:00 -> May 5 12:00).
   fakeNow = Date.UTC(2025, 3, 5, 12, 0, 0);
@@ -565,13 +570,11 @@ test('leap-year late completion, refund CLI revocation, review flags order comma
     (await a('/api/auth/register', { method: 'POST', data: { email: 'manual-sub@example.test', password: 'strong-password-12345' } })).status,
     201
   );
-  const seed = new DatabaseSync(dbPath);
-  seed.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  const userId = seed.prepare('SELECT id FROM users').get().id;
-  seed.prepare('INSERT INTO wallets(user_id,balance) VALUES(?,300)').run(userId);
-  seed.prepare("INSERT INTO wallet_ledger VALUES('l-1',?,300,300,'topup','payment:seed-manual',1)").run(userId);
-  seed.close();
-  assert.equal((await a('/api/purchases', { method: 'POST', data: { slug: 'premium-novel', chapter: 2, expectedPrice: 60 } })).status, 200);
+  assert.equal((await a('/api/wallet')).status, 404);
+  assert.equal(
+    (await a('/api/purchases', { method: 'POST', data: { slug: 'premium-novel', chapter: 2, expectedPrice: 60 } })).status,
+    404
+  );
 
   const orderRes = await a('/api/subscription/orders', { method: 'POST', data: {} });
   assert.equal(orderRes.status, 201);
@@ -610,7 +613,7 @@ test('leap-year late completion, refund CLI revocation, review flags order comma
   assert.equal(lateOrder.status, 'paid');
   assert.equal(lateOrder.late, true);
 
-  // Refund CLI requires --confirm-refund and revokes the pass while preserving coins + permanent chapter 2.
+  // Refund CLI requires --confirm-refund and revokes the pass, locking every paid chapter.
   cliFails(['refund', order.orderId, 'ops-staff', 'Customer requested refund within 24h'], dbPath);
   const refundOut = runCli(
     ['refund', order.orderId, 'ops-staff', 'Customer requested refund within 24h', '--confirm-refund'],
@@ -624,8 +627,14 @@ test('leap-year late completion, refund CLI revocation, review flags order comma
 
   assert.equal((await a('/api/media/premium-novel/3')).status, 402);
   assert.equal((await a('/api/text/premium-novel/3')).status, 402);
-  assert.equal((await a('/api/media/premium-novel/2')).status, 200);
-  assert.equal((await a('/api/wallet')).body.balance, 240);
+  assert.equal((await a('/api/media/premium-novel/2')).status, 402);
+  assert.equal((await a('/api/wallet')).status, 404);
+  const entitlementDb = new DatabaseSync(dbPath);
+  try {
+    assert.equal(entitlementDb.prepare('SELECT COUNT(*) AS n FROM entitlements').get().n, 0);
+  } finally {
+    entitlementDb.close();
+  }
   assert.equal((await a(`/api/subscription/orders/${order.orderId}`)).body.status, 'refunded');
 
   const refundAgain = runCli(
@@ -646,6 +655,7 @@ test('leap-year late completion, refund CLI revocation, review flags order comma
   });
   assert.equal((await a('/api/subscription')).body.subscription.status, 'revoked');
   assert.equal((await a('/api/media/premium-novel/3')).status, 402);
+  assert.equal((await a('/api/media/premium-novel/2')).status, 402);
 
   // A second order: trigger an amount-mismatch flag, then resolve it via CLI.
   const order2Res = await a('/api/subscription/orders', { method: 'POST', data: {} });
@@ -759,6 +769,7 @@ test('legal/support and success pages, operator summary, and account recovery CL
     const html = await res.text();
     assert.match(html, new RegExp(needle));
     assert.equal(/<script\b/i.test(html), false, route + ' must not include scripts');
+    assert.equal(/coin/i.test(html), false, route + ' must not mention coins');
   }
 
   // iOS-inspired success page is served at the clean URL with absolute assets.
@@ -791,7 +802,9 @@ test('legal/support and success pages, operator summary, and account recovery CL
     (await c('/api/auth/register', { method: 'POST', data: { email: 'recover@example.test', password: 'strong-password-12345' } })).status,
     201
   );
-  assert.equal((await c('/api/wallet')).status, 200);
+  assert.equal((await c('/api/subscription')).status, 200);
+  assert.equal((await c('/api/wallet')).status, 404);
+  assert.equal((await c('/api/purchases', { method: 'POST', data: {} })).status, 404);
 
   // Operator summary CLI works read-only against the database.
   const summary = runCli(['summary'], dbPath);
@@ -828,12 +841,14 @@ test('legal/support and success pages, operator summary, and account recovery CL
   const resetResult = JSON.parse(resetOut);
   assert.equal(resetResult.ok, true);
   assert.equal(resetResult.sessionsRevoked, 1);
-  assert.equal((await c('/api/wallet')).status, 401);
+  assert.equal((await c('/api/subscription/orders/00000000-0000-4000-8000-000000000000')).status, 401);
 
   // Old password fails; new password signs in.
   assert.equal((await c('/api/auth/login', { method: 'POST', data: { email: 'recover@example.test', password: 'strong-password-12345' } })).status, 401);
   assert.equal((await c('/api/auth/login', { method: 'POST', data: { email: 'recover@example.test', password: 'brand-new-password-12345' } })).status, 200);
-  assert.equal((await c('/api/wallet')).status, 200);
+  assert.equal((await c('/api/subscription')).status, 200);
+  assert.equal((await c('/api/subscription/orders/00000000-0000-4000-8000-000000000000')).status, 404);
+  assert.equal((await c('/api/wallet')).status, 404);
 
   // Recovery audit recorded and append-only.
   const db = new DatabaseSync(dbPath);

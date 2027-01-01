@@ -36,32 +36,7 @@ const novel = {
   status: 'published',
 };
 
-function seedCoins(dbPath, userId, delta, ref) {
-  const db = new DatabaseSync(dbPath);
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  try {
-    const existing = db.prepare('SELECT balance FROM wallets WHERE user_id=?').get(userId);
-    const next = (existing?.balance ?? 0) + delta;
-    if (existing) {
-      db.prepare('UPDATE wallets SET balance=? WHERE user_id=?').run(next, userId);
-    } else {
-      db.prepare('INSERT INTO wallets(user_id,balance) VALUES(?,?)').run(userId, next);
-    }
-    db.prepare('INSERT INTO wallet_ledger VALUES(?,?,?,?,?,?,?)').run(
-      'seed-' + ref,
-      userId,
-      delta,
-      next,
-      'topup',
-      'payment:' + ref,
-      Date.now()
-    );
-  } finally {
-    db.close();
-  }
-}
-
-test('end-to-end CMS, coin wallet purchases, chapter/bundle access, range, restart, unpublish', async t => {
+test('end-to-end CMS, paid chapter gating, legacy entitlements, active Monthly Pass, range, restart, unpublish', async t => {
   let novels = [novel, { ...novel, id: 2, slug: 'draft-novel', status: 'draft' }];
   let chapters = [chapter(1, 0), chapter(2), chapter(3), { ...chapter(4), status: 'draft' }];
   const bytes = Buffer.from('0123456789');
@@ -101,7 +76,7 @@ test('end-to-end CMS, coin wallet purchases, chapter/bundle access, range, resta
       res.end(JSON.stringify({ data: rows }));
     })
   );
-  const tmp = mkdtempSync(join(tmpdir(), 'sdab-wallet-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'sdab-access-'));
   const dbPath = join(tmp, 'app.sqlite');
   const options = {
     dbPath,
@@ -119,14 +94,19 @@ test('end-to-end CMS, coin wallet purchases, chapter/bundle access, range, resta
   const guest = client(app.url);
   const register = (c, email) => c('/api/auth/register', { method: 'POST', data: { email, password: 'strong-password-12345' } });
   const regA = await register(a, 'a@example.test');
-  await register(b, 'b@example.test');
+  const regB = await register(b, 'b@example.test');
   assert.equal(regA.status, 201);
+  assert.equal(regB.status, 201);
   const userIdA = regA.body.user.id;
+  const userIdB = regB.body.user.id;
 
   let result = await guest('/api/catalog');
   let book = result.body.books.find(x => x.slug === novel.slug);
   assert.equal(book.chapters.length, 3);
-  assert.equal(book.chapters[1].price, 60);
+  assert.deepEqual(book.chapters.map(c => c.paid), [false, true, true]);
+  assert.equal(book.chapters.some(c => 'price' in c), false);
+  assert.equal('bookPrice' in book, false);
+  assert.equal('book_price' in book, false);
   assert.equal(book.coverUrl, '/api/covers/premium-novel');
   assert(!JSON.stringify(result.body).includes(uid));
   assert(!result.body.books.some(x => x.slug === 'draft-novel'));
@@ -137,55 +117,99 @@ test('end-to-end CMS, coin wallet purchases, chapter/bundle access, range, resta
   assert.equal((await a('/api/media/premium-novel/2', { headers: { Range: 'bytes=0-2' } })).status, 402);
   assert.equal((await a('/api/text/premium-novel/2')).status, 402);
   assert.equal((await a('/api/books/premium-novel/listens', { method: 'POST', data: { chapter: 2 } })).status, 402);
-  assert.equal((await guest('/api/wallet')).status, 401);
-  const walletEmpty = (await a('/api/wallet')).body;
-  assert.equal(walletEmpty.balance, 0);
-  assert.equal(walletEmpty.paymentMode, 'disabled');
-  assert.deepEqual(walletEmpty.packages, []);
-  assert.equal('orders' in walletEmpty, false);
 
-  const buy = (c, ch, expectedPrice) => c('/api/purchases', { method: 'POST', data: { slug: novel.slug, chapter: ch, expectedPrice } });
-  assert.equal((await buy(a, 2, 60)).status, 402);
-  assert.equal((await buy(a, 2, 0)).status, 409);
+  // Coin wallet and purchase APIs are removed; subscription snapshot has no coin pricing fields.
+  assert.equal((await guest('/api/wallet')).status, 404);
+  assert.equal((await a('/api/wallet')).status, 404);
+  assert.equal((await a('/api/purchases', { method: 'POST', data: { slug: novel.slug, chapter: 2, expectedPrice: 60 } })).status, 404);
+  const subEmpty = (await a('/api/subscription')).body;
+  assert.equal(subEmpty.paymentMode, 'disabled');
+  assert.equal(subEmpty.subscriptionPlan.eligibleBooks.some(x => 'bookPrice' in x || 'minPaidChapterPrice' in x || 'maxPaidChapterPrice' in x), false);
+  assert.equal('coinRate' in subEmpty.subscriptionPlan.pricingPolicy, false);
+  assert.equal('preservesCoinBalancesAndPermanentPurchases' in subEmpty.subscriptionPlan.refundPolicy, false);
 
-  // Seed 100 coins directly into the preserved coin wallet (top-up routes are retired).
-  seedCoins(dbPath, userIdA, 100, 'seed-a-1');
-  assert.equal((await a('/api/wallet')).body.balance, 100);
-  assert.equal((await b('/api/wallet')).body.balance, 0);
-  assert.equal((await a('/api/wallet')).body.transactions.length, 1);
+  const accessBefore = (await a('/api/books/premium-novel/access')).body;
+  assert.equal(accessBefore.passEligible, true);
+  assert.equal(accessBefore.passActive, false);
+  assert.equal(accessBefore.passExpiresAt, null);
+  assert.equal('bookOwned' in accessBefore, false);
+  assert.equal('bookPrice' in accessBefore, false);
+  assert.deepEqual(accessBefore.chapters, [
+    { no: 1, unlocked: true, viaPass: false },
+    { no: 2, unlocked: false, viaPass: false },
+    { no: 3, unlocked: false, viaPass: false },
+  ]);
 
-  // Two concurrent attempts for the same chapter plus one for the other chapter exceed the 100-coin balance.
-  const attempts = await Promise.all([buy(a, 2, 60), buy(a, 2, 60), buy(a, 3, 60)]);
-  assert.equal(attempts.filter(x => x.status === 402).length, 1);
-  assert.equal((await a('/api/wallet')).body.balance, 40);
-  const access = (await a('/api/books/premium-novel/access')).body;
-  const unlocked = access.chapters.find(c => c.no > 1 && c.unlocked).no;
-  const stream = await a('/api/media/premium-novel/' + unlocked, { headers: { Range: 'bytes=0-2' } });
-  assert.equal(stream.status, 206);
-  assert.equal(stream.body.toString(), '012');
-  assert.match(stream.headers.get('cache-control'), /no-store/);
-  assert.equal((await a('/api/text/premium-novel/' + unlocked)).body.text, 'Original licensed text');
-  assert.equal((await b('/api/media/premium-novel/' + unlocked)).status, 402);
+  // Legacy permanent entitlements stay read-only and are honored for prior purchasers.
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+  try {
+    db.prepare('INSERT INTO entitlements(user_id,slug,chapter,coins,created) VALUES(?,?,?,?,?)').run(userIdA, novel.slug, 2, 60, Date.now());
+    const accessLegacyChapter = (await a('/api/books/premium-novel/access')).body;
+    assert.equal(accessLegacyChapter.passActive, false);
+    assert.deepEqual(accessLegacyChapter.chapters, [
+      { no: 1, unlocked: true, viaPass: false },
+      { no: 2, unlocked: true, viaPass: false },
+      { no: 3, unlocked: false, viaPass: false },
+    ]);
+    assert.equal((await a('/api/media/premium-novel/2', { method: 'HEAD' })).status, 200);
+    const stream = await a('/api/media/premium-novel/2', { headers: { Range: 'bytes=0-2' } });
+    assert.equal(stream.status, 206);
+    assert.equal(stream.body.toString(), '012');
+    assert.match(stream.headers.get('cache-control'), /no-store/);
+    assert.equal((await a('/api/text/premium-novel/2')).body.text, 'Original licensed text');
+    assert.equal((await a('/api/books/premium-novel/listens', { method: 'POST', data: { chapter: 2 } })).status, 200);
+    assert.equal((await b('/api/media/premium-novel/2')).status, 402);
 
-  // Top up another 100 coins and permanently unlock the whole novel bundle.
-  seedCoins(dbPath, userIdA, 100, 'seed-a-2');
-  assert.equal((await a('/api/wallet')).body.balance, 140);
-  assert.equal((await buy(a, 0, 100)).body.balance, 40);
-  assert.equal((await buy(a, 0, 100)).body.alreadyOwned, true);
-  chapters = [...chapters.filter(c => c.number !== 4), chapter(4)];
-  assert.equal((await a('/api/media/premium-novel/4')).status, 200);
-  assert.equal((await b('/api/media/premium-novel/4')).status, 402);
+    // A legacy whole-novel entitlement (chapter 0) also covers chapters published later.
+    db.prepare('INSERT INTO entitlements(user_id,slug,chapter,coins,created) VALUES(?,?,?,?,?)').run(userIdA, novel.slug, 0, 100, Date.now());
+    chapters = [...chapters.filter(c => c.number !== 4), chapter(4)];
+    assert.equal((await a('/api/media/premium-novel/4')).status, 200);
+    assert.equal((await b('/api/media/premium-novel/4')).status, 402);
 
-  // Balance and access survive a restart.
+    // An active Monthly Pass unlocks every paid chapter for its holder without legacy rows.
+    const now = Date.now();
+    db.prepare(
+      `INSERT INTO subscriptions(user_id,plan_id,status,started_at,expires_at,revoked_at,last_order_id,updated_at)
+       VALUES(?, 'monthly-pass', 'active', ?, ?, NULL, NULL, ?)`
+    ).run(userIdB, now, now + 30 * 24 * 60 * 60 * 1000, now);
+  } finally {
+    db.close();
+  }
+  const accessPass = (await b('/api/books/premium-novel/access')).body;
+  assert.equal(accessPass.passEligible, true);
+  assert.equal(accessPass.passActive, true);
+  assert(Number.isFinite(accessPass.passExpiresAt));
+  assert.deepEqual(accessPass.chapters, [
+    { no: 1, unlocked: true, viaPass: false },
+    { no: 2, unlocked: true, viaPass: true },
+    { no: 3, unlocked: true, viaPass: true },
+    { no: 4, unlocked: true, viaPass: true },
+  ]);
+  assert.equal((await b('/api/media/premium-novel/3')).status, 200);
+  const passStream = await b('/api/media/premium-novel/3', { headers: { Range: 'bytes=0-2' } });
+  assert.equal(passStream.status, 206);
+  assert.equal(passStream.body.toString(), '012');
+  assert.equal((await b('/api/text/premium-novel/3')).body.text, 'Original licensed text');
+  assert.equal((await b('/api/books/premium-novel/listens', { method: 'POST', data: { chapter: 3 } })).status, 200);
+
+  // Legacy entitlement and active pass access survive a restart.
   await app.close();
   app = await start(createApp(options));
   a = client(app.url);
+  b = client(app.url);
   assert.equal(
     (await a('/api/auth/login', { method: 'POST', data: { email: 'a@example.test', password: 'strong-password-12345' } })).status,
     200
   );
-  assert.equal((await a('/api/wallet')).body.balance, 40);
+  assert.equal(
+    (await b('/api/auth/login', { method: 'POST', data: { email: 'b@example.test', password: 'strong-password-12345' } })).status,
+    200
+  );
+  assert.equal((await a('/api/wallet')).status, 404);
   assert.equal((await a('/api/media/premium-novel/4')).status, 200);
+  assert.equal((await b('/api/media/premium-novel/3')).status, 200);
+  assert.equal((await b('/api/media/premium-novel/4')).status, 200);
 
   // CMS outage is a 503; removing the novel yields 404.
   cmsAvailable = false;
@@ -209,22 +233,30 @@ test('retired top-up and legacy payment routes are gone in disabled mode and no 
     (await c('/api/auth/register', { method: 'POST', data: { email: 'reader@example.test', password: 'long-password-123' } })).status,
     201
   );
-  const wallet = (await c('/api/wallet')).body;
-  assert.equal(wallet.paymentsEnabled, false);
-  assert.equal(wallet.paymentMode, 'disabled');
-  assert.equal(wallet.balance, 0);
-  assert.deepEqual(wallet.packages, []);
-  assert.equal('orders' in wallet, false);
+  assert.equal((await c('/api/wallet')).status, 404);
+  assert.equal((await c('/api/purchases', { method: 'POST', data: {} })).status, 404);
   const sub = (await c('/api/subscription')).body;
+  assert.equal(sub.paymentsEnabled, false);
   assert.equal(sub.paymentMode, 'disabled');
   assert.equal(sub.subscriptionPlan.amountCents, 200);
   assert.equal(sub.orders.length, 0);
+  assert.equal('bookPrice' in sub.subscriptionPlan, false);
+  assert.equal('minPaidChapterPrice' in sub.subscriptionPlan, false);
+  assert.equal('maxPaidChapterPrice' in sub.subscriptionPlan, false);
+  assert.equal('coinRate' in sub.subscriptionPlan.pricingPolicy, false);
+  assert.equal('permanentChapterUnlock' in sub.subscriptionPlan.pricingPolicy, false);
+  assert.equal('permanentNovelBundle' in sub.subscriptionPlan.pricingPolicy, false);
+  assert.equal('preservesCoinBalancesAndPermanentPurchases' in sub.subscriptionPlan.refundPolicy, false);
 
   assert.equal((await c('/api/wallet/topups', { method: 'POST', data: { packageId: 'starter' } })).status, 404);
   assert.equal((await c('/api/wallet/topups/order-1/claim', { method: 'POST', data: { transactionRef: 'ABC123' } })).status, 404);
   assert.equal((await c('/api/payment/webhook', { method: 'POST', data: { status: 'settled' } })).status, 404);
+  assert.equal(
+    (await c('/api/purchases', { method: 'POST', data: { slug: 'lantern-at-dawn', chapter: 2, expectedPrice: 60 } })).status,
+    404
+  );
   assert.equal((await c('/api/subscription/orders', { method: 'POST', data: {} })).status, 503);
-  assert.equal((await c('/api/wallet')).body.balance, 0);
+  assert.equal((await c('/api/wallet')).status, 404);
 });
 
 test('Directus schema provisioner is additive and repeatable (mock API)', async () => {
@@ -248,7 +280,13 @@ test('Directus schema provisioner is additive and repeatable (mock API)', async 
   await provision(mock);
   assert.equal(collections.length, 2);
   assert.equal(relations.length, 3);
-  assert(collections[1].fields.some(f => f.field === 'audio' && f.meta.interface === 'file'));
+  const novelFields = collections.find(c => c.collection === 'sdab_novels').fields;
+  const chapterFields = collections.find(c => c.collection === 'sdab_chapters').fields;
+  assert.equal(novelFields.some(f => f.field === 'book_price'), false);
+  const priceField = chapterFields.find(f => f.field === 'price');
+  assert(priceField);
+  assert.equal(/coin/i.test(JSON.stringify(priceField)), false);
+  assert(chapterFields.some(f => f.field === 'audio' && f.meta.interface === 'file'));
 });
 
 test('bulk importer orders actual audio, probes duration and detects duplicates', async () => {

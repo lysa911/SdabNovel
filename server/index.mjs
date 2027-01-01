@@ -56,10 +56,9 @@ function loadCatalog(mediaDir) {
         const key=row.slug+'/'+(i+1);
         media.set(key,{file,transcript});
         assert(c.price===undefined||(Number.isInteger(c.price)&&c.price>=0&&c.price<=100000000),500,'Invalid chapter price');
-        return {no:i+1,title:c.title,duration:c.duration,price:c.price??0,audioUrl:'/api/media/'+key,hasText:!!transcript};
+        return {no:i+1,title:c.title,duration:c.duration,paid:(c.price??0)>0,audioUrl:'/api/media/'+key,hasText:!!transcript};
       });
-      assert(row.bookPrice===undefined||row.bookPrice===null||(Number.isInteger(row.bookPrice)&&row.bookPrice>=0&&row.bookPrice<=100000000),500,'Invalid book price');
-      catalog.set(row.slug,{...book,chapters,bookPrice:row.bookPrice??null,description:book.description});
+      catalog.set(row.slug,{...book,chapters,description:book.description});
     }
   }
   addManifest(resolve(ROOT,'server/demo-media'),true);
@@ -252,11 +251,11 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         assert(order,404,'Subscription order not found');
         return send(res,200,order);
       }
-      // Resolve live published catalogue for CMS-dependent catalog/pricing/remote-media operations.
-      // Keep local state, comments, ratings, wallet, subscriptions, and bundled demo playback decoupled from CMS outages.
+      // Resolve live published catalogue for CMS-dependent catalog/media operations.
+      // Keep local state, comments, ratings, subscriptions, and bundled demo playback decoupled from CMS outages.
       let catalog=local.catalog,media=local.media,covers=new Map();
       const applyRemote=remote=>{
-        const merged=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[],bookPrice:null}]));
+        const merged=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[]}]));
         const mergedMedia=new Map([...local.media].filter(([key])=>key.startsWith('lantern-at-dawn/')));
         for(const [slug,b] of remote.books)merged.set(slug,b);
         for(const [key,item] of remote.media)mergedMedia.set(key,item);
@@ -267,7 +266,6 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
       const isSocialOnly=match&&match[1]==='books'&&(match[3]==='comments'||match[3]==='rating');
       const needsStrictCms=!!cms&&(
         pathname==='/api/catalog'||
-        pathname==='/api/purchases'||
         pathname.startsWith('/api/covers/')||
         (match&&!isLocalDemoSlug&&!isSocialOnly)
       );
@@ -275,7 +273,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const remote=await cms.refresh();
         knownRemoteCatalog=remote;
         ({catalog,media,covers}=applyRemote(remote));
-      }else if(cms&&(pathname==='/api/state'||pathname==='/api/wallet'||pathname==='/api/subscription'||isSocialOnly)){
+      }else if(cms&&(pathname==='/api/state'||pathname==='/api/subscription'||isSocialOnly)){
         try{
           const remote=await cms.refresh();
           knownRemoteCatalog=remote;
@@ -284,19 +282,12 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
           if(knownRemoteCatalog)({catalog,media,covers}=applyRemote(knownRemoteCatalog));
         }
       }
-      if(pathname==='/api/wallet'&&method==='GET')return send(res,200,wallet.snapshot(requireUser(req).id,[...catalog.values()]));
       if(pathname==='/api/subscription'&&method==='GET')return send(res,200,wallet.subscriptionSnapshot(getUser(req)?.id||null,[...catalog.values()]));
       const checkAccess=(book,chapter)=>{
         const item=book.chapters.find(c=>c.no===chapter);assert(item,404,'Chapter not available');
-        if(item.price===0)return;
-        const user=requireUser(req);assert(wallet.canAccess(user.id,book.slug,chapter),402,'Unlock this chapter with coins or a monthly pass first');
+        if(!item.paid)return;
+        const user=requireUser(req);assert(wallet.canAccess(user.id,book.slug,chapter),402,'Subscribe to the Monthly Pass to unlock this chapter');
       };
-      if(pathname==='/api/purchases'&&method==='POST'){
-        const user=requireUser(req);limiter('purchase:'+user.id,30,60000);
-        const {slug,chapter,expectedPrice}=await body(req,2048);
-        assert(typeof slug==='string'&&catalog.has(slug)&&Number.isInteger(chapter)&&chapter>=0&&Number.isInteger(expectedPrice)&&expectedPrice>=0,400,'Invalid purchase');
-        return send(res,200,wallet.purchase(user.id,catalog.get(slug),chapter,expectedPrice));
-      }
       const coverMatch=/^\/api\/covers\/([a-z0-9-]+)$/.exec(pathname);
       if(coverMatch&&['GET','HEAD'].includes(method)){
         const asset=covers.get(coverMatch[1]);assert(asset,404,'Cover not found');

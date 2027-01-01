@@ -496,7 +496,7 @@
           actionBtn("Back to SdabNovel", { variant: "primary", href: "/" }),
           actionBtn("Contact support", { variant: "secondary", href: "/support" })
         ],
-        note: "Your coin balance and permanent purchases are unchanged."
+        note: "Your account and any active Monthly Pass are unchanged."
       };
     }
 

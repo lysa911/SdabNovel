@@ -795,17 +795,16 @@ test('HTTP checkout routes, removed top-up routes, success page assets, and Retr
   assert.equal(subA.body.orders[0].qrString, 'QR_HTTP_1');
   assert.equal(subA.body.subscription.status, 'none');
 
-  const walletA = await a('/api/wallet');
-  assert.equal(walletA.status, 200);
-  assert.equal(walletA.body.balance, 0);
-  assert.deepEqual(walletA.body.packages, []);
-  assert.equal('orders' in walletA.body, false);
-  assert.equal(walletA.body.paymentMode, 'khqrpay');
-  assert.equal(walletA.body.paymentsEnabled, true);
-  assert.deepEqual(walletA.body.transactions, []);
-  assert.equal(walletA.body.subscription.status, 'none');
+  assert.equal((await a('/api/wallet')).status, 404);
+  assert.equal(
+    (await a('/api/purchases', { method: 'POST', data: { slug: 'lantern-at-dawn', chapter: 1, expectedPrice: 10 } })).status,
+    404
+  );
+  assert.equal(subA.body.subscriptionPlan.eligibleBooks.some(b => 'bookPrice' in b || 'minPaidChapterPrice' in b || 'maxPaidChapterPrice' in b), false);
+  assert.equal('coinRate' in subA.body.subscriptionPlan.pricingPolicy, false);
+  assert.equal('preservesCoinBalancesAndPermanentPurchases' in subA.body.subscriptionPlan.refundPolicy, false);
 
-  for (const body of [created.body, again.body, subA.body, walletA.body, subGuest.body]) {
+  for (const body of [created.body, again.body, subA.body, subGuest.body]) {
     const text = JSON.stringify(body);
     assert.equal(text.includes(LIVE_KEY), false);
     assert.equal(text.includes(WEBHOOK_SECRET), false);
@@ -923,14 +922,11 @@ test('disabled payment mode, removed top-up endpoints, and live-key enforcement 
   assert.equal(sub.body.eligibleBooks.length, 1);
   assert.equal(sub.body.eligibleBooks[0].slug, 'lantern-at-dawn');
 
-  const wallet = await c('/api/wallet');
-  assert.equal(wallet.status, 200);
-  assert.equal(wallet.body.balance, 0);
-  assert.equal(wallet.body.paymentsEnabled, false);
-  assert.equal(wallet.body.paymentMode, 'disabled');
-  assert.deepEqual(wallet.body.packages, []);
-  assert.equal('orders' in wallet.body, false);
-  assert.equal(wallet.body.subscription.status, 'none');
+  assert.equal((await c('/api/wallet')).status, 404);
+  assert.equal(
+    (await c('/api/purchases', { method: 'POST', data: { slug: 'lantern-at-dawn', chapter: 1, expectedPrice: 10 } })).status,
+    404
+  );
 
   assert.equal((await c('/api/subscription/orders', { method: 'POST', data: {} })).status, 503);
 
@@ -942,6 +938,7 @@ test('disabled payment mode, removed top-up endpoints, and live-key enforcement 
     '/api/subscription/orders/legacy-order/sandbox-settle',
     '/api/subscription/orders/legacy-order/approve',
     '/api/payment/webhook',
+    '/api/purchases',
   ]) {
     const res = await c(path, { method: 'POST', data: {} });
     assert.equal(res.status, 404, path);
@@ -992,11 +989,22 @@ test('reopening a database preserves legacy top-up and subscription rows read-on
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM subscriptions').get().n, 1);
   assert.equal(db.prepare('SELECT status FROM topup_orders WHERE id=?').get('top_legacy').status, 'paid');
 
-  const snap = wallet.snapshot('alice');
-  assert.equal(snap.balance, 350);
-  assert.deepEqual(snap.packages, []);
-  assert.equal('orders' in snap, false);
+  assert.equal('snapshot' in wallet, false);
+  assert.equal('purchase' in wallet, false);
+  assert.equal('owned' in wallet, false);
+  assert.equal(db.prepare('SELECT balance FROM wallets WHERE user_id=?').get('alice').balance, 350);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM wallet_ledger').get().n, 1);
   assert.equal(wallet.getSubscription('alice').active, true);
+  assert.equal(wallet.canAccess('alice', 'premium-novel', 2), true);
+  const legacyBook = { slug: 'premium-novel', chapters: [{ no: 1, paid: false }, { no: 2, paid: true }, { no: 3, paid: true }] };
+  const legacyAccess = wallet.access('alice', legacyBook);
+  assert.equal('bookOwned' in legacyAccess, false);
+  assert.equal('bookPrice' in legacyAccess, false);
+  assert.deepEqual(legacyAccess.chapters, [
+    { no: 1, unlocked: true, viaPass: false },
+    { no: 2, unlocked: true, viaPass: false },
+    { no: 3, unlocked: true, viaPass: true },
+  ]);
 
   const orders = wallet.listSubscriptionOrders('alice');
   assert.equal(orders.length, 1);
@@ -1019,7 +1027,7 @@ test('reopening a database preserves legacy top-up and subscription rows read-on
   assert.equal(summary.permanentEntitlements, 1);
   assert.equal(summary.walletBalanceTotalCoins, 350);
   assert.equal(JSON.stringify(summary).includes('ABA-LEGACY-1'), true); // legacy audit visible to operator summary only
-  assert.equal(JSON.stringify(snap).includes('ABA-LEGACY-1'), false);
+  assert.equal(JSON.stringify(wallet.subscriptionSnapshot('alice', [legacyBook])).includes('ABA-LEGACY-1'), false);
 
   // Legacy orders are read-only: a new checkout cannot reuse their ID.
   let providerCalls = 0;
@@ -1037,7 +1045,7 @@ test('reopening a database preserves legacy top-up and subscription rows read-on
   );
   assert.equal(providerCalls, 0);
 
-  // Refunding the legacy order revokes only the pass; coins, permanent purchase, and legacy rows remain.
+  // Refunding the legacy order revokes only the pass; legacy rows and permanent entitlement remain read-only.
   const refund = wallet.refundOrder({
     orderId: 'sub_legacy',
     reviewer: 'ops-staff',
@@ -1050,8 +1058,14 @@ test('reopening a database preserves legacy top-up and subscription rows read-on
   assert.equal(refund.subscription.status, 'revoked');
   assert.equal(refund.subscription.active, false);
   assert.equal(wallet.refundOrder({ orderId: 'sub_legacy', reviewer: 'ops-staff', note: 'Duplicate refund request' }).duplicate, true);
-  assert.equal(wallet.snapshot('alice').balance, 350);
-  assert.equal(wallet.owned('alice', 'premium-novel', 2), true);
+  assert.equal(db.prepare('SELECT balance FROM wallets WHERE user_id=?').get('alice').balance, 350);
+  assert.equal(wallet.canAccess('alice', 'premium-novel', 2), true);
+  assert.equal(wallet.hasActiveSubscription('alice'), false);
+  assert.deepEqual(wallet.access('alice', legacyBook).chapters, [
+    { no: 1, unlocked: true, viaPass: false },
+    { no: 2, unlocked: true, viaPass: false },
+    { no: 3, unlocked: false, viaPass: false },
+  ]);
   assert.equal(db.prepare('SELECT status FROM topup_orders WHERE id=?').get('top_legacy').status, 'paid');
   assert.equal(db.prepare('SELECT status FROM subscription_claims WHERE order_id=?').get('sub_legacy').status, 'approved');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM subscription_audit WHERE action='refunded'").get().n, 1);

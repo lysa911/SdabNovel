@@ -89,16 +89,27 @@ test('frontend shell and module served, server implementation not exposed',async
 });
 
 
-test('branded coin UI and original logo asset are served and cached',async t=>{
+test('coin wallet UI is removed while the original logo asset and sign-in branding remain',async t=>{
   const app=await listen({dbPath:':memory:'});t.after(()=>app.close());
   const c=client(app.origin);
-  const html=await c.call('/');
-  assert.equal(html.status,200);
-  assert.match(html.data.toString(),/id="heroWalletOpen"/);
-  assert.match(html.data.toString(),/id="heroCoins">—<\/strong>/);
+  const html=(await c.call('/')).data.toString();
+  assert.equal(html.includes('id="profilePassBtn"'),true);
+  for(const id of ['heroWalletOpen','walletOpen','walletSheet','profileWallet','heroCoins','headerCoins','profileCoins']){
+    assert.equal(html.includes('id="'+id+'"'),false,id);
+  }
+  assert.equal(html.includes('wallet-coin'),false);
   const logo=await c.call('/assets/icons/sdab-mark.svg');
   assert.equal(logo.status,200);assert.match(logo.headers.get('content-type'),/image\/svg\+xml/);
-  const css=await c.call('/styles.css');assert.match(css.data.toString(),/mask:url\("assets\/icons\/sdab-mark\.svg"\)/);
-  const js=await c.call('/app.js');assert.match(js.data.toString(),/heroCoins\.textContent=value/);
-  const sw=await c.call('/sw.js');assert.match(sw.data.toString(),/assets\/icons\/sdab-mark\.svg/);
+  const css=(await c.call('/styles.css')).data.toString();
+  assert.match(css,/mask:\s*url\("assets\/icons\/sdab-mark\.svg"\)/);
+  assert.equal(css.includes('wallet-coin'),false);
+  assert.equal(css.includes('pass-lock-coin'),false);
+  const js=(await c.call('/app.js')).data.toString();
+  assert.equal(js.includes('heroCoins'),false);
+  assert.equal(js.includes('/api/wallet'),false);
+  assert.equal(js.includes('/api/purchases'),false);
+  assert.equal(/coin/i.test(js),false);
+  const sw=(await c.call('/sw.js')).data.toString();
+  assert.match(sw,/assets\/icons\/sdab-mark\.svg/);
+  assert.match(sw,/sdabnovel-v307/);
 });

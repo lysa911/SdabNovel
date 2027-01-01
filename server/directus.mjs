@@ -27,12 +27,12 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
   }
   let cache=null,expires=0,flight=null;
   async function load(){
-    const [novels,chapters]=await Promise.all([list('sdab_novels','id,slug,title,author,description,tags,color,cover,book_price,status'),list('sdab_chapters','id,novel,number,title,duration,price,audio,has_text,status')]);
+    const [novels,chapters]=await Promise.all([list('sdab_novels','id,slug,title,author,description,tags,color,cover,status'),list('sdab_chapters','id,novel,number,title,duration,price,audio,has_text,status')]);
     const books=new Map(),media=new Map(),covers=new Map(),byId=new Map();
     for(const n of novels){
       if(n.status!=='published'||typeof n.slug!=='string'||!SLUG.test(n.slug)||n.slug.length>140||n.slug==='lantern-at-dawn'||!clean(n.title,200)||!clean(n.author,200)||books.has(n.slug))continue;
       const tags=Array.isArray(n.tags)?n.tags.map(t=>clean(t,60)).filter(Boolean).slice(0,12):[];
-      const book={slug:n.slug,t:n.title.trim(),a:n.author.trim(),description:clean(n.description,10000)||'',tags:tags.length?tags:['Fiction'],c:/^#[a-f0-9]{6}$/i.test(n.color)?n.color:'#685443',chapters:[],bookPrice:isPrice(n.book_price)?n.book_price:null,coverUrl:UUID.test(idOf(n.cover))?'/api/covers/'+n.slug:null};
+      const book={slug:n.slug,t:n.title.trim(),a:n.author.trim(),description:clean(n.description,10000)||'',tags:tags.length?tags:['Fiction'],c:/^#[a-f0-9]{6}$/i.test(n.color)?n.color:'#685443',chapters:[],coverUrl:UUID.test(idOf(n.cover))?'/api/covers/'+n.slug:null};
       books.set(n.slug,book);byId.set(n.id,book);
       if(book.coverUrl)covers.set(n.slug,idOf(n.cover));
     }
@@ -48,7 +48,7 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
       for(let i=0;i<rows.length;i++){
         const c=rows[i];if(c.number!==i+1||rows[i+1]?.number===c.number)break;
         const key=book.slug+'/'+c.number;const hasText=c.has_text===true;
-        book.chapters.push({no:c.number,title:c.title.trim(),duration:Number(c.duration),price:c.price,audioUrl:'/api/media/'+key,hasText});
+        book.chapters.push({no:c.number,title:c.title.trim(),duration:Number(c.duration),paid:c.price>0,audioUrl:'/api/media/'+key,hasText});
         media.set(key,{asset:idOf(c.audio),chapterId:c.id,hasText});
       }
     }

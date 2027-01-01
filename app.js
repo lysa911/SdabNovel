@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v306";
+const APP_VERSION = "v307";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -2444,7 +2444,7 @@ function metaFor(slug){
   const actual = chapterMedia(slug);
   if (actual.length){
     let acc = 0;
-    const chapters = actual.map(c=>{const item={no:c.no,t:c.title,start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText,price:c.price??0};acc+=c.duration;return item;});
+    const chapters = actual.map(c=>{const item={no:c.no,t:c.title,start:acc,dur:c.duration,audioUrl:c.audioUrl,hasText:c.hasText,paid:!!c.paid};acc+=c.duration;return item;});
     const meta={total:acc,chapters};
     metaCache.set(slug,meta);
     return meta;
@@ -2597,11 +2597,11 @@ async function startEngine(){
   if(!active){playbackError("Audio is not available for this title yet.");return;}
   const key=player.slug+":"+active.ch.no;
   const attempt=++audioAttempt;
-  if(active.ch.price>0){
+  if(active.ch.paid){
     const slug=player.slug;
-    const allowed=await unlockContent(slug,active.ch.no);
+    const allowed=await ensureChapterAccess(slug,active.ch.no);
     if(attempt!==audioAttempt||!player?.playing)return;
-    if(!allowed){playbackError("Chapter is locked. Unlock it to listen.");return;}
+    if(!allowed){playbackError("Chapter is locked. Subscribe to the Monthly Pass to listen.");return;}
   }
   if(key!==audioKey){
     audio.pause();audioKey=key;audio.src=active.ch.audioUrl;lastMediaTime=0;
@@ -2919,7 +2919,7 @@ function paintPlayer(){
           <span class="np-ch-fill" aria-hidden="true"></span>
           <span class="np-ch-no">${c.no}</span>
           <span class="np-ch-name">${escapeHTML(c.t)}</span>
-          <span class="np-ch-dur">${fmt(c.dur)}${c.price>0?` · ${c.price} coins`:" · Free"}</span>
+          <span class="np-ch-dur">${fmt(c.dur)}${c.paid?"":" · Free"}</span>
         </button>`).join("");
       npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
         const no = +row.dataset.ch;
@@ -4952,7 +4952,6 @@ function renderSheet(b){
     </div>
     <p class="resume-note">${resumeLine(b.slug)}</p>
     <div class="pass-entry" id="drawerPassEntry" hidden></div>
-    ${chapterList.length&&Number.isInteger(backendBooks.get(b.slug)?.bookPrice)?`<button type="button" class="wallet-bundle" id="buyNovel">Unlock entire novel · ${backendBooks.get(b.slug).bookPrice} coins</button>`:""}
     <form class="book-rating" id="bookRatingForm">
       <label for="bookRatingSelect">Your rating</label>
       <select id="bookRatingSelect" aria-label="Rating out of 10"><option value="">Choose</option>${Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+' / 10</option>').join("")}</select>
@@ -4974,18 +4973,13 @@ function renderSheet(b){
 
   inner.querySelector("#drawerClose").addEventListener("click", () => requestCloseDrawer());
   inner.querySelector("#drawerRead").addEventListener("click", () => openReader(b.slug, currentChapterNo));
-  const bundle=inner.querySelector("#buyNovel");
   const drawerPassEntry=inner.querySelector("#drawerPassEntry");
-  const hasPaidContent=chapterList.some(c=>c.price>0)||(Number.isInteger(backendBooks.get(b.slug)?.bookPrice)&&backendBooks.get(b.slug).bookPrice>0);
-  if(bundle){
-    bundle.addEventListener("click",async()=>{bundle.disabled=true;try{if(await unlockContent(b.slug,0)){bundle.textContent="Novel unlocked";paintDrawerPass(b,chapterList,null);}}finally{bundle.disabled=false;}});
-  }
+  const hasPaidContent=chapterList.some(c=>c.paid);
   if(hasPaidContent||subscriptionData?.subscription?.active){
     paintDrawerPass(b,chapterList,null);
   }
   if(chapterList.length){
     void backend.request("/api/books/"+b.slug+"/access").then(a=>{
-      if(bundle&&a.bookOwned){bundle.textContent="Novel unlocked";bundle.disabled=true;}
       if(drawerPassEntry?.isConnected&&(hasPaidContent||a.passActive)){
         paintDrawerPass(b,chapterList,a);
       }
@@ -5158,7 +5152,7 @@ function buildTocRows(slug, pickMode){
       <span class="np-ch-fill" aria-hidden="true"></span>
       <span class="np-ch-no">${c.no}</span>
       <span class="np-ch-name">${escapeHTML(c.t)}</span>
-      <span class="np-ch-dur">${fmt(c.dur)}${c.price>0?` · ${c.price} coins`:" · Free"}</span>
+      <span class="np-ch-dur">${fmt(c.dur)}${c.paid?"":" · Free"}</span>
     </button>`).join("");
   npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
     const no = +row.dataset.ch;
@@ -5884,7 +5878,7 @@ function renderReader(){
     readerPassage.textContent="Loading chapter…";
     void (async()=>{
       const c=chapterMedia(slug)[no-1];
-      let unlocked=c.price===0;
+      let unlocked=!c.paid;
       if(!unlocked&&backend.user){
         try{
           const a=await backend.request("/api/books/"+slug+"/access");
@@ -6002,102 +5996,23 @@ motionRow.addEventListener("click", () => {
 paintMotion();
 
 window.addEventListener("sdab-sync-error",e=>showToast(e.detail));
-/* ---------- coin wallet ---------- */
-const walletDialog=document.getElementById("walletSheet");
-const walletStatus=document.getElementById("walletStatus");
-const walletBalance=document.getElementById("walletBalance");
-const headerCoins=document.getElementById("headerCoins");
-const heroCoins=document.getElementById("heroCoins");
-const headerWallet=document.getElementById("walletOpen");
-const heroWallet=document.getElementById("heroWalletOpen");
-const profileCoins=document.getElementById("profileCoins");
-const walletHistory=document.getElementById("walletHistory");
-let walletData=null,walletRequest=0,walletNotice="";
-const coinFormat=n=>Number(n).toLocaleString();
-function setBalance(n){
-  const value=coinFormat(n),label=value+" coins";
-  for(const node of [walletBalance,headerCoins,profileCoins])node.textContent=label;
-  heroCoins.textContent=value;
-  for(const button of [headerWallet,heroWallet])button.setAttribute("aria-label","Open wallet, "+label+" available");
-}
-function walletRow(parent,label,detail){
-  const row=document.createElement("div");row.className="wallet-row";
-  const name=document.createElement("span");name.textContent=label;
-  const value=document.createElement("strong");value.textContent=detail;
-  row.append(name,value);parent.append(row);return row;
-}
-function paintWallet(data){
-  walletData=data;setBalance(data.balance);
-  if(data.subscription||data.subscriptionPlan){
-    subscriptionData={
-      ...(subscriptionData||{}),
-      paymentsEnabled:data.paymentsEnabled,
-      paymentMode:data.paymentMode,
-      ...(data.subscriptionPlan?{subscriptionPlan:data.subscriptionPlan}:{}),
-      ...(data.subscription?{subscription:data.subscription}:{})
-    };
-    paintProfilePass();
-  }
-  if(!walletDialog.open)return;
-  walletStatus.textContent=walletNotice||"Coins come from past purchases. Coin top-ups are no longer offered; the $2.00 USD Monthly Pass is our only paid plan.";
-  walletHistory.replaceChildren();
-  if(!data.transactions.length)walletHistory.textContent="No transactions yet.";
-  for(const t of data.transactions){
-    const label=({"topup":"Top-up (legacy)","chapter_purchase":"Chapter unlock","novel_purchase":"Novel unlock"})[t.kind]||"Transaction";
-    walletRow(walletHistory,label+" · "+new Date(t.created).toLocaleDateString(),(t.delta>0?"+":"")+coinFormat(t.delta));
-  }
-}
-async function refreshWallet(){
-  if(!backend.user)return null;
-  const request=++walletRequest;
-  try{const data=await backend.request("/api/wallet");if(request===walletRequest)paintWallet(data);return data;}
-  catch(error){if(walletDialog.open)walletStatus.textContent=error.message;throw error;}
-}
-function openWallet(notice=""){
-  if(!backend.user){showToast("Sign in to use your coin wallet.");setView("profile");return;}
-  walletNotice=typeof notice==="string"?notice:"";
-  openSheet(walletDialog);walletStatus.textContent=walletNotice||"Loading wallet…";
-  if(walletData)paintWallet(walletData);
-  void refreshWallet().catch(()=>{});
-}
-const unlockFlights=new Map();
-async function unlockContent(slug,no){
+const accessFlights=new Map();
+async function ensureChapterAccess(slug,no){
   const key=slug+":"+no;
-  if(unlockFlights.has(key))return unlockFlights.get(key);
+  if(accessFlights.has(key))return accessFlights.get(key);
   const run=(async()=>{
     try{
       const a=await backend.request("/api/books/"+slug+"/access");
-      const item=no===0?{price:a.bookPrice,unlocked:a.bookOwned}:a.chapters.find(c=>c.no===no);
-      if(!item||item.price===null){showToast("Purchase unavailable.");return false;}
-      if(item.unlocked)return true;
-      if(!backend.user){showToast("Sign in to unlock paid chapters.");return false;}
-      const data=await refreshWallet();
-      if(data.balance<item.price){
-        openWallet("You need "+coinFormat(item.price)+" coins to unlock this content. Coin top-ups are no longer offered — the $2.00 USD Monthly Pass unlocks every playable chapter.");
-        return false;
-      }
-      const label=no===0?"the entire novel, including future chapters":"chapter "+no;
-      if(!confirm("Unlock "+label+" of "+bySlug[slug].t+" for "+coinFormat(item.price)+" coins?"))return false;
-      const result=await backend.request("/api/purchases",{method:"POST",data:{slug,chapter:no,expectedPrice:item.price}});
-      setBalance(result.balance);walletData=null;showToast("Content unlocked.");return true;
-    }catch(error){showToast(error.message);if(error.status===402)openWallet();return false;}
+      const item=a.chapters?.find(c=>c.no===no);
+      if(item?.unlocked)return true;
+      if(!backend.user){showToast("Sign in to unlock paid chapters with the Monthly Pass.");return false;}
+      openPassDialog();
+      return false;
+    }catch(error){showToast(error.message);return false;}
   })();
-  unlockFlights.set(key,run);try{return await run;}finally{unlockFlights.delete(key);}
+  accessFlights.set(key,run);try{return await run;}finally{accessFlights.delete(key);}
 }
-headerWallet.addEventListener("click",openWallet);
-heroWallet.addEventListener("click",openWallet);
-document.getElementById("profileWallet").addEventListener("click",openWallet);
-document.getElementById("walletClose").addEventListener("click",()=>closeSheet(walletDialog));
-document.getElementById("walletRefresh").addEventListener("click",()=>{walletNotice="";void refreshWallet().catch(()=>{});});
-walletDialog.addEventListener("cancel",e=>{e.preventDefault();closeSheet(walletDialog);});
-walletDialog.addEventListener("click",e=>{if(e.target===walletDialog)closeSheet(walletDialog);});
-window.addEventListener("focus",()=>{if(backend.user){void refreshWallet().catch(()=>{});void refreshSubscription().catch(()=>{});}});
-if(backend.user)void refreshWallet().catch(()=>{});
-else {
-  headerCoins.textContent="Coins";
-  heroCoins.textContent="—";
-  for(const button of [headerWallet,heroWallet])button.setAttribute("aria-label","Sign in to view your coin balance");
-}
+window.addEventListener("focus",()=>{if(backend.user)void refreshSubscription().catch(()=>{});});
 
 /* ---------- monthly pass & KHQRPay checkout ---------- */
 const profilePassBadge=document.getElementById("profilePassBadge");
@@ -6204,7 +6119,7 @@ function paintDrawerPass(b,chapterList,access){
   const plan=getPassPlan();
   const summary=getEligibilitySummary();
   const isPassActive=!!(access?.passActive||sub.active);
-  const hasPaid=chapterList.some(c=>c.price>0)||(Number.isInteger(backendBooks.get(b.slug)?.bookPrice)&&backendBooks.get(b.slug).bookPrice>0);
+  const hasPaid=chapterList.some(c=>c.paid);
   if(!isPassActive&&!hasPaid){host.hidden=true;host.replaceChildren();return;}
   host.hidden=false;
   host.replaceChildren();
@@ -6229,7 +6144,7 @@ function paintDrawerPass(b,chapterList,access){
 function paintTocAccess(slug){
   if(!tocPassBanner)return;
   const meta=metaFor(slug);
-  const hasPaid=meta.chapters.some(c=>c.price>0);
+  const hasPaid=meta.chapters.some(c=>c.paid);
   if(!hasPaid){tocPassBanner.hidden=true;tocPassBanner.replaceChildren();return;}
   void backend.request("/api/books/"+slug+"/access").then(a=>{
     if(!toc.open)return;
@@ -6240,12 +6155,12 @@ function paintTocAccess(slug){
       const item=a.chapters?.find(x=>x.no===no);
       const durEl=row.querySelector(".np-ch-dur");
       if(ch&&durEl){
-        if(ch.price===0)durEl.textContent=fmt(ch.dur)+" · Free";
+        if(!ch.paid)durEl.textContent=fmt(ch.dur)+" · Free";
         else if(item?.unlocked)durEl.textContent=fmt(ch.dur)+(item.viaPass?" · Pass":" · Unlocked");
-        else durEl.textContent=fmt(ch.dur)+" · "+ch.price+" coins";
+        else durEl.textContent=fmt(ch.dur)+" · Locked";
       }
     });
-    const anyLocked=a.chapters?.some(c=>c.price>0&&!c.unlocked);
+    const anyLocked=a.chapters?.some(c=>!c.unlocked);
     tocPassBanner.replaceChildren();
     if(a.passActive){
       const sub=subscriptionData?.subscription;
@@ -6280,7 +6195,7 @@ function paintReaderLockCard(b,chapter){
   const title=document.createElement("h3");title.className="pass-lock-title";
   title.textContent="Chapter "+chapter.no+" is locked";
   const subtext=document.createElement("p");subtext.className="pass-lock-sub";
-  subtext.textContent="Unlock all playable books & chapters with a Monthly Pass, or unlock this chapter individually with coins.";
+  subtext.textContent="Unlock all playable books & chapters with a Monthly Pass.";
   const passBox=document.createElement("div");passBox.className="pass-lock-box";
   const passHead=document.createElement("div");passHead.className="pass-entry-head";
   const passName=document.createElement("strong");passName.textContent=plan.name+" · $"+plan.priceUsd+" "+plan.currency+" / month";
@@ -6295,18 +6210,7 @@ function paintReaderLockCard(b,chapter){
   passBtn.textContent=sub.status==="expired"?"Renew Monthly Pass · $"+plan.priceUsd:"Get Monthly Pass · $"+plan.priceUsd;
   passBtn.addEventListener("click",()=>openPassDialog({opener:passBtn}));
   passBox.append(passHead,inc,terms,passBtn);
-  const coinBox=document.createElement("div");coinBox.className="pass-lock-coin";
-  const coinNote=document.createElement("p");coinNote.textContent="Prefer single-chapter access? Coins stay separate from the Monthly Pass.";
-  const coinBtn=document.createElement("button");coinBtn.type="button";coinBtn.className="pass-secondary-btn";
-  coinBtn.textContent="Unlock Chapter "+chapter.no+" · "+coinFormat(chapter.price)+" coins";
-  coinBtn.addEventListener("click",async()=>{
-    coinBtn.disabled=true;
-    try{
-      if(await unlockContent(b.slug,chapter.no)){renderReader();}
-    }finally{if(coinBtn.isConnected)coinBtn.disabled=false;}
-  });
-  coinBox.append(coinNote,coinBtn);
-  readerLockCard.append(title,subtext,passBox,coinBox);
+  readerLockCard.append(title,subtext,passBox);
 }
 function refreshOpenContentPassUI(){
   paintProfilePass();
@@ -6315,8 +6219,6 @@ function refreshOpenContentPassUI(){
     const chapterList=chapterMedia(b.slug);
     if(chapterList.length){
       void backend.request("/api/books/"+b.slug+"/access").then(a=>{
-        const bundle=inner.querySelector("#buyNovel");
-        if(bundle&&a.bookOwned){bundle.textContent="Novel unlocked";bundle.disabled=true;}
         paintDrawerPass(b,chapterList,a);
       }).catch(()=>paintDrawerPass(b,chapterList,null));
     }else{
@@ -6335,7 +6237,7 @@ function renderPassDialog(opts={}){
   if(!passSheet||!passBody)return;
   const plan=getPassPlan();
   const sub=subscriptionData?.subscription||{status:"none",active:false,expiresAt:null};
-  const paymentMode=subscriptionData?.paymentMode||walletData?.paymentMode||"disabled";
+  const paymentMode=subscriptionData?.paymentMode||"disabled";
   const paymentsEnabled=subscriptionData?.paymentsEnabled??(paymentMode!=="disabled");
   const eligibleBooks=getEligibleBooks();
   const summary=getEligibilitySummary();
@@ -6380,14 +6282,6 @@ function renderPassDialog(opts={}){
       const parts=[eb.chapterCount+" chapter"+(eb.chapterCount===1?"":"s")];
       if(eb.paidChapterCount>0)parts.push(eb.paidChapterCount+" paid");
       if(eb.freeChapterCount>0)parts.push(eb.freeChapterCount+" free");
-      const coinParts=[];
-      if(eb.bookPrice)coinParts.push("whole novel "+eb.bookPrice+" coins");
-      if(eb.paidChapterCount>0){
-        if(eb.minPaidChapterPrice!=null&&eb.maxPaidChapterPrice!=null&&eb.minPaidChapterPrice!==eb.maxPaidChapterPrice)coinParts.push("chapters "+eb.minPaidChapterPrice+"–"+eb.maxPaidChapterPrice+" coins");
-        else if(eb.minPaidChapterPrice!=null)coinParts.push("paid chapters "+eb.minPaidChapterPrice+" coins");
-        else coinParts.push("paid chapters");
-      }
-      if(coinParts.length)parts.push("permanent coin option: "+coinParts.join(" / "));
       meta.textContent=parts.join(" · ");
       li.append(name,meta);list.append(li);
     }
@@ -6457,7 +6351,7 @@ function renderPassDialog(opts={}){
     const disabledBtn=document.createElement("button");disabledBtn.type="button";disabledBtn.className="pass-primary-btn";
     disabledBtn.disabled=true;disabledBtn.textContent="Payments unavailable";
     const note=document.createElement("p");note.className="pass-muted-note";
-    note.textContent="Online payments are not configured yet. Coin balances and free chapters remain available.";
+    note.textContent="Online payments are not configured yet. Free chapters remain available.";
     actions.append(disabledBtn,note);
   }else{
     const payBtn=document.createElement("button");payBtn.type="button";payBtn.className="pass-primary-btn";

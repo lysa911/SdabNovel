@@ -80,7 +80,7 @@ The original static-server deployment mode does not support accounts, public com
 ## Backend
 
 - `server/index.mjs`: same-origin HTTP server, SQLite schema, auth sessions, per-user data, catalog, shared comments, account ratings, range-enabled media streaming, and the KHQRPay webhook route.
-- `server/wallet.mjs`: preserved coin wallet + permanent purchases, the $2.00 USD/month KHQRPay Monthly Pass, webhook verification/fulfilment, the 70-minute expiry re-check worker, and manual review operations.
+- `server/wallet.mjs`: the $2.00 USD/month KHQRPay Monthly Pass, webhook verification/fulfilment, the 70-minute expiry re-check worker, manual review operations, and read-only legacy payment records.
 - `server/khqrpay-review.mjs`: operator-only CLI for flags, orders, holds, cancellations and refunds.
 - `success.html`, `success.css`, `success.js`: iOS-inspired `/payment/success` status screen. It accepts `?order=<id>` or KHQRPay's redirected `status`/`payment_id`/`reference_id` parameters. It polls only our backend for status; fulfilment happens exclusively from verified KHQRPay webhooks.
 - `api-client.mjs`: authenticated requests and account-isolated, debounced per-key state synchronization.
@@ -130,12 +130,10 @@ The example paths are **not included**. Use the duration of the actual audio fil
 | POST | /api/books/:slug/listens | Record signed-in chapter-start event, once per user/chapter/UTC day |
 | GET | /api/text/:slug/:chapter | Read chapter text if supplied |
 | GET / HEAD | /api/media/:slug/:chapter | Stream chapter audio, with byte-range support |
-| GET | /api/wallet | Signed-in coin balance, ledger summary and Monthly Pass snapshot (top-up packages are retired/empty) |
 | GET | /api/subscription | Monthly Pass plan, eligible books, current pass status and recent orders |
 | POST | /api/subscription/orders | Create or reuse the signed-in reader's $2.00 USD KHQRPay checkout (price enforced server-side) |
 | GET | /api/subscription/orders/:id | Owner-only status of one Monthly Pass order |
-| POST | /api/purchases | Permanently unlock a chapter or whole novel with coins |
-| GET | /api/books/:slug/access | Per-chapter access, pass status and book pricing metadata |
+| GET | /api/books/:slug/access | Per-chapter pass/legacy access status |
 | POST | /api/payment/khqrpay/webhook | Public KHQRPay webhook; verified against the exact raw body signature before JSON parsing |
 
 Static pages: `/terms`, `/privacy`, `/refund`, `/support` (script-free legal/support HTML) and `/payment/success` (status screen reading only our own `/api/subscription/orders/:id`; accepts `?order=<orderId>` or the `reference_id` query parameter KHQRPay appends on redirect).
@@ -144,16 +142,16 @@ Browser mutations must be same-origin. Registration and login use email/password
 
 ## Release notes
 
-- Current build: **v298**, matching the service-worker cache token. The original player gestures and interface are retained, but the clock uses actual audio time and unavailable titles do not simulate playback.
+- Current build: **v307**, matching the service-worker cache token. The original player gestures and interface are retained, but the clock uses actual audio time and unavailable titles do not simulate playback.
 - Local automated checks: JavaScript syntax, API auth/authorization, user isolation, persisted state and comments, ratings, byte-range media, and client sync. Full browser smoke testing still needs a working Chromium installation.
 
 ## Credits
 
 Upstream book titles, authors and cover artwork belong to their respective creators and are used here for a non-commercial interface demo. The Lantern at Dawn sample text, generated audio and cover were created for this branch. See `assets/covers/CREDITS.md` for cover sources.
 
-## Admin portal, private media, and coins (PR #1 extension)
+## Admin portal, private media, and payments (PR #1 extension)
 
-The app now supports **Directus Data Studio** for licensed novel metadata and audio. The public audiobook site uses the existing Node backend; Directus is not exposed as the reader's API and cannot change coin balances. Directus has its own PostgreSQL database. Reader identities, wallet ledger, purchase entitlements and KHQRPay order/audit tables remain in the existing single-instance SQLite database (WAL, foreign keys, atomic writes). Historical top-up/subscription rows are retained read-only. Back up **both** databases and all uploaded files. Do not run multiple replicas of the Node application against separate SQLite files.
+The app now supports **Directus Data Studio** for licensed novel metadata and audio. The public audiobook site uses the existing Node backend; Directus is not exposed as the reader's API and cannot change payment or pass records. Directus has its own PostgreSQL database. Reader identities, Monthly Pass order/audit tables and read-only legacy payment/entitlement records remain in the existing single-instance SQLite database (WAL, foreign keys, atomic writes). Historical top-up/subscription rows are retained read-only. Back up **both** databases and all uploaded files. Do not run multiple replicas of the Node application against separate SQLite files.
 
 ### Run locally (no CMS/payment credentials required)
 
@@ -164,7 +162,7 @@ npm run check
 npm test
 ```
 
-The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Paid billing is the **$2.00 USD/month manually renewed Monthly Pass** via KHQRPay, plus the preserved coin wallet for permanent chapter/novel unlocks at 100 coins = $1 USD. Coin top-ups are retired; existing balances and permanent purchases stay valid. Payments stay in `disabled` mode until a server key is configured.
+The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Paid billing is the **$2.00 USD/month manually renewed Monthly Pass** via KHQRPay only. The coin wallet, top-ups and coin purchases have been removed; historical database rows are retained read-only and existing permanent entitlements remain honored. Payments stay in `disabled` mode until a server key is configured.
 
 ### 1. Start the Directus admin portal
 
@@ -173,7 +171,7 @@ Prerequisites: Docker with Compose v2, Node 22.13+, FFmpeg/ffprobe for the bulk 
 1. Copy `.env.example` to `.env`. Set independent high-entropy values for `DIRECTUS_DB_PASSWORD`, `DIRECTUS_SECRET`, `DIRECTUS_ADMIN_PASSWORD` and a real `DIRECTUS_ADMIN_EMAIL`. For local setup uncomment `DIRECTUS_URL=http://127.0.0.1:8055`. Use `openssl rand -hex 32` for secrets. Never commit `.env`.
 2. Start the CMS first: `docker compose up -d postgres directus`.
 3. Open `http://localhost:8055/admin` and sign in with the admin email/password configured on first startup. Once healthy run `npm run cms:setup`. This adds two collections, and is additive on repeat runs. It does not delete existing records or overwrite fields.
-4. Under Settings → Access Control, create a policy **SdabNovel API Reader** with App Access and Admin Access off. Grant **only Read** for `sdab_novels`, `sdab_chapters`, and `directus_files` (include the fields requested in `server/directus.mjs`; file access can read fields needed by the Directus asset endpoint). No Create/Update/Delete/Share. Create a dedicated active API-only user, assign the policy, and generate a long random static token in that user's profile. Put it into `DIRECTUS_READ_TOKEN`. Never use the admin token here. Keep the Directus Public policy **without any access** to these collections and `directus_files` (including raw file/asset endpoints). Do not rely on custom permission filters being enforced on Core; the backend explicitly filters published status and enforces purchases. Never expose this token to a browser.
+4. Under Settings → Access Control, create a policy **SdabNovel API Reader** with App Access and Admin Access off. Grant **only Read** for `sdab_novels`, `sdab_chapters`, and `directus_files` (include the fields requested in `server/directus.mjs`; file access can read fields needed by the Directus asset endpoint). No Create/Update/Delete/Share. Create a dedicated active API-only user, assign the policy, and generate a long random static token in that user's profile. Put it into `DIRECTUS_READ_TOKEN`. Never use the admin token here. Keep the Directus Public policy **without any access** to these collections and `directus_files` (including raw file/asset endpoints). Do not rely on custom permission filters being enforced on Core; the backend explicitly filters published status and enforces Monthly Pass access. Never expose this token to a browser.
 5. Create another editor account for day-to-day content management if desired, with only the necessary Studio/File/novel/chapter access. Check [Directus licensing](https://directus.com/docs/licensing/overview) before launch; Directus 12 Core has limits including three Studio seats and 25 collections, while API-only users do not count as Studio seats. More seats/features require an appropriate license.
 6. Start the app: `docker compose up -d --build app`. Open `http://localhost:4176`. If using a different host, match `APP_ORIGIN` to the browser's exact origin. The CMS and app are bound to loopback; use separate HTTPS reverse-proxy hostnames for production and set `NODE_ENV=production`, `APP_ORIGIN=https://...`, `DIRECTUS_PUBLIC_URL=https://...`. Restrict the admin hostname to staff/VPN wherever feasible. Do not expose the DB or storage directly.
 
@@ -181,7 +179,7 @@ Prerequisites: Docker with Compose v2, Node 22.13+, FFmpeg/ffprobe for the bulk 
 
 ### 2. Upload and publish novels
 
-Directus Data Studio → Content → Sdab Novels. Create a novel with a permanent lowercase slug (e.g. `my-first-story`), title, author, tags, description, cover, optional full-book coin price and status. Leave it as Draft while preparing content. **Zero price is free; blank whole-book price disables the bundle.** Add chapters in Sdab Chapters with the novel relation, permanent sequential number, title, correct audio duration in seconds, file, coin price, optional text (enable Has Text if supplied), and Draft status. Only published novels with published contiguous chapters starting at 1 are served. Duplicate/gapped numbering stops the visible chapter prefix, rather than renumbering it. Publish only after checking license, pronunciation, audio quality, duration and prices. Never reuse a slug or chapter number for different content after sale; existing purchases are attached to that permanent identity.
+Directus Data Studio → Content → Sdab Novels. Create a novel with a permanent lowercase slug (e.g. `my-first-story`), title, author, tags, description, cover, and status. Leave it as Draft while preparing content. Add chapters in Sdab Chapters with the novel relation, permanent sequential number, title, correct audio duration in seconds, file, chapter price (`0` = free; positive = paid, requiring the Monthly Pass), optional text (enable Has Text if supplied), and Draft status. Only published novels with published contiguous chapters starting at 1 are served. The public catalog exposes only whether a chapter is paid, not coin prices. Duplicate/gapped numbering stops the visible chapter prefix, rather than renumbering it. Publish only after checking license, pronunciation, audio quality and duration. Never reuse a slug or chapter number for different content; existing purchasers' entitlements are attached to that permanent identity.
 
 **Batch import:** put your licensed MP3/M4A/OGG/WAV files into a directory, e.g.:
 
@@ -192,7 +190,7 @@ Directus Data Studio → Content → Sdab Novels. Create a novel with a permanen
 003 - Third chapter.mp3
 ```
 
-Create the novel in Directus first, then run `npm run cms:import -- my-first-story ./my-audio 10` (10 is the per-chapter coin price example). The tool probes actual audio duration with ffprobe, sorts by chapter number, rejects duplicate/existing chapter numbers before uploading, uploads audio and optional same-name transcripts, creates **draft** chapters, and reports progress. It intentionally never publishes, overwrites purchases or deletes an upload automatically. If interrupted, inspect existing drafts and import only missing chapters. The File Library supports uploading multiple files manually; automatic chapter mapping is through this CLI, not a custom multi-upload browser screen.
+Create the novel in Directus first, then run `npm run cms:import -- my-first-story ./my-audio 10` (`10` is a per-chapter price example: `0` = free, positive = paid). The tool probes actual audio duration with ffprobe, sorts by chapter number, rejects duplicate/existing chapter numbers before uploading, uploads audio and optional same-name transcripts, creates **draft** chapters, and reports progress. It intentionally never publishes, overwrites existing records or deletes an upload automatically. If interrupted, inspect existing drafts and import only missing chapters. The File Library supports uploading multiple files manually; automatic chapter mapping is through this CLI, not a custom multi-upload browser screen.
 
 The site refreshes the CMS catalog on demand (up to 30 seconds of cache); in CMS mode local seed metadata is retained as unavailable placeholders so the existing curated UI is not broken. Admin-published chapters and covers use only the server proxy. CMS failure after cache expiry returns a service error; it does not serve previously priced/published assets from stale snapshots. For very large catalogs (tens of thousands of chapters), migrate to paginated per-book loading and load-test before mass production.
 
@@ -206,11 +204,9 @@ docker compose -f compose.yml -f compose.r2.yml up -d
 
 See [Directus storage configuration](https://directus.com/docs/configuration/files). Local Directus volume storage is the default and needs no cloud key. R2 proxy access is supported by configuration but not live-tested here.
 
-### 4. Coin wallet and permanent unlocks (top-ups retired)
+### 4. Coin wallet and permanent unlocks (retired)
 
-The app displays the actual coin balance in the gold coin widget and profile, with a wallet dialog / transaction history. Signed-out users see a dash and are taken to sign-in on tap. Existing accounts keep their coin balances and permanent purchases; **coin top-up is retired** and the top-up routes/UI are removed. Historical `topup_orders`, `topup_claims`, `topup_review_audit`, `subscription_orders`, `subscription_audit` rows remain in SQLite read-only and are never deleted.
-
-Permanent unlocks remain available with coins: 100 coins = $1.00 USD; chapter unlocks are permanent for that slug/number; whole-novel unlocks include **future** published chapters. Buying the bundle after individual chapters does not credit prior spend. Purchases are explicitly confirmed, priced and validated on the server, debited atomically with an entitlement and append-only ledger entry; duplicate/retried purchases cannot charge twice, and a user cannot supply their own price or balance. Audio, transcript, and listen-count endpoints enforce the same entitlement including GET, HEAD and byte ranges. This is server-side access control, not DRM.
+The coin wallet UI, coin balance APIs, top-ups and coin purchases have been removed. `GET /api/wallet` and `POST /api/purchases` return `404`, the gold coin widget/float/wallet sheet are gone from the app, and the public catalog exposes only whether a chapter is paid. Historical `wallets`, `wallet_ledger`, `entitlements`, `topup_orders`, `topup_claims`, `topup_review_audit`, `subscription_orders`, and `subscription_audit` tables/rows remain in SQLite read-only and are never deleted; existing permanent `entitlements` rows are still honored read-only for prior purchasers so they keep access to what they bought. Audio, transcript, and listen-count endpoints enforce the same access checks for GET, HEAD and byte ranges. This is server-side access control, not DRM.
 
 ### 5. $2.00 USD Monthly Pass via KHQRPay
 
@@ -221,7 +217,7 @@ The only paid plan is **SdabNovel Monthly Pass — $2.00 USD per calendar month,
 - Events with `livemode !== true` (including dashboard `"test": true` events) are acknowledged with `2xx` and change nothing. **Both production and staging require a live key (`kp_live_...`) and ignore all non-live events.** Payment-link references (`link:<id>`) and unknown event types are acknowledged and ignored.
 - Duplicate event IDs, duplicate payments for a paid order, and second payments are idempotent or flagged — never double-credited. Completion for held/cancelled/refunded orders, mismatches, unexpected statuses and unknown orders are flagged for manual review.
 - **Expiry:** an expired webhook or declined/cancelled checkout does not immediately expire an attempt. About 70 minutes after `expires_at` (and not before), the worker re-reads `GET /v1/payments/:id` and marks the attempt expired only if the provider still reports `expired` **and** `monitoring_gap` is not true. `monitoring_gap` (or `paid` on re-read) becomes `unknown`/flagged and blocks a replacement checkout instead of auto-expiring or auto-fulfilling. A verified late `payment.completed` is still accepted and grants the month.
-- The pass grants a UTC calendar month from payment (`Jan 31 -> Feb 28`, leap years `Jan 31 -> Feb 29`), stacks early renewals from the current expiry, and locks paid chapters again after expiry or refund while preserving coin balances and permanent purchases.
+- The pass grants a UTC calendar month from payment (`Jan 31 -> Feb 28`, leap years `Jan 31 -> Feb 29`), stacks early renewals from the current expiry, and locks paid chapters again after expiry or refund. Legacy permanent entitlements are honored read-only.
 
 Configuration (server-only, never commit real values):
 
@@ -236,7 +232,7 @@ Webhook URL to register in KHQRPay: `https://<your-domain>/api/payment/khqrpay/w
 
 ### 6. Operator review CLI (server-only)
 
-`server/khqrpay-review.mjs` runs only on the trusted host with access to the SQLite file (`DB_PATH`). It opens the wallet with no API keys and never exposes an HTTP route.
+`server/khqrpay-review.mjs` runs only on the trusted host with access to the SQLite file (`DB_PATH`). It opens the storage module with no API keys and never exposes an HTTP route.
 
 ```sh
 node server/khqrpay-review.mjs summary

@@ -6,7 +6,7 @@ const require = (value, status, message) => {
   if (!value) throw fail(status, message);
 };
 const positive = n => Number.isSafeInteger(n) && n > 0 && n <= 100000000;
-const price = n => n === 0 || positive(n);
+const isPaidChapter = c => c.paid === true || (Number.isSafeInteger(c.price) && c.price > 0);
 
 export const SUBSCRIPTION_PLAN_ID = 'monthly-pass';
 export const SUBSCRIPTION_AMOUNT_CENTS = 200;
@@ -44,10 +44,8 @@ function computeEligibility(books = []) {
   const eligibleBooks = [];
   for (const b of list) {
     if (!b || !Array.isArray(b.chapters) || b.chapters.length === 0) continue;
-    const freeChapterCount = b.chapters.filter(c => c.price === 0).length;
-    const paidPrices = b.chapters.filter(c => c.price > 0).map(c => c.price);
-    const paidChapterCount = paidPrices.length;
-    const bookPrice = Number.isSafeInteger(b.bookPrice) && b.bookPrice > 0 ? b.bookPrice : null;
+    const paidChapterCount = b.chapters.filter(isPaidChapter).length;
+    const freeChapterCount = b.chapters.length - paidChapterCount;
     eligibleBooks.push({
       slug: b.slug,
       title: b.t || b.title || b.slug,
@@ -56,9 +54,6 @@ function computeEligibility(books = []) {
       freeChapterCount,
       paidChapterCount,
       includedInPass: true,
-      bookPrice,
-      minPaidChapterPrice: paidChapterCount ? Math.min(...paidPrices) : null,
-      maxPaidChapterPrice: paidChapterCount ? Math.max(...paidPrices) : null,
     });
   }
   const playableBookCount = eligibleBooks.length;
@@ -99,20 +94,16 @@ function subscriptionPlanMeta(books = []) {
     eligibleBooks,
     eligibilitySummary,
     pricingPolicy: {
-      coinRate: '100 coins = $1.00 USD',
       passCoverage: 'all-playable-books',
-      permanentChapterUnlock: true,
-      permanentNovelBundle: 'when a whole-novel bookPrice is configured',
       freeChaptersRemainFree: true,
       summary:
-        'The $2.00 USD monthly pass unlocks every playable book and chapter while active. Readers may also permanently unlock paid chapters or whole novels with coins (100 coins = $1.00 USD); free chapters always stay free.',
+        'The $2.00 USD monthly pass unlocks every playable book and chapter while active; free chapters always stay free.',
     },
     refundPolicy: {
       windowDays: 7,
       revokesActivePass: true,
-      preservesCoinBalancesAndPermanentPurchases: true,
       summary:
-        'Approved refunds require Order ID and ABA transaction reference, are returned to the original payment method, and immediately revoke the active pass. Coin balances and permanent purchases remain intact.',
+        'Approved refunds require Order ID and ABA transaction reference, are returned to the original payment method, and immediately revoke the active pass.',
     },
   };
 }
@@ -242,8 +233,9 @@ export function createWallet(
     CREATE INDEX IF NOT EXISTS ledger_user ON wallet_ledger(user_id,created);
     CREATE TABLE IF NOT EXISTS entitlements(user_id TEXT NOT NULL REFERENCES users(id),slug TEXT NOT NULL,chapter INTEGER NOT NULL CHECK(chapter>=0),coins INTEGER NOT NULL CHECK(coins>=0),created INTEGER NOT NULL,PRIMARY KEY(user_id,slug,chapter));
 
-    -- Legacy tables are kept so existing databases open cleanly and historical
-    -- coin top-up / PayWay rows are never destroyed. New payments use khqrpay_*.
+    -- Legacy tables are kept read-only so existing databases open cleanly and
+    -- historical coin wallet / top-up / PayWay rows are never destroyed. New
+    -- payments use khqrpay_*.
     CREATE TABLE IF NOT EXISTS topup_orders(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),package_id TEXT NOT NULL,coins INTEGER NOT NULL CHECK(coins>0),amount_cents INTEGER NOT NULL CHECK(amount_cents>0),status TEXT NOT NULL CHECK(status IN ('pending','paid')),provider_txn TEXT UNIQUE,checkout_url TEXT,created INTEGER NOT NULL,paid_at INTEGER);
     CREATE TABLE IF NOT EXISTS topup_qr_attempts(order_id TEXT PRIMARY KEY REFERENCES topup_orders(id),attempt_id TEXT UNIQUE,checkout_id TEXT UNIQUE,merchant_id TEXT NOT NULL,qr_hash TEXT UNIQUE,qr_image TEXT,expires INTEGER,status TEXT NOT NULL CHECK(status IN ('creating','pending','scanned','processing','verifying','expired','failed','paid')),next_poll INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS topup_claims(order_id TEXT PRIMARY KEY REFERENCES topup_orders(id),transaction_ref TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('submitted','rejected','approved')),submitted_at INTEGER NOT NULL,reviewed_at INTEGER,reviewer TEXT,review_note TEXT);
@@ -438,14 +430,14 @@ export function createWallet(
     }
   };
 
-  const balance = id => db.prepare('SELECT balance FROM wallets WHERE user_id=?').get(id)?.balance ?? 0;
-  const owned = (id, slug, chapter) =>
+  // Legacy permanent entitlements are honored read-only for prior purchasers.
+  const legacyOwned = (id, slug, chapter) =>
     !!id && !!db.prepare('SELECT 1 FROM entitlements WHERE user_id=? AND slug=? AND chapter IN (0,?)').get(id, slug, chapter);
 
   const hasActiveSubscription = id =>
     !!id && !!db.prepare("SELECT 1 FROM subscriptions WHERE user_id=? AND status='active' AND expires_at>?").get(id, clock());
 
-  const canAccess = (id, slug, chapter) => owned(id, slug, chapter) || hasActiveSubscription(id);
+  const canAccess = (id, slug, chapter) => legacyOwned(id, slug, chapter) || hasActiveSubscription(id);
 
   function getSubscription(id) {
     if (!id) {
@@ -498,48 +490,21 @@ export function createWallet(
     const pass = getSubscription(id);
     const passActive = pass.active;
     return {
-      bookOwned: owned(id, book.slug, 0),
-      bookPrice: book.bookPrice ?? null,
       passEligible: true,
       passActive,
       passExpiresAt: passActive ? pass.expiresAt : null,
       chapters: book.chapters.map(c => {
-        const permanent = owned(id, book.slug, c.no);
-        const viaPass = c.price > 0 && !permanent && passActive;
+        const paid = isPaidChapter(c);
+        const legacy = legacyOwned(id, book.slug, c.no);
+        const viaPass = paid && !legacy && passActive;
         return {
           no: c.no,
-          price: c.price,
-          unlocked: c.price === 0 || permanent || passActive,
+          unlocked: !paid || legacy || passActive,
           viaPass,
         };
       }),
     };
   };
-
-  function move(id, delta, kind, ref) {
-    const next = balance(id) + delta;
-    require(next >= 0, 402, 'Not enough coins for this unlock.');
-    require(next <= 100000000, 409, 'Wallet balance limit reached');
-    db.prepare('INSERT INTO wallets(user_id,balance) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET balance=excluded.balance').run(id, next);
-    db.prepare('INSERT INTO wallet_ledger VALUES(?,?,?,?,?,?,?)').run(randomUUID(), id, delta, next, kind, ref, clock());
-    return next;
-  }
-
-  function purchase(id, book, chapter, expectedPrice) {
-    return atomic(() => {
-      const item = chapter === 0 ? null : book.chapters.find(c => c.no === chapter);
-      require(chapter === 0 ? book.chapters.length > 0 && price(book.bookPrice) : !!item, 404, 'Purchase unavailable');
-      const cost = chapter === 0 ? book.bookPrice : item.price;
-      require(price(cost), 409, 'Price unavailable');
-      if (owned(id, book.slug, chapter) || (cost === 0 && chapter !== 0)) {
-        return { balance: balance(id), alreadyOwned: true, access: access(id, book) };
-      }
-      require(expectedPrice === cost, 409, 'Price changed. Refresh before purchasing.');
-      if (cost) move(id, -cost, chapter === 0 ? 'novel_purchase' : 'chapter_purchase', 'purchase:' + id + ':' + book.slug + ':' + chapter);
-      db.prepare('INSERT INTO entitlements VALUES(?,?,?,?,?)').run(id, book.slug, chapter, cost, clock());
-      return { balance: balance(id), alreadyOwned: false, access: access(id, book) };
-    });
-  }
 
   function grantSubscriptionPeriod(userId, orderId, settledAt) {
     const current = db.prepare('SELECT * FROM subscriptions WHERE user_id=?').get(userId);
@@ -730,21 +695,6 @@ export function createWallet(
       eligibilitySummary: plan.eligibilitySummary,
       subscription: getSubscription(userId),
       orders: userId ? listSubscriptionOrders(userId) : [],
-    };
-  }
-
-  function snapshot(id, books = []) {
-    return {
-      balance: balance(id),
-      paymentsEnabled: enabled,
-      paymentMode: enabled ? 'khqrpay' : 'disabled',
-      packages: [],
-      transactions: db
-        .prepare('SELECT delta,balance_after AS balanceAfter,kind,reference,created FROM wallet_ledger WHERE user_id=? ORDER BY created DESC,rowid DESC LIMIT 100')
-        .all(id)
-        .map(({ reference, ...r }) => r),
-      subscriptionPlan: subscriptionPlanMeta(books),
-      subscription: getSubscription(id),
     };
   }
 
@@ -2051,16 +2001,13 @@ export function createWallet(
   }
 
   return {
-    snapshot,
     subscriptionSnapshot,
     getSubscriptionOrder,
     listSubscriptionOrders,
     access,
-    owned,
     canAccess,
     hasActiveSubscription,
     getSubscription,
-    purchase,
     createSubscriptionOrder: async (userId, options) => {
       const result = await createSubscriptionOrder(userId, options);
       return publicCreateResponse(result).payload;

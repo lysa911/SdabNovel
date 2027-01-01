@@ -4,14 +4,14 @@ import { pathToFileURL } from 'node:url';
 const field=(field,type,ui,schema={},meta={})=>({field,type,schema,meta:{interface:ui,...meta}});
 const status=()=>field('status','string','select-dropdown',{default_value:'draft',is_nullable:false},{required:true,options:{choices:[{text:'Draft',value:'draft'},{text:'Published',value:'published'},{text:'Archived',value:'archived'}]}});
 const file=name=>field(name,'uuid','file',{is_nullable:true},{special:['file'],note:'Select an uploaded file. Keep the Files public role disabled.'});
-const price=(name,defaultValue,nullable)=>field(name,'integer','input',{default_value:defaultValue,is_nullable:nullable},{required:!nullable,note:'Integer coins. Zero = free. Blank whole-novel price = no bundle.'});
+const price=(name,defaultValue,nullable)=>field(name,'integer','input',{default_value:defaultValue,is_nullable:nullable},{required:!nullable,note:'0 = free; positive = paid (requires the Monthly Pass).'});
 export const collections=[
   {collection:'sdab_novels',schema:{},meta:{icon:'menu_book',note:'Licensed novels. Slugs are permanent once published.',display_template:'{{title}}'},fields:[
     field('slug','string','input',{is_nullable:false,is_unique:true,max_length:140},{required:true,note:'Permanent lowercase URL slug, e.g. my-novel.'}),
     field('title','string','input',{is_nullable:false,max_length:200},{required:true}),
     field('author','string','input',{is_nullable:false,max_length:200},{required:true}),
     field('description','text','input-multiline'),field('tags','json','tags'),field('color','string','input',{default_value:'#685443',max_length:7}),
-    file('cover'),price('book_price',null,true),status()
+    file('cover'),status()
   ]},
   {collection:'sdab_chapters',schema:{},meta:{icon:'headphones',note:'Upload licensed audio; publish consecutive chapters starting at 1. Never reuse a published number.',display_template:'{{number}} — {{title}}'},fields:[
     field('novel','integer','select-dropdown-m2o',{is_nullable:false},{required:true,special:['m2o'],options:{template:'{{title}}'}}),

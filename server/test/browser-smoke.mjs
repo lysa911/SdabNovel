@@ -12,42 +12,45 @@ try{
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
-  // Mobile home: the overlay opens sign-in for a guest, then shows live
-  // account coins and opens the existing wallet rather than a decorative mock.
+  const walletSelectors=['#heroWalletOpen','#walletOpen','#walletSheet','#profileWallet','#profileCoins','#heroCoins','#headerCoins','.wallet-coin','.wallet-float','.wallet-pill'];
+  const assertNoWalletUI=async where=>{
+    for(const sel of walletSelectors){
+      assert.equal(await page.locator(sel).count(),0,`${sel} should be removed (${where})`);
+    }
+    assert.equal(/\bcoins?\b/i.test(await page.locator('#appBar').innerText()),false,`app bar has no coin label (${where})`);
+  };
+  // Mobile home: the coin wallet pill/float are gone and the app bar search stays visible.
   await page.goto(origin+'/?theme=light');
-  await page.locator('#heroWalletOpen').waitFor({state:'visible'});
-  assert.equal(await page.locator('#heroCoins').textContent(),'—');
-  assert.equal(await page.locator('#walletOpen').isVisible(),false);
-  await page.locator('#heroWalletOpen').click();
-  await page.locator('#signinEmail').waitFor({state:'visible'});
+  await page.locator('#homeSearch').waitFor({state:'visible'});
+  await assertNoWalletUI('home');
+  // Library view is the screenshot regression case: no coin icon overlapping search.
+  await page.locator('#dock [data-view-btn="library"]').click();
+  await page.locator('#viewLibrary').waitFor({state:'visible'});
+  await page.locator('#homeSearch').waitFor({state:'visible'});
+  await assertNoWalletUI('library');
+  assert.equal(await page.locator('#homeSearch .wallet-coin').count(),0);
+  // Profile tab opens sign-in for a guest; registering shows the account without any coin card.
+  await page.locator('#dock [data-view-btn="profile"]').click();
+  await page.locator('#profileSignin').waitFor({state:'visible'});
   await page.locator('#signinEmail').fill('smoke@example.test');
   await page.locator('#signinPassword').fill('smoke-password-12345');
   await page.locator('#registerSubmit').click();
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libEmail').textContent(),'smoke@example.test');
-  await page.waitForFunction(()=>document.getElementById('profileCoins').textContent==='0 coins');
+  await assertNoWalletUI('profile');
+  assert.equal(/\bcoins?\b/i.test(await page.locator('#viewProfile').innerText()),false);
   await page.goto(origin+'/?theme=light');
-  await page.waitForFunction(()=>document.getElementById('heroCoins').textContent==='0');
-  assert.equal(await page.locator('#heroWalletOpen').getAttribute('aria-label'),'Open wallet, 0 coins available');
-  const coinMask=await page.locator('#heroWalletOpen .wallet-coin').evaluate(el=>getComputedStyle(el,'::after').maskImage);
-  assert.match(coinMask,/sdab-mark\.svg/);
-  for(const width of [320,390,810]){
+  await page.locator('#homeSearch').waitFor({state:'visible'});
+  for(const width of [320,390,810,1280]){
     await page.setViewportSize({width,height:844});
-    await page.locator('#heroWalletOpen').waitFor({state:'visible'});
-    assert.equal(await page.locator('#walletOpen').isVisible(),false);
-    const [widget,hero]=await Promise.all([page.locator('#heroWalletOpen').boundingBox(),page.locator('#trendSec').boundingBox()]);
-    assert(widget.x>=hero.x-1&&widget.y>=hero.y-1&&widget.x+widget.width<=hero.x+hero.width+1&&widget.y+widget.height<=hero.y+hero.height+1,'wallet widget stays inside hero');
+    await page.locator('#homeSearch').waitFor({state:'visible'});
+    await assertNoWalletUI(`home ${width}px`);
   }
-  await page.setViewportSize({width:1280,height:844});
-  await page.locator('#walletOpen').waitFor({state:'visible'});
-  assert.equal(await page.locator('#heroWalletOpen').isVisible(),false);
   await page.setViewportSize({width:390,height:844});
-  await page.locator('#heroWalletOpen').click();
-  await page.locator('#walletSheet').waitFor({state:'visible'});
-  assert.equal(await page.locator('#walletBalance').textContent(),'0 coins');
-  await page.locator('#walletClose').click();
-  await page.locator('#walletSheet').waitFor({state:'hidden'});
-  await page.waitForFunction(()=>!history.state?.sdabModal);
+  await page.locator('#dock [data-view-btn="library"]').click();
+  await page.locator('#viewLibrary').waitFor({state:'visible'});
+  await page.locator('#homeSearch').waitFor({state:'visible'});
+  await assertNoWalletUI('library 390px');
 
   await page.goto(origin+'/?book=lantern-at-dawn');
   await page.locator('#bookDetailTitle').waitFor({state:'visible'});
@@ -70,7 +73,7 @@ try{
   await page.goto(origin+'/?view=profile');
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libSaved').textContent(),'1');
-  // Monthly Pass only (no coin top-ups), with disabled checkout handled cleanly.
+  // Monthly Pass only (no coin top-ups or wallet UI), with disabled checkout handled cleanly.
   await page.waitForFunction(()=>document.getElementById('profilePassBadge').textContent==='$2.00 / mo');
   assert.equal(await page.locator('#profilePassBtn').textContent(),'Get Monthly Pass · $2.00');
   await page.locator('#profilePassBtn').click();
@@ -78,6 +81,7 @@ try{
   await page.locator('#passBody').getByText('$2.00 USD',{exact:true}).first().waitFor();
   await page.getByText('Payments unavailable',{exact:true}).waitFor();
   assert.equal(await page.locator('#passBody').getByRole('link',{name:/top up/i}).count(),0);
+  assert.equal(/\bcoins?\b/i.test(await page.locator('#passBody').innerText()),false);
   await page.locator('#passClose').click();
   await page.locator('#passSheet').waitFor({state:'hidden'});
   // Payment status page states while signed in: unknown order and missing order param.
@@ -104,7 +108,7 @@ try{
   await page.locator('#sxTitle').waitFor({state:'visible'});
   assert.equal(await page.locator('#sxTitle').textContent(),'Sign in to view this payment');
   assert.deepEqual(errors,[]);
-  console.log('PASS: responsive coin widget, live wallet balance, Monthly Pass UI, payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
+  console.log('PASS: coin wallet UI removed on home/library/profile, responsive search, Monthly Pass UI, payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
 }finally{
   if(browser)await browser.close();
   await new Promise(resolve=>server.close(resolve));

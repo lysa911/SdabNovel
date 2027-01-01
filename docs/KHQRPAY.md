@@ -1,6 +1,6 @@
 # KHQRPay Monthly Pass Integration
 
-SdabNovel sells **one** paid plan: the **$2.00 USD SdabNovel Monthly Pass**, manually renewed each calendar month. Payments are created and verified through [KHQRPay](https://khqrpay.dev) using the official Node SDK (`khqrpay@0.1.3`) on the server only. Coin top-ups are retired; existing coin balances and permanent purchases remain valid.
+SdabNovel sells **one** paid plan: the **$2.00 USD SdabNovel Monthly Pass**, manually renewed each calendar month. Payments are created and verified through [KHQRPay](https://khqrpay.dev) using the official Node SDK (`khqrpay@0.1.3`) on the server only. The coin wallet and coin purchases have been removed; historical database rows remain read-only and prior permanent entitlements are still honored.
 
 ## 1. Configuration
 
@@ -116,7 +116,7 @@ node server/khqrpay-review.mjs refund ORDER_ID REVIEWER "note" --confirm-refund
 
 - Flag reasons: `missing_order`, `amount_mismatch`, `order_mismatch`, `payment_id_mismatch`, `second_payment`, `cancelled_order`, `held_order`, `refunded_order`, `status_mismatch`, `invalid_payment`, `paid_without_webhook`, `payment_not_found`, `store_mismatch`, `other`.
 - `hold`/`release`/`cancel` move a pending order to/from `held` and `cancelled` (a completion for a held/cancelled order is flagged, never fulfilled). `release` puts the order back to pending; a replayed completion webhook can then fulfil it.
-- `refund ORDER_ID REVIEWER "note" --confirm-refund` marks a paid order `refunded`, revokes the active pass immediately (`subscriptions.status = 'revoked'`), and records a `refunded` audit entry. It does **not** execute the bank/KHQRPay refund automatically: process the refund in KHQRPay/ABA first, then record it here. Coins and permanent purchases are preserved. Legacy paid `subscription_orders` rows can still be refunded the same way (read-only `legacy: true` in APIs); legacy coin top-up claims remain in the database untouched and top-up routes are retired.
+- `refund ORDER_ID REVIEWER "note" --confirm-refund` marks a paid order `refunded`, revokes the active pass immediately (`subscriptions.status = 'revoked'`), and records a `refunded` audit entry. It does **not** execute the bank/KHQRPay refund automatically: process the refund in KHQRPay/ABA first, then record it here. Legacy permanent entitlements and historical payment rows remain intact read-only. Legacy paid `subscription_orders` rows can still be refunded the same way (read-only `legacy: true` in APIs); legacy top-up claims remain in the database untouched and the removed wallet/purchase routes return `404`.
 - Reviewer names (≥2 chars) and notes (≥5 chars) are required; `hold`/`release`/`cancel` require `--confirm`, `refund` requires `--confirm-refund`.
 - `khqrpay_order_audit` is append-only (SQLite triggers abort UPDATE/DELETE), as are preserved `wallet_ledger`, `topup_review_audit`, and `subscription_audit`. `summary` includes recent KHQRPay audit rows and legacy audit rows (including historical transaction references) for operators only.
 
@@ -140,14 +140,14 @@ For local development, webhook endpoints must be public HTTPS addresses; KHQRPay
 3. If behind Cloudflare, apply the allow-by-path skip rule and check Bot Fight Mode.
 4. Confirm `GET /api/health` returns `{ "ok": true }`, `GET /api/subscription` shows `paymentsEnabled: true, paymentMode: "khqrpay"`, and `node server/khqrpay-review.mjs summary` works with `DB_PATH`.
 5. Use the KHQRPay dashboard's test-event sender to confirm deliveries reach `/api/payment/khqrpay/webhook` (wrong-mode/test events must return 2xx and change nothing; the dashboard delivery log should show 2xx).
-6. Complete one real small-value end-to-end pass: open checkout, pay via ABA KHQR, confirm the webhook fulfils the order, `/payment/success?order=<id>` shows active access, chapter/audio/media Range unlock works, and `wallet_ledger`/`khqrpay_order_audit` records are correct.
+6. Complete one real small-value end-to-end pass: open checkout, pay via ABA KHQR, confirm the webhook fulfils the order, `/payment/success?order=<id>` shows active access, chapter/audio/media Range unlock works, and `khqrpay_order_audit` records are correct.
 7. Exercise the 70-minute re-read on a deliberately abandoned checkout (or wait for expiry): the provider is read with `GET /v1/payments/:id` and the attempt is only marked expired if still expired and `monitoring_gap` is not true.
-8. Test operator commands on staging data: `flags`, `resolve-flag`, `hold`/`release`/`cancel`, `refund --confirm-refund` (refund revokes pass and preserves coins/permanent purchases). Remember the CLI records a refund but does not move money; complete the actual refund in KHQRPay/ABA.
+8. Test operator commands on staging data: `flags`, `resolve-flag`, `hold`/`release`/`cancel`, `refund --confirm-refund` (refund revokes pass; legacy rows and permanent entitlements remain read-only). Remember the CLI records a refund but does not move money; complete the actual refund in KHQRPay/ABA.
 9. Confirm scheduled WAL-safe SQLite backups, restore drill (`node scripts/restore-drill.mjs`), and offsite retention before taking real money. Use a single Node instance against the SQLite file.
 10. Rotate keys if exposed; replace `KHQRPAY_SECRET_KEY`/webhook secret in the dashboard and host environment together.
 
 ## 8. Verification in this repository
 
-- `npm run check` syntax-checks the server, wallet, CLI, frontend and success page.
+- `npm run check` syntax-checks the server, storage module, CLI, frontend and success page.
 - `npm test` runs 31 test files/cases including `server/test/khqrpay-create.test.mjs`, `server/test/khqrpay-webhook.test.mjs`, and rewritten `subscription.test.mjs`, `monetization.test.mjs`, `readiness.test.mjs`. No real KHQRPay API calls or keys are used; all provider calls are local mocks and synthetic `kp_live_test...` / `kp_test_test...` keys.
 - Not exercised in this environment: real KHQRPay dashboard/webhook delivery, Cloudflare firewall rule, real bank payment, Docker image build, and live Directus.

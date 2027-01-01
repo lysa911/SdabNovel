@@ -1,7 +1,7 @@
 /**
  * Automated WAL-safe backup & restore drill against an isolated temp environment.
  * Simulates active WAL writes, snapshots via backupSqlite, wipes/corrupts the
- * primary database, restores from the backup, and verifies balances & entitlements.
+ * primary database, restores from the backup, and verifies account, pass & order data.
  */
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -142,12 +142,20 @@ export async function runRestoreDrill() {
     const session = await sessionRes.json();
     assert.equal(session.state['sdabnovel-name'], 'Drill Reader');
 
+    const subRes = await fetch(`${baseUrl}/api/subscription`, { headers: { Cookie: restoredCookie } });
+    assert.equal(subRes.status, 200);
+    const subBody = await subRes.json();
+    assert.equal(subBody.subscription.status, 'none');
+    assert.equal(subBody.paymentsEnabled, true);
+    assert.equal(subBody.paymentMode, 'khqrpay');
     const walletRes = await fetch(`${baseUrl}/api/wallet`, { headers: { Cookie: restoredCookie } });
-    assert.equal(walletRes.status, 200);
-    const walletBody = await walletRes.json();
-    assert.equal(walletBody.balance, 0);
-    assert.deepEqual(walletBody.packages, []);
-    assert.equal(walletBody.subscription.status, 'none');
+    assert.equal(walletRes.status, 404);
+    const purchasesRes = await fetch(`${baseUrl}/api/purchases`, {
+      method: 'POST',
+      headers: { Origin: baseUrl, Cookie: restoredCookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ slug: 'lantern-at-dawn', chapter: 1, expectedPrice: 10 }),
+    });
+    assert.equal(purchasesRes.status, 404);
 
     const orderRes = await fetch(`${baseUrl}/api/subscription/orders/${order.orderId}`, {
       headers: { Cookie: restoredCookie },

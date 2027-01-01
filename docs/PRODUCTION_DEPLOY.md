@@ -46,7 +46,7 @@ Notes:
 - Register the webhook URL `https://sdabnovel.com/api/payment/khqrpay/webhook` in the KHQRPay dashboard and subscribe to `payment.completed`, `payment.scanned`, `payment.expired`, `payment.failed`.
 - In KHQRPay **Store settings**, set both **Success URL** and **Failure URL** to `https://sdabnovel.com/payment/success`. KHQRPay appends `status=success|failed`, `payment_id` and `reference_id`; our `/payment/success` page accepts `reference_id` as the order id and confirms status from our backend (the redirect itself never fulfils).
 - Never commit `.env`, never pass real keys on the command line or in chat, and never expose them to the browser. The webhook secret is required for the webhook endpoint to accept events; without it the endpoint answers `400`.
-- Pricing is server-enforced at `$2.00 USD` per Monthly Pass. No coin top-up env vars exist any more.
+- Pricing is server-enforced at `$2.00 USD` per Monthly Pass. No coin or legacy payment env vars exist.
 
 ## 3. Deploy steps (after merge to `main` and push)
 
@@ -74,7 +74,7 @@ curl -fsS https://sdabnovel.com/api/health
 docker compose -f compose.yml -f compose.prod.yml exec app node server/khqrpay-review.mjs summary
 ```
 
-Do **not** pass `-f compose.payway.yml`; that file was deleted. Existing SQLite data (coin balances, permanent purchases, legacy top-up/subscription rows, users/sessions) is preserved; the wallet adds new `khqrpay_*` tables on startup without deleting legacy rows.
+Do **not** pass `-f compose.payway.yml`; that file was deleted. Existing SQLite data (legacy wallet/entitlement/top-up/subscription rows, users/sessions) is preserved read-only; `khqrpay_*` tables are never deleted or dropped.
 
 Directus stays on local storage (`directus-uploads`) until valid R2 credentials are configured. When they are available, add `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT` to `.env`, layer `-f compose.r2.yml`, and migrate existing files before uploading new media.
 
@@ -120,7 +120,7 @@ docker compose -f compose.yml -f compose.prod.yml exec app node server/khqrpay-r
 docker compose -f compose.yml -f compose.prod.yml exec app node server/khqrpay-review.mjs refund <orderId> <reviewer> "Refund approved and returned via KHQRPay/ABA" --confirm-refund
 ```
 
-- `refund` records the refund and immediately revokes the active pass; it does **not** move money. Process the actual refund through KHQRPay/ABA first, then record it. Coin balances and permanent purchases are untouched.
+- `refund` records the refund and immediately revokes the active pass; it does **not** move money. Process the actual refund through KHQRPay/ABA first, then record it. Legacy coin tables remain read-only and prior permanent entitlements stay honored read-only and are not modified by refunds.
 - `paid_without_webhook` means a 70-minute re-read (or create response) saw `paid` but no verified `payment.completed` event has arrived yet; the order is **not** fulfilled until a valid signed webhook completes. Check the KHQRPay delivery log and use Resend if needed.
 - `monitoring_gap` events make the attempt `unknown` and block replacement checkouts rather than auto-expiring or auto-fulfilling. Resolve through KHQRPay/dashboard review.
 - The 70-minute worker re-reads `GET /v1/payments/:id` about 70 minutes after `expires_at` and marks an attempt expired only when it is still `expired` and `monitoring_gap` is not true.
@@ -128,7 +128,7 @@ docker compose -f compose.yml -f compose.prod.yml exec app node server/khqrpay-r
 ## 7. Backups & recovery
 
 - Online SQLite snapshot: `scripts/backup.mjs` uses `VACUUM INTO` + `PRAGMA integrity_check`; safe while WAL writers are active. Output includes `manifest.json`.
-- Restore drill: `node scripts/restore-drill.mjs` (or inside container `docker compose exec app node scripts/restore-drill.mjs`) proves backup → corruption → restore → login/wallet/Monthly-Pass order verification in a temp directory, including `khqrpay_orders` and `khqrpay_attempts`.
+- Restore drill: `node scripts/restore-drill.mjs` (or inside container `docker compose exec app node scripts/restore-drill.mjs`) proves backup → corruption → restore → login/subscription/Monthly-Pass order verification in a temp directory, including `khqrpay_orders` and `khqrpay_attempts`.
 - Restore procedure: stop `app`, copy chosen `sdabnovel.sqlite` to `/data/sdabnovel.sqlite` (remove `-wal`/`-shm`), `docker compose -f compose.yml -f compose.prod.yml up -d app`, check `/api/health` and `node server/khqrpay-review.mjs summary`.
 
 ## 8. Rollback
