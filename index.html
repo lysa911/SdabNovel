@@ -251,18 +251,21 @@
 </dialog>
 <dialog class="sheet pass-sheet" id="passSheet" aria-labelledby="passDialogTitle" aria-modal="true">
   <div class="sheet-inner pass-sheet-inner" tabindex="-1">
-    <div class="sheet-grab" aria-hidden="true"><span></span></div>
-    <div class="pass-dialog-head">
-      <div class="pass-dialog-meta">
-        <span class="pass-step-pill" id="passStepPill">Monthly Pass</span>
-        <h2 class="pass-dialog-title" id="passDialogTitle" tabindex="-1">SdabNovel Monthly Pass</h2>
+    <div class="pass-chrome">
+      <div class="sheet-grab pass-grab" aria-hidden="true"><span></span></div>
+      <div class="pass-topline">
+        <div class="pass-brand">
+          <span class="pass-brand-mark" aria-hidden="true"></span>
+          <span class="pass-brand-name">SdabNovel</span>
+        </div>
+        <button class="pass-close" id="passClose" type="button" aria-label="Close Monthly Pass">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
       </div>
-      <button class="sheet-close pass-close" id="passClose" type="button" aria-label="Close pass checkout">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
-      </button>
     </div>
-    <p class="pass-live-status" id="passLiveStatus" role="status" aria-live="polite"></p>
     <div class="pass-body" id="passBody"></div>
+    <div class="pass-footer" id="passFooter"></div>
+    <p class="pass-live-status sr-only" id="passLiveStatus" role="status" aria-live="polite"></p>
   </div>
 </dialog>
 <dialog class="sheet" id="drawer" aria-labelledby="bookDetailTitle"><div class="sheet-inner" id="drawerInner"></div></dialog>

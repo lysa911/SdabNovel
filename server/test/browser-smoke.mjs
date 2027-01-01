@@ -1,6 +1,10 @@
 // Optional real-browser smoke test. Install Playwright and its Chromium first.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../index.mjs';
 const server=createApp({dbPath:':memory:'});
 let browser;
@@ -73,15 +77,48 @@ try{
   await page.goto(origin+'/?view=profile');
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libSaved').textContent(),'1');
-  // Monthly Pass only (no coin top-ups or wallet UI), with disabled checkout handled cleanly.
+  // Monthly Pass modal: minimalist layout, sticky footer, expandable legal sections, disabled checkout.
   await page.waitForFunction(()=>document.getElementById('profilePassBadge').textContent==='$2.00 / mo');
   assert.equal(await page.locator('#profilePassBtn').textContent(),'Get Monthly Pass · $2.00');
   await page.locator('#profilePassBtn').click();
   await page.locator('#passSheet').waitFor({state:'visible'});
-  await page.locator('#passBody').getByText('$2.00 USD',{exact:true}).first().waitFor();
-  await page.getByText('Payments unavailable',{exact:true}).waitFor();
+  assert.equal(await page.locator('.pass-brand-name').textContent(),'SdabNovel');
+  assert.equal(await page.locator('#passDialogTitle').textContent(),'Monthly Pass');
+  assert.equal(await page.locator('.pass-price-amount').textContent(),'$2.00');
+  assert.equal(await page.locator('.pass-price-period').textContent(),'/ month');
+  assert.equal(await page.locator('.pass-status-label').textContent(),'Not subscribed');
+  assert.equal(await page.locator('.pass-included .pass-book-title').count(),1);
+  assert.equal(await page.locator('.pass-method-copy strong').textContent(),'ABA / KHQR');
+  await page.locator('#passFooter').getByText('$2.00 USD',{exact:true}).waitFor();
+  await page.locator('#passFooter').getByText('Payments unavailable',{exact:true}).waitFor();
+  assert.equal(await page.locator('#passBody').getByText('Payments unavailable',{exact:true}).count(),0);
+  const order=await page.evaluate(()=>{
+    const s=document.querySelector('#passSheet');
+    const all=[...s.querySelectorAll('*')];
+    return ['.pass-chrome','#passDialogTitle','.pass-price','.pass-status','.pass-hero-note','.pass-included','.pass-method','#pass-acc-btn-terms','#pass-acc-btn-refund','#passFooter .pass-total','#passFooter .pass-cta','.pass-footer-links'].map(sel=>{const el=s.querySelector(sel);return el?all.indexOf(el):-1;});
+  });
+  assert.equal(order.every((v,i)=>v>=0&&(i===0||v>order[i-1])),true,`section order ${order}`);
+  assert.equal(await page.evaluate(()=>{const b=document.getElementById('passBody'),f=document.getElementById('passFooter');return b.contains(f);}),false);
+  await page.waitForFunction(()=>{const r=document.getElementById('passFooter').getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=window.innerHeight+1;});
+  const footerBox=await page.locator('#passFooter').boundingBox();
+  assert.ok(footerBox&&footerBox.y>=0&&footerBox.y+footerBox.height<=845,`footer visible ${JSON.stringify(footerBox)}`);
+  for(const name of ['Terms','Privacy','Support']){
+    assert.equal(await page.locator('.pass-footer-links').getByRole('link',{name,exact:true}).count(),1,name);
+  }
   assert.equal(await page.locator('#passBody').getByRole('link',{name:/top up/i}).count(),0);
-  assert.equal(/\bcoins?\b/i.test(await page.locator('#passBody').innerText()),false);
+  assert.equal(/\bcoins?\b/i.test(await page.locator('#passSheet').innerText()),false);
+  assert.equal(await page.locator('#pass-acc-btn-terms').getAttribute('aria-expanded'),'false');
+  assert.equal(await page.locator('#pass-acc-panel-terms').evaluate(el=>el.inert),true);
+  await page.locator('#pass-acc-btn-terms').click();
+  assert.equal(await page.locator('#pass-acc-btn-terms').getAttribute('aria-expanded'),'true');
+  assert.equal(await page.locator('#pass-acc-panel-terms').evaluate(el=>el.inert),false);
+  await page.locator('#pass-acc-panel-terms').getByText('No automatic billing or recurring charges',{exact:false}).waitFor();
+  await page.locator('#pass-acc-panel-terms').getByRole('link',{name:'Terms of Service',exact:true}).waitFor();
+  await page.locator('#pass-acc-btn-refund').click();
+  await page.locator('#pass-acc-panel-refund').getByText('Refund requests can be made within 7 days of payment.',{exact:true}).waitFor();
+  await page.locator('#pass-acc-panel-refund').getByRole('link',{name:'Read full Refund Policy',exact:true}).waitFor();
+  await page.locator('#pass-acc-btn-terms').click();
+  assert.equal(await page.locator('#pass-acc-panel-terms').evaluate(el=>el.inert),true);
   await page.locator('#passClose').click();
   await page.locator('#passSheet').waitFor({state:'hidden'});
   // Payment status page states while signed in: unknown order and missing order param.
@@ -107,8 +144,62 @@ try{
   await page.goto(origin+'/payment/success?order=missing-browser-smoke');
   await page.locator('#sxTitle').waitFor({state:'visible'});
   assert.equal(await page.locator('#sxTitle').textContent(),'Sign in to view this payment');
+  // Active membership + enabled KHQRPay checkout (test key) on a temp database:
+  // dynamic expiry, green status indicator, Renew pass CTA and light/dark tokens.
+  const tmpDir=mkdtempSync(join(tmpdir(),'sdabnovel-smoke-'));
+  let activeServer;
+  try{
+    activeServer=createApp({dbPath:join(tmpDir,'smoke.sqlite'),paymentOptions:{secretKey:'kp_test_browser_smoke',webhookSecret:''}});
+    await new Promise(resolve=>activeServer.listen(0,'127.0.0.1',resolve));
+    const activeOrigin='http://127.0.0.1:'+activeServer.address().port;
+    const ctx2=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const p2=await ctx2.newPage();
+    p2.on('pageerror',error=>errors.push('active: '+error.message));
+    await p2.goto(activeOrigin+'/?theme=dark&view=profile');
+    await p2.locator('#signinEmail').fill('active@example.test');
+    await p2.locator('#signinPassword').fill('smoke-password-12345');
+    await p2.locator('#registerSubmit').click();
+    await p2.locator('#libEmail').waitFor({state:'visible'});
+    const now=Date.now();
+    const expiresAt=now+21*24*60*60*1000;
+    const db2=new DatabaseSync(join(tmpDir,'smoke.sqlite'));
+    const user=db2.prepare('SELECT id FROM users WHERE email=?').get('active@example.test');
+    db2.prepare("INSERT INTO subscriptions(user_id,plan_id,status,started_at,expires_at,revoked_at,last_order_id,updated_at) VALUES(?,?,?,?,?,NULL,?,?)").run(user.id,'monthly-pass','active',now,expiresAt,'smoke_order',now);
+    db2.close();
+    await p2.reload();
+    await p2.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Active');
+    await p2.locator('#profilePassBtn').click();
+    await p2.locator('#passSheet').waitFor({state:'visible'});
+    await p2.locator('.pass-status.is-active').waitFor();
+    assert.equal(await p2.locator('.pass-status-label').textContent(),'Active membership');
+    assert.equal(await p2.locator('.pass-status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(88, 214, 141)');
+    const expectedWhen='Until '+new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(expiresAt))+' · '+new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'UTC'}).format(new Date(expiresAt))+' UTC';
+    assert.equal(await p2.locator('.pass-status-when').textContent(),expectedWhen);
+    assert.match(await p2.locator('.pass-hero-note').textContent(),/no automatic billing/i);
+    assert.equal(await p2.locator('#passFooter .pass-cta').textContent(),'Renew pass');
+    assert.equal(await p2.locator('#passFooter .pass-cta').isDisabled(),false);
+    assert.equal(await p2.locator('#passFooter').getByText('$2.00 USD',{exact:true}).count(),1);
+    assert.equal(await p2.evaluate(()=>document.documentElement.classList.contains('theme-dark')),true);
+    assert.equal(await p2.locator('.pass-sheet-inner').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(18, 18, 18)');
+    assert.equal(await p2.locator('#passFooter .pass-cta').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 198, 75)');
+    await p2.locator('#passClose').click();
+    await p2.locator('#passSheet').waitFor({state:'hidden'});
+    await p2.goto(activeOrigin+'/?theme=light&view=profile');
+    await p2.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Active');
+    await p2.locator('#profilePassBtn').click();
+    await p2.locator('#passSheet').waitFor({state:'visible'});
+    await p2.locator('.pass-status.is-active').waitFor();
+    assert.equal(await p2.evaluate(()=>document.documentElement.classList.contains('theme-light')),true);
+    assert.equal(await p2.locator('.pass-sheet-inner').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(251, 249, 244)');
+    assert.equal(await p2.locator('#passFooter .pass-cta').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 198, 75)');
+    assert.equal(await p2.locator('.pass-status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 131, 74)');
+    await ctx2.close();
+  }finally{
+    if(activeServer)await new Promise(resolve=>activeServer.close(resolve));
+    try{rmSync(tmpDir,{recursive:true,force:true});}catch{}
+  }
   assert.deepEqual(errors,[]);
-  console.log('PASS: coin wallet UI removed on home/library/profile, responsive search, Monthly Pass UI, payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
+  console.log('PASS: coin wallet UI removed on home/library/profile, responsive search, Monthly Pass modal (dark/light, active/disabled, accordions), payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
 }finally{
   if(browser)await browser.close();
   await new Promise(resolve=>server.close(resolve));
