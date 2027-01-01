@@ -3,8 +3,8 @@
    deadline — a launch runs the build that is live now — and falls back to the
    precached copy when the network is slow or gone. Covers and icons are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v305";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "api-client.mjs", "manifest.webmanifest"];
+const CACHE = "sdabnovel-v306";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "api-client.mjs", "manifest.webmanifest", "success.html", "success.js", "success.css"];
 const SHELL_PATHS = new Set(SHELL.map(entry => new URL(entry, self.location.href).pathname));
 /* the catalogue is fixed, so the covers and icons are precached whole:
    a cold offline boot renders with real art */
@@ -94,9 +94,12 @@ const SHELL_DEADLINE = 1200;
 async function shellResponse(request){
   const cache = await caches.open(CACHE);
   const index = new URL("index.html", self.location.href).pathname;
-  // deep links (?book=…) and a bare "/" resolve to the cached index
+  const success = new URL("success.html", self.location.href).pathname;
+  const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+  const fallback = path === "/payment/success" || path === "/success.html" ? success : index;
+  // deep links (?book=…), /payment/success?order=… and a bare "/" resolve to the cached shell page
   const cached = await cache.match(request)
-    || (request.mode === "navigate" ? await cache.match(index) : null);
+    || (request.mode === "navigate" ? await cache.match(fallback) : null);
   const network = revalidate(request, cache);
   if (!cached) return (await network) || Response.error();
   const winner = await Promise.race([

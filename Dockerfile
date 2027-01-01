@@ -1,6 +1,8 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
-COPY --chown=node:node package.json index.html demo.html app.js api-client.mjs styles.css sw.js manifest.webmanifest terms.html privacy.html refund.html support.html ./
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --chown=node:node index.html success.html demo.html app.js api-client.mjs success.js styles.css success.css sw.js manifest.webmanifest terms.html privacy.html refund.html support.html ./
 COPY --chown=node:node assets ./assets
 COPY --chown=node:node server ./server
 COPY --chown=node:node scripts ./scripts

@@ -70,10 +70,33 @@ try{
   await page.goto(origin+'/?view=profile');
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libSaved').textContent(),'1');
+  // Monthly Pass only (no coin top-ups), with disabled checkout handled cleanly.
+  await page.waitForFunction(()=>document.getElementById('profilePassBadge').textContent==='$2.00 / mo');
+  assert.equal(await page.locator('#profilePassBtn').textContent(),'Get Monthly Pass · $2.00');
+  await page.locator('#profilePassBtn').click();
+  await page.locator('#passSheet').waitFor({state:'visible'});
+  await page.locator('#passBody').getByText('$2.00 USD',{exact:true}).first().waitFor();
+  await page.getByText('Payments unavailable',{exact:true}).waitFor();
+  assert.equal(await page.locator('#passBody').getByRole('link',{name:/top up/i}).count(),0);
+  await page.locator('#passClose').click();
+  await page.locator('#passSheet').waitFor({state:'hidden'});
+  // Payment status page states while signed in: unknown order and missing order param.
+  await page.goto(origin+'/payment/success?order=missing-browser-smoke');
+  await page.locator('#sxTitle').waitFor({state:'visible'});
+  assert.equal(await page.locator('#sxTitle').textContent(),'Order not found');
+  await page.goto(origin+'/payment/success');
+  await page.locator('#sxTitle').waitFor({state:'visible'});
+  assert.equal(await page.locator('#sxTitle').textContent(),'Payment link incomplete');
+  await page.goto(origin+'/?view=profile');
+  await page.locator('#libSignOut').waitFor({state:'visible'});
   await page.locator('#libSignOut').click();
   await page.locator('#signinEmail').waitFor({state:'visible'});
+  // Payment status page requires sign-in when signed out.
+  await page.goto(origin+'/payment/success?order=missing-browser-smoke');
+  await page.locator('#sxTitle').waitFor({state:'visible'});
+  assert.equal(await page.locator('#sxTitle').textContent(),'Sign in to view this payment');
   assert.deepEqual(errors,[]);
-  console.log('PASS: responsive coin widget, live wallet balance, registration, saved library, comments, reader, native playback, progress and logout');
+  console.log('PASS: responsive coin widget, live wallet balance, Monthly Pass UI, payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
 }finally{
   if(browser)await browser.close();
   await new Promise(resolve=>server.close(resolve));

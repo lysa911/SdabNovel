@@ -226,51 +226,31 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         let decodedPath;
         try{decodedPath=decodeURIComponent(pathname);}catch{throw fail(400,'Invalid URL encoding');}
         const cleanPath=decodedPath.replace(/^\//,'').replace(/\/$/,'');
-        const staticPages=new Map([['terms','terms.html'],['privacy','privacy.html'],['refund','refund.html'],['support','support.html']]);
+        const staticPages=new Map([['terms','terms.html'],['privacy','privacy.html'],['refund','refund.html'],['support','support.html'],['payment/success','success.html']]);
         const path=cleanPath?(staticPages.get(cleanPath)||cleanPath):'index.html';
-        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
+        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','success.html','success.js','success.css','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path),404,'Not found');
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
         return stream(req,res,file,'no-cache');
       }
-      // The only non-browser mutation: authenticated, timestamped payment bridge webhook.
-      if(pathname==='/api/payment/webhook'&&method==='POST'){
-        const ip=clientIp(req);
-        const raw=await rawBody(req);
-        try{
-          const settled=wallet.settle(raw,req.headers);
-          limiter('payment-webhook-ok:'+ip,600,60000);
-          return send(res,200,settled);
-        }catch(err){
-          if(err?.status===401)limiter('payment-webhook-bad:'+ip,60,60000);
-          throw err;
-        }
+      // KHQRPay webhook: signature is verified against the raw body before any
+      // JSON parsing, and there is no browser Origin header on provider calls.
+      if(pathname==='/api/payment/khqrpay/webhook'&&method==='POST'){
+        const raw=await rawBody(req,32768);
+        return send(res,200,wallet.handleWebhook(raw,req.headers));
       }
       if(!['GET','HEAD'].includes(method))verifyOrigin(req);
-      if(pathname==='/api/wallet/topups'&&method==='POST'){
-        const user=requireUser(req);limiter('topup:'+user.id,6,60000);
-        const {packageId,amountCents}=await body(req,1024);return send(res,201,await wallet.topup(user.id,packageId,amountCents));
-      }
-      const claimMatch=/^\/api\/wallet\/topups\/([a-f0-9-]{36})\/claim$/.exec(pathname);
-      if(claimMatch&&method==='POST'){
-        const user=requireUser(req);limiter('topup-claim:'+user.id,10,60000);
-        const {transactionRef}=await body(req,2048);return send(res,200,wallet.claim(user.id,claimMatch[1],transactionRef));
-      }
       if(pathname==='/api/subscription/orders'&&method==='POST'){
-        const user=requireUser(req);limiter('sub-order:'+user.id,6,60000);
+        const user=requireUser(req);limiter('sub-order:'+user.id,10,60000);
         const data=req.headers['content-type']?await body(req,1024):{};
-        return send(res,201,await wallet.createSubscriptionOrder(user.id,{planId:data.planId}));
+        const result=await wallet.createSubscriptionOrderResult(user.id,{planId:data.planId,orderId:data.orderId});
+        return send(res,result.statusCode||201,result.payload);
       }
-      const subClaimMatch=/^\/api\/subscription\/orders\/([a-f0-9-]{36})\/claim$/.exec(pathname);
-      if(subClaimMatch&&method==='POST'){
-        const user=requireUser(req);limiter('sub-claim:'+user.id,10,60000);
-        const {transactionRef}=await body(req,2048);return send(res,200,wallet.claimSubscription(user.id,subClaimMatch[1],transactionRef));
-      }
-      const subSandboxMatch=/^\/api\/subscription\/orders\/([a-f0-9-]{36})\/sandbox-settle$/.exec(pathname);
-      if(subSandboxMatch&&method==='POST'){
-        assert(wallet.mode==='sandbox'&&!production,404,'Not found');
-        const user=requireUser(req);limiter('sub-sandbox:'+user.id,12,60000);
-        const data=req.headers['content-type']?await body(req,1024):{};
-        return send(res,200,wallet.sandboxSettleSubscription(user.id,subSandboxMatch[1],data.transactionId));
+      const subOrderMatch=/^\/api\/subscription\/orders\/([A-Za-z0-9_-]{1,100})$/.exec(pathname);
+      if(subOrderMatch&&method==='GET'){
+        const user=requireUser(req);
+        const order=wallet.getSubscriptionOrder(user.id,subOrderMatch[1]);
+        assert(order,404,'Subscription order not found');
+        return send(res,200,order);
       }
       // Resolve live published catalogue for CMS-dependent catalog/pricing/remote-media operations.
       // Keep local state, comments, ratings, wallet, subscriptions, and bundled demo playback decoupled from CMS outages.
@@ -413,13 +393,14 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     }catch(e){
       if(res.headersSent)return res.destroy();
       if(!e.status)console.error(e);
+      if(Number.isFinite(e.retryAfter)&&e.retryAfter>0)res.setHeader('Retry-After',String(Math.ceil(e.retryAfter)));
       send(res,e.status||500,{error:e.status?e.message:'Internal server error'});
     }
   });
   server.requestTimeout=30000;server.headersTimeout=10000;
-  const paymentPoll=wallet.mode==='payway-qr'?setInterval(()=>void wallet.pollPending().catch(()=>{}),3000):null;
-  paymentPoll?.unref();
-  server.on('close',()=>{clearInterval(paymentPoll);wallet.stopPolling();db.close();});
+  const expiryTimer=wallet.enabled?setInterval(()=>void wallet.processDueExpiryChecks().catch(err=>console.error('[khqrpay-expiry]',err?.message||err)),60000):null;
+  expiryTimer?.unref();
+  server.on('close',()=>{clearInterval(expiryTimer);wallet.close();db.close();});
   return server;
 }
 

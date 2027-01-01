@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v305";
+const APP_VERSION = "v306";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -6011,11 +6011,8 @@ const heroCoins=document.getElementById("heroCoins");
 const headerWallet=document.getElementById("walletOpen");
 const heroWallet=document.getElementById("heroWalletOpen");
 const profileCoins=document.getElementById("profileCoins");
-const walletPackages=document.getElementById("walletPackages");
-const walletOrders=document.getElementById("walletOrders");
 const walletHistory=document.getElementById("walletHistory");
-let walletData=null,walletRequest=0,topupBusy=false,walletPolling=false,walletNotice="";
-let customTopupAmount="";
+let walletData=null,walletRequest=0,walletNotice="";
 const coinFormat=n=>Number(n).toLocaleString();
 function setBalance(n){
   const value=coinFormat(n),label=value+" coins";
@@ -6042,77 +6039,11 @@ function paintWallet(data){
     paintProfilePass();
   }
   if(!walletDialog.open)return;
-  walletStatus.textContent=walletNotice||(data.paymentMode==="payway-qr"?"100 coins = $1 USD. Choose an amount, scan the unique ABA QR, and wait for automatic payment confirmation.":data.paymentMode==="payway-manual"?"100 coins = $1 USD. Pay the exact order amount in ABA PayWay and submit the transaction reference. Coins are credited after staff review.":data.paymentsEnabled?"Coins are credited only after verified payment.":"Top-ups are not available yet. Payment setup is pending.");
-  walletPackages.replaceChildren();
-  for(const p of data.packages){
-    const button=document.createElement("button");button.type="button";button.className="wallet-package";
-    const icon=document.createElement("span");icon.className="wallet-coin";icon.setAttribute("aria-hidden","true");
-    const copy=document.createElement("span");copy.className="wallet-package-copy";
-    const count=document.createElement("strong");count.textContent=coinFormat(p.coins)+" coins";
-    const amount=document.createElement("small");amount.textContent="$"+(p.amountCents/100).toFixed(2);
-    copy.append(count,amount);button.append(icon,copy);
-    button.disabled=!data.paymentsEnabled||topupBusy;
-    button.addEventListener("click",()=>void createTopup(p));walletPackages.append(button);
-  }
-  if(data.paymentMode==="payway-qr"){
-    const form=document.createElement("form");form.className="wallet-custom";
-    const label=document.createElement("label");label.textContent="Custom amount (USD)";label.htmlFor="walletCustomAmount";
-    const input=document.createElement("input");input.id="walletCustomAmount";input.type="text";input.inputMode="decimal";input.placeholder="e.g. 2.50";input.value=customTopupAmount;input.required=true;
-    const button=document.createElement("button");button.type="submit";button.textContent="Generate QR";button.disabled=topupBusy;
-    const hint=document.createElement("small");
-    const parse=()=>{const m=input.value.trim().match(/^(\d{1,3})(?:\.(\d{1,2}))?$/);return m?Number(m[1])*100+Number((m[2]||"").padEnd(2,"0")):0;};
-    const update=()=>{customTopupAmount=input.value;const cents=parse();hint.textContent=cents>=100&&cents<=10000?coinFormat(cents)+" coins":"$1–$100 · 100 coins per dollar";};
-    input.addEventListener("input",update);update();
-    form.append(label,input,button,hint);form.addEventListener("submit",e=>{e.preventDefault();const cents=parse();if(cents<100||cents>10000){walletStatus.textContent="Enter a USD amount from $1 to $100, with up to two decimal places.";return;}void createTopup({id:"custom",coins:cents,amountCents:cents});});walletPackages.append(form);
-  }
-  walletOrders.replaceChildren();
-  if(!data.orders.length)walletOrders.textContent="No top-ups yet.";
-  for(const o of data.orders){
-    const manual=o.channel==="payway-manual";
-    const qr=o.channel==="payway-qr";
-    const qrLabels={creating:"Creating QR…",pending:"Waiting for payment",scanned:"QR scanned",processing:"Processing",verifying:"Verifying payment",expired:"QR expired",failed:"QR unavailable"};
-    const status=o.status==="paid"?"Paid":qr?(qrLabels[o.qrStatus]||"Pending"):o.reviewStatus==="submitted"?"Under review":o.reviewStatus==="rejected"?"Reference rejected":"Pending";
-    const row=walletRow(walletOrders,coinFormat(o.coins)+" coins · $"+(o.amountCents/100).toFixed(2),status);
-    if(qr&&o.status==="pending"){
-      if(o.qrImage&&o.expiresAt>Date.now()&&data.paymentMode==="payway-qr"){
-        const card=document.createElement("div");card.className="wallet-qr-card";
-        const title=document.createElement("strong");title.textContent="ABA KHQR · $"+(o.amountCents/100).toFixed(2);
-        const img=document.createElement("img");img.src=o.qrImage;img.width=248;img.height=248;img.alt="Unique ABA KHQR for this top-up";
-        const seconds=Math.max(0,Math.ceil((o.expiresAt-Date.now())/1000));
-        const expiry=document.createElement("small");expiry.textContent="Expires in "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
-        const instructions=document.createElement("small");instructions.textContent="Scan using ABA Mobile. Your balance updates automatically after verified payment.";
-        card.append(title,img,expiry,instructions);row.append(card);
-      }else if(o.qrStatus==="verifying"||o.qrStatus==="expired"||o.qrStatus==="failed"){
-        const note=document.createElement("small");note.className="wallet-claim-note";note.textContent=o.qrStatus==="verifying"?"Checkout approved. Waiting for verified settlement.":o.qrStatus==="expired"?"Generate a new QR if you have not paid. If you already paid, wait for verification or contact support.":"No usable QR was created. Try again or contact support if you paid.";row.append(note);
-      }
-    }
-    if(o.status==="pending"&&o.checkoutUrl&&data.paymentsEnabled&&o.channel===data.paymentMode&&(!manual||!o.reviewStatus)&&(!qr||!!o.qrImage)){
-      const link=document.createElement("a");link.href=o.checkoutUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent=manual?"Pay $"+(o.amountCents/100).toFixed(2)+" via ABA PayWay":qr?"Open secure ABA checkout":"Open payment";row.append(link);
-    }
-    const qrFallback=qr&&["verifying","expired","failed"].includes(o.qrStatus);
-    if(o.status==="pending"&&(manual||qrFallback)){
-      if(o.reviewStatus==="submitted"){
-        const details=document.createElement("small");details.className="wallet-claim-note";details.textContent="Reference "+o.transactionRef+" · Awaiting merchant verification";row.append(details);
-      }else{
-        const form=document.createElement("form");form.className="wallet-claim";
-        const instructions=document.createElement("small");instructions.textContent=o.reviewStatus==="rejected"?"Reference rejected. Contact support if you paid; you may submit a corrected reference.":qrFallback?"Already paid for this QR and auto-verification did not complete? Enter the transaction reference from your ABA receipt.":"Already paid the exact USD amount? Enter the transaction reference from your ABA receipt.";
-        const input=document.createElement("input");input.type="text";input.name="transactionRef";input.placeholder="ABA transaction reference";input.setAttribute("aria-label","ABA transaction reference");input.autocomplete="off";input.required=true;input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:\\-]{4,160}";
-        const submit=document.createElement("button");submit.type="submit";submit.textContent="Submit for review";
-        form.append(instructions,input,submit);row.append(form);
-        form.addEventListener("submit",async e=>{
-          e.preventDefault();submit.disabled=true;
-          try{
-            await backend.request("/api/wallet/topups/"+o.id+"/claim",{method:"POST",data:{transactionRef:input.value.trim()}});
-            await refreshWallet();walletStatus.textContent="Reference submitted. Your balance will update after staff verifies the actual payment.";
-          }catch(error){walletStatus.textContent=error.message;submit.disabled=false;}
-        });
-      }
-    }
-  }
+  walletStatus.textContent=walletNotice||"Coins come from past purchases. Coin top-ups are no longer offered; the $2.00 USD Monthly Pass is our only paid plan.";
   walletHistory.replaceChildren();
   if(!data.transactions.length)walletHistory.textContent="No transactions yet.";
   for(const t of data.transactions){
-    const label=({"topup":"Top-up","chapter_purchase":"Chapter unlock","novel_purchase":"Novel unlock"})[t.kind]||"Transaction";
+    const label=({"topup":"Top-up (legacy)","chapter_purchase":"Chapter unlock","novel_purchase":"Novel unlock"})[t.kind]||"Transaction";
     walletRow(walletHistory,label+" · "+new Date(t.created).toLocaleDateString(),(t.delta>0?"+":"")+coinFormat(t.delta));
   }
 }
@@ -6129,15 +6060,6 @@ function openWallet(notice=""){
   if(walletData)paintWallet(walletData);
   void refreshWallet().catch(()=>{});
 }
-async function createTopup(p){
-  if(topupBusy||(walletData?.paymentMode!=="payway-qr"&&!confirm("Top up "+coinFormat(p.coins)+" coins for $"+(p.amountCents/100).toFixed(2)+"?")))return;
-  topupBusy=true;walletNotice="";
-  if(walletData)paintWallet(walletData);
-  try{
-    await backend.request("/api/wallet/topups",{method:"POST",data:{packageId:p.id,...(p.id==="custom"?{amountCents:p.amountCents}:{})},timeout:50000});
-    topupBusy=false;await refreshWallet();walletStatus.textContent=walletData?.paymentMode==="payway-qr"?"Your QR is ready below. Scan it to pay; no transaction reference is needed.":walletData?.paymentMode==="payway-manual"?"Open the ABA PayWay link below, pay exactly $"+(p.amountCents/100).toFixed(2)+" USD, then submit the transaction reference.":"Open the pending payment below. Refresh after completing payment.";
-  }catch(error){topupBusy=false;try{await refreshWallet();}catch{}walletStatus.textContent=error.message;}
-}
 const unlockFlights=new Map();
 async function unlockContent(slug,no){
   const key=slug+":"+no;
@@ -6151,9 +6073,7 @@ async function unlockContent(slug,no){
       if(!backend.user){showToast("Sign in to unlock paid chapters.");return false;}
       const data=await refreshWallet();
       if(data.balance<item.price){
-        const shortfall=item.price-data.balance;
-        if(data.paymentMode==="payway-qr")customTopupAmount=(Math.max(100,shortfall)/100).toFixed(2);
-        openWallet("You need "+coinFormat(item.price)+" coins to unlock this content.");
+        openWallet("You need "+coinFormat(item.price)+" coins to unlock this content. Coin top-ups are no longer offered — the $2.00 USD Monthly Pass unlocks every playable chapter.");
         return false;
       }
       const label=no===0?"the entire novel, including future chapters":"chapter "+no;
@@ -6171,14 +6091,6 @@ document.getElementById("walletClose").addEventListener("click",()=>closeSheet(w
 document.getElementById("walletRefresh").addEventListener("click",()=>{walletNotice="";void refreshWallet().catch(()=>{});});
 walletDialog.addEventListener("cancel",e=>{e.preventDefault();closeSheet(walletDialog);});
 walletDialog.addEventListener("click",e=>{if(e.target===walletDialog)closeSheet(walletDialog);});
-// The server continues polling after the dialog or browser is closed.
-setInterval(async ()=>{
-  if(!backend.user||walletPolling||topupBusy||walletData?.paymentMode!=="payway-qr"||!walletData.orders.some(o=>o.channel==="payway-qr"&&o.status==="pending"&&o.qrStatus!=="failed"&&Date.now()-o.created<86400000))return;
-  // Don't interrupt custom amount typing; refresh as soon as the field loses focus.
-  if(document.activeElement?.id==="walletCustomAmount")return;
-  if(!walletDialog.open&&document.hidden)return;
-  walletPolling=true;try{await refreshWallet();}catch{}finally{walletPolling=false;}
-},3000);
 window.addEventListener("focus",()=>{if(backend.user){void refreshWallet().catch(()=>{});void refreshSubscription().catch(()=>{});}});
 if(backend.user)void refreshWallet().catch(()=>{});
 else {
@@ -6187,7 +6099,7 @@ else {
   for(const button of [headerWallet,heroWallet])button.setAttribute("aria-label","Sign in to view your coin balance");
 }
 
-/* ---------- monthly pass & two-step PayWay checkout ---------- */
+/* ---------- monthly pass & KHQRPay checkout ---------- */
 const profilePassBadge=document.getElementById("profilePassBadge");
 const profilePassDetail=document.getElementById("profilePassDetail");
 const profilePassTerms=document.getElementById("profilePassTerms");
@@ -6200,20 +6112,11 @@ const passLiveStatus=document.getElementById("passLiveStatus");
 const passBody=document.getElementById("passBody");
 const tocPassBanner=document.getElementById("tocPassBanner");
 
-let subscriptionData=null,passPollBusy=false,passRequestSeq=0;
+let subscriptionData=null,passRequestSeq=0;
 const passState={
-  step:1,
-  orderId:null,
-  orderSnapshot:null,
   orderBusy:false,
-  settleBusy:false,
-  claimBusy:false,
   error:"",
-  claimDraft:"",
-  settledSuccess:false,
-  lastRenderKey:"",
-  lastAnnounced:"",
-  countdownTimer:0
+  lastRenderKey:""
 };
 
 function formatPassDate(ms){
@@ -6246,19 +6149,8 @@ function getEligibilitySummary(){
 function getPassOrders(){
   return Array.isArray(subscriptionData?.orders)?subscriptionData.orders:[];
 }
-function getCurrentPassOrder(){
-  const orders=getPassOrders();
-  if(passState.orderId){
-    const found=orders.find(o=>o.id===passState.orderId);
-    if(found)return found;
-  }
-  if(passState.orderSnapshot&&(!passState.orderId||passState.orderSnapshot.id===passState.orderId)){
-    return passState.orderSnapshot;
-  }
-  return null;
-}
 function getLatestPendingPassOrder(){
-  return getPassOrders().find(o=>o.status==="pending"&&o.qrStatus!=="failed"&&Date.now()-o.created<86400000)||null;
+  return getPassOrders().find(o=>!o.legacy&&o.status==="pending")||null;
 }
 function announcePass(text){
   if(!passLiveStatus)return;
@@ -6272,27 +6164,6 @@ function appendPassLegalLinks(parent,prefix="By continuing, you agree to our "){
   if(prefix){const span=document.createElement("span");span.textContent=prefix;row.append(span);}
   row.append(passLink("/terms","Terms"),document.createTextNode(" · "),passLink("/privacy","Privacy"),document.createTextNode(" · "),passLink("/refund","Refund Policy"),document.createTextNode(" · "),passLink("/support","Support"));
   parent.append(row);
-}
-function clearPassTimers(){
-  if(passState.countdownTimer){clearInterval(passState.countdownTimer);passState.countdownTimer=0;}
-}
-function getOrderEffectiveQrStatus(order){
-  if(!order)return null;
-  if(order.status==="paid")return "paid";
-  if(order.qrStatus==="creating"&&Date.now()-order.created>30000)return "failed";
-  if(Number.isFinite(order.expiresAt)&&order.expiresAt<=Date.now()&&["pending","scanned","processing"].includes(order.qrStatus))return "expired";
-  return order.qrStatus||null;
-}
-function getPassStep2Phase(order){
-  if(passState.orderBusy)return "loading";
-  if(passState.error)return "error";
-  if(order?.status==="paid"||passState.settledSuccess)return "success";
-  const eff=getOrderEffectiveQrStatus(order);
-  if(passState.settleBusy||eff==="verifying")return "verifying";
-  if(eff==="expired")return "expired";
-  if(eff==="failed")return "error";
-  if(order)return "awaiting";
-  return "error";
 }
 function paintProfilePass(){
   if(!profilePassBadge||!profilePassDetail||!profilePassTerms||!profilePassBtn)return;
@@ -6460,69 +6331,6 @@ function refreshOpenContentPassUI(){
     renderReader();
   }
 }
-function updatePassStep2LiveFields(order){
-  const cd=document.getElementById("passStep2Countdown");
-  if(cd){
-    if(Number.isFinite(order?.expiresAt)&&order.status==="pending"){
-      const rem=Math.max(0,Math.ceil((order.expiresAt-Date.now())/1000));
-      cd.textContent=rem>0?"Expires in "+Math.floor(rem/60)+":"+String(rem%60).padStart(2,"0"):"QR expired";
-    }else{
-      cd.textContent="";
-    }
-  }
-  const badge=document.getElementById("passStep2StatusBadge");
-  const subnote=document.getElementById("passStep2Subnote");
-  if(badge&&order){
-    const eff=getOrderEffectiveQrStatus(order);
-    const labels={creating:"Creating QR…",pending:"Waiting for payment",scanned:"QR scanned",processing:"Processing payment",verifying:"Verifying payment",expired:"QR expired",failed:"QR unavailable",paid:"Paid"};
-    badge.textContent=order.channel==="payway-manual"?(order.reviewStatus==="submitted"?"Under review":order.reviewStatus==="rejected"?"Reference rejected":"Awaiting payment"):(labels[eff]||"Awaiting payment");
-    if(subnote&&order.channel==="payway-qr"){
-      subnote.textContent=eff==="scanned"?"QR scanned in ABA Mobile — confirm $2.00 USD to complete.":eff==="processing"?"Processing your ABA PayWay payment…":"Open ABA Mobile (or any KHQR banking app), scan the QR code, and confirm $2.00 USD to SdabNovel.";
-    }
-  }
-}
-function buildClaimForm(order){
-  const wrap=document.createElement("div");wrap.className="pass-claim-box";
-  if(order.reviewStatus==="submitted"){
-    const p=document.createElement("p");p.className="pass-claim-submitted";
-    p.textContent="Transaction reference "+order.transactionRef+" submitted — awaiting merchant verification. Do not pay again.";
-    wrap.append(p);
-    return wrap;
-  }
-  const form=document.createElement("form");form.className="pass-claim-form";form.id="passClaimForm";
-  const label=document.createElement("label");label.htmlFor="passClaimInput";
-  label.textContent=order.reviewStatus==="rejected"?"Reference rejected. Contact support if you paid, or enter a corrected ABA transaction reference:":"Already paid? Submit your ABA transaction reference so staff can verify your original order:";
-  const row=document.createElement("div");row.className="pass-claim-row";
-  const input=document.createElement("input");input.id="passClaimInput";input.type="text";input.name="transactionRef";
-  input.placeholder="ABA transaction reference";input.autocomplete="off";input.required=true;
-  input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:\\-]{4,160}";
-  input.value=passState.claimDraft;
-  input.addEventListener("input",()=>{passState.claimDraft=input.value;});
-  const btn=document.createElement("button");btn.type="submit";btn.className="pass-secondary-btn";
-  btn.textContent=passState.claimBusy?"Submitting…":"Submit reference";btn.disabled=passState.claimBusy;
-  row.append(input,btn);
-  form.append(label,row);
-  form.addEventListener("submit",async e=>{
-    e.preventDefault();
-    const ref=input.value.trim();
-    if(!ref)return;
-    passState.claimBusy=true;btn.disabled=true;btn.textContent="Submitting…";
-    try{
-      await backend.claimSubscriptionOrder(order.id,ref);
-      passState.claimDraft="";
-      await refreshSubscription({silent:false});
-      announcePass("Transaction reference submitted for review.");
-    }catch(error){
-      announcePass(error.message);
-      btn.disabled=false;btn.textContent="Submit reference";
-    }finally{passState.claimBusy=false;}
-  });
-  wrap.append(form);
-  const help=document.createElement("p");help.className="pass-claim-help";
-  help.append(document.createTextNode("Need help? "),passLink("/support","Contact support"),document.createTextNode(" · "),passLink("/refund","Refund Policy"));
-  wrap.append(help);
-  return wrap;
-}
 function renderPassDialog(opts={}){
   if(!passSheet||!passBody)return;
   const plan=getPassPlan();
@@ -6531,347 +6339,135 @@ function renderPassDialog(opts={}){
   const paymentsEnabled=subscriptionData?.paymentsEnabled??(paymentMode!=="disabled");
   const eligibleBooks=getEligibleBooks();
   const summary=getEligibilitySummary();
-  if(passState.step===1){
-    clearPassTimers();
-    const pendingOrder=getLatestPendingPassOrder();
-    const key="step1|"+(backend.user?backend.user.id:"guest")+"|"+paymentMode+"|"+sub.status+"|"+(sub.expiresAt||0)+"|"+(pendingOrder?.id||"")+"|"+eligibleBooks.length;
-    if(key===passState.lastRenderKey&&!opts.force)return;
-    passState.lastRenderKey=key;
-    passStepPill.textContent="Step 1 of 2";
-    passDialogTitle.textContent=plan.name;
-    announcePass(sub.active?"Monthly Pass active until "+formatPassDate(sub.expiresAt):"$"+plan.priceUsd+" "+plan.currency+" per month · Manual renewal");
-    passBody.replaceChildren();
-    const priceBanner=document.createElement("div");priceBanner.className="pass-plan-banner";
-    const priceMain=document.createElement("div");priceMain.className="pass-plan-price";
-    const amountStrong=document.createElement("strong");amountStrong.textContent="$"+plan.priceUsd+" "+plan.currency;
-    const perSpan=document.createElement("span");perSpan.textContent="/ month";
-    priceMain.append(amountStrong,perSpan);
-    const statusPill=document.createElement("span");
-    statusPill.className="pass-status-pill"+(sub.active?" is-active":sub.status==="expired"?" is-expired":sub.status==="revoked"?" is-revoked":"");
-    statusPill.textContent=sub.active?"Active":sub.status==="expired"?"Expired":sub.status==="revoked"?"Revoked":"1-month pass";
-    priceBanner.append(priceMain,statusPill);
-    passBody.append(priceBanner);
-    if(sub.active&&sub.expiresAt){
-      const statusBox=document.createElement("div");statusBox.className="pass-info-box is-active";
-      statusBox.textContent="Current pass is active until "+formatPassDate(sub.expiresAt)+". Renewing now extends your access by 1 calendar month from that end date.";
-      passBody.append(statusBox);
-    }else if(sub.status==="expired"&&sub.expiresAt){
-      const statusBox=document.createElement("div");statusBox.className="pass-info-box is-expired";
-      statusBox.textContent="Your previous pass expired on "+formatPassDate(sub.expiresAt)+". Subscribe again to restore access for 1 calendar month.";
-      passBody.append(statusBox);
-    }
-    const incSec=document.createElement("section");incSec.className="pass-section";incSec.setAttribute("aria-label","Included content");
-    const incHead=document.createElement("h3");incHead.textContent="What this pass includes";
-    const incSum=document.createElement("p");incSum.className="pass-section-sub";
-    incSum.textContent=summary?.summaryText||"Unlocks all playable books and chapters while active. Free chapters always stay free.";
-    incSec.append(incHead,incSum);
-    const list=document.createElement("ul");list.className="pass-eligible-list";
-    if(eligibleBooks.length){
-      for(const eb of eligibleBooks){
-        const li=document.createElement("li");
-        const name=document.createElement("strong");name.textContent=eb.title;
-        const meta=document.createElement("span");
-        const parts=[eb.chapterCount+" chapter"+(eb.chapterCount===1?"":"s")];
-        if(eb.paidChapterCount>0)parts.push(eb.paidChapterCount+" paid");
-        if(eb.freeChapterCount>0)parts.push(eb.freeChapterCount+" free");
-        const coinParts=[];
-        if(eb.bookPrice)coinParts.push("whole novel "+eb.bookPrice+" coins");
-        if(eb.paidChapterCount>0){
-          if(eb.minPaidChapterPrice!=null&&eb.maxPaidChapterPrice!=null&&eb.minPaidChapterPrice!==eb.maxPaidChapterPrice)coinParts.push("chapters "+eb.minPaidChapterPrice+"–"+eb.maxPaidChapterPrice+" coins");
-          else if(eb.minPaidChapterPrice!=null)coinParts.push("paid chapters "+eb.minPaidChapterPrice+" coins");
-          else coinParts.push("paid chapters");
-        }
-        if(coinParts.length)parts.push("permanent coin option: "+coinParts.join(" / "));
-        meta.textContent=parts.join(" · ");
-        li.append(name,meta);list.append(li);
-      }
-    }else{
+  const pendingOrder=getLatestPendingPassOrder();
+  const key=["plan",backend.user?backend.user.id:"guest",paymentMode,sub.status,sub.expiresAt||0,pendingOrder?.id||"",passState.orderBusy?1:0,passState.error].join("|");
+  if(key===passState.lastRenderKey&&!opts.force)return;
+  passState.lastRenderKey=key;
+  if(passStepPill)passStepPill.textContent="Monthly Pass";
+  passDialogTitle.textContent=plan.name;
+  announcePass(sub.active?"Monthly Pass active until "+formatPassDate(sub.expiresAt):"$"+plan.priceUsd+" "+plan.currency+" per month · Manual renewal");
+  passBody.replaceChildren();
+  const priceBanner=document.createElement("div");priceBanner.className="pass-plan-banner";
+  const priceMain=document.createElement("div");priceMain.className="pass-plan-price";
+  const amountStrong=document.createElement("strong");amountStrong.textContent="$"+plan.priceUsd+" "+plan.currency;
+  const perSpan=document.createElement("span");perSpan.textContent="/ month";
+  priceMain.append(amountStrong,perSpan);
+  const statusPill=document.createElement("span");
+  statusPill.className="pass-status-pill"+(sub.active?" is-active":sub.status==="expired"?" is-expired":sub.status==="revoked"?" is-revoked":"");
+  statusPill.textContent=sub.active?"Active":sub.status==="expired"?"Expired":sub.status==="revoked"?"Revoked":"1-month pass";
+  priceBanner.append(priceMain,statusPill);
+  passBody.append(priceBanner);
+  if(sub.active&&sub.expiresAt){
+    const statusBox=document.createElement("div");statusBox.className="pass-info-box is-active";
+    statusBox.textContent="Current pass is active until "+formatPassDate(sub.expiresAt)+". Renewing now extends your access by 1 calendar month from that end date.";
+    passBody.append(statusBox);
+  }else if(sub.status==="expired"&&sub.expiresAt){
+    const statusBox=document.createElement("div");statusBox.className="pass-info-box is-expired";
+    statusBox.textContent="Your previous pass expired on "+formatPassDate(sub.expiresAt)+". Subscribe again to restore access for 1 calendar month.";
+    passBody.append(statusBox);
+  }
+  const incSec=document.createElement("section");incSec.className="pass-section";incSec.setAttribute("aria-label","Included content");
+  const incHead=document.createElement("h3");incHead.textContent="What this pass includes";
+  const incSum=document.createElement("p");incSum.className="pass-section-sub";
+  incSum.textContent=summary?.summaryText||"Unlocks all playable books and chapters while active. Free chapters always stay free.";
+  incSec.append(incHead,incSum);
+  const list=document.createElement("ul");list.className="pass-eligible-list";
+  if(eligibleBooks.length){
+    for(const eb of eligibleBooks){
       const li=document.createElement("li");
-      const name=document.createElement("strong");name.textContent="All playable catalog titles";
-      const meta=document.createElement("span");meta.textContent="Includes every book with playable chapters";
+      const name=document.createElement("strong");name.textContent=eb.title;
+      const meta=document.createElement("span");
+      const parts=[eb.chapterCount+" chapter"+(eb.chapterCount===1?"":"s")];
+      if(eb.paidChapterCount>0)parts.push(eb.paidChapterCount+" paid");
+      if(eb.freeChapterCount>0)parts.push(eb.freeChapterCount+" free");
+      const coinParts=[];
+      if(eb.bookPrice)coinParts.push("whole novel "+eb.bookPrice+" coins");
+      if(eb.paidChapterCount>0){
+        if(eb.minPaidChapterPrice!=null&&eb.maxPaidChapterPrice!=null&&eb.minPaidChapterPrice!==eb.maxPaidChapterPrice)coinParts.push("chapters "+eb.minPaidChapterPrice+"–"+eb.maxPaidChapterPrice+" coins");
+        else if(eb.minPaidChapterPrice!=null)coinParts.push("paid chapters "+eb.minPaidChapterPrice+" coins");
+        else coinParts.push("paid chapters");
+      }
+      if(coinParts.length)parts.push("permanent coin option: "+coinParts.join(" / "));
+      meta.textContent=parts.join(" · ");
       li.append(name,meta);list.append(li);
     }
-    incSec.append(list);
-    passBody.append(incSec);
-    const termsBox=document.createElement("section");termsBox.className="pass-terms-box";termsBox.setAttribute("aria-label","Renewal terms");
-    const termsTitle=document.createElement("h3");termsTitle.textContent="Manual renewal terms";
-    const termsCopy=document.createElement("p");
-    termsCopy.textContent=plan.renewalNote||"This pass does not auto-renew. Your access lasts 1 calendar month from verified payment and expires unless you pay again.";
-    termsBox.append(termsTitle,termsCopy);
-    if(plan.refundPolicy?.summary){
-      const refundCopy=document.createElement("p");refundCopy.className="pass-refund-note";
-      refundCopy.textContent=plan.refundPolicy.summary;
-      termsBox.append(refundCopy);
-    }
-    appendPassLegalLinks(termsBox);
-    passBody.append(termsBox);
-    const summaryBox=document.createElement("dl");summaryBox.className="pass-summary-grid";
-    const rows=[
-      ["Plan",plan.name+" (1 month)"],
-      ["Payment method",paymentMode==="sandbox"?"ABA KHQR / PayWay (Sandbox)":"ABA KHQR / PayWay"],
-      ["Total due","$"+plan.priceUsd+" "+plan.currency]
-    ];
-    for(const [k,v] of rows){
-      const dt=document.createElement("dt");dt.textContent=k;
-      const dd=document.createElement("dd");dd.textContent=v;
-      summaryBox.append(dt,dd);
-    }
-    passBody.append(summaryBox);
-    if(pendingOrder){
-      const pendingBox=document.createElement("div");pendingBox.className="pass-pending-notice";
-      const p=document.createElement("p");
-      p.textContent="You have an existing pending checkout order ("+pendingOrder.id.slice(0,8)+"…). Check it before paying again.";
-      const resumeBtn=document.createElement("button");resumeBtn.type="button";resumeBtn.className="pass-secondary-btn";
-      resumeBtn.textContent="View pending order";
-      resumeBtn.addEventListener("click",()=>{
-        passState.orderId=pendingOrder.id;
-        passState.orderSnapshot=pendingOrder;
-        passState.error="";
-        passState.settledSuccess=false;
-        passState.step=2;
-        renderPassDialog({force:true,moveFocus:true});
-      });
-      pendingBox.append(p,resumeBtn);
-      passBody.append(pendingBox);
-    }
-    const actions=document.createElement("div");actions.className="pass-actions";
-    if(!backend.user){
-      const signBtn=document.createElement("button");signBtn.type="button";signBtn.className="pass-primary-btn";
-      signBtn.textContent="Sign in to subscribe · $"+plan.priceUsd+" "+plan.currency;
-      signBtn.addEventListener("click",()=>{
-        passSheet.__opener=null;
-        closeSheet(passSheet);
-        setView("profile");
-        requestAnimationFrame(()=>document.getElementById("signinEmail")?.focus({preventScroll:true}));
-      });
-      actions.append(signBtn);
-    }else if(!paymentsEnabled){
-      const disabledBtn=document.createElement("button");disabledBtn.type="button";disabledBtn.className="pass-primary-btn";
-      disabledBtn.disabled=true;disabledBtn.textContent="Payments unavailable";
-      const note=document.createElement("p");note.className="pass-muted-note";
-      note.textContent="Online payments are not configured yet. Coin balances and free chapters remain available.";
-      actions.append(disabledBtn,note);
-    }else{
-      const payBtn=document.createElement("button");payBtn.type="button";payBtn.className="pass-primary-btn";
-      payBtn.textContent=sub.active?"Continue to renew · $"+plan.priceUsd+" "+plan.currency:"Continue to ABA PayWay · $"+plan.priceUsd+" "+plan.currency;
-      payBtn.addEventListener("click",()=>void startPassCheckout());
-      actions.append(payBtn);
-    }
-    passBody.append(actions);
-    if(opts.moveFocus)requestAnimationFrame(()=>passDialogTitle.focus({preventScroll:true}));
-    return;
-  }
-
-  // Step 2: ABA PayWay QR & settlement states
-  const order=getCurrentPassOrder();
-  const phase=getPassStep2Phase(order);
-  const effQr=getOrderEffectiveQrStatus(order);
-  const renderKey=["step2",phase,order?.id||"none",order?.status||"",effQr||"",order?.reviewStatus||"",order?.qrImage?"qr":"noqr",order?.checkoutUrl||"",paymentMode,passState.error,sub.active?1:0,sub.expiresAt||0,passState.orderBusy?1:0,passState.settleBusy?1:0,passState.claimBusy?1:0].join("|");
-  if(renderKey===passState.lastRenderKey&&!opts.force){
-    updatePassStep2LiveFields(order);
-    return;
-  }
-  const activeTag=document.activeElement?.tagName;
-  const keepInputFocus=passSheet.contains(document.activeElement)&&(activeTag==="INPUT"||activeTag==="TEXTAREA");
-  const activeInputId=keepInputFocus?document.activeElement.id:"";
-  passState.lastRenderKey=renderKey;
-  passStepPill.textContent="Step 2 of 2";
-  passDialogTitle.textContent="ABA PayWay Checkout";
-  clearPassTimers();
-  passBody.replaceChildren();
-
-  // Top nav back to Step 1 (unless success or in-flight request)
-  if(phase!=="success"){
-    const navRow=document.createElement("div");navRow.className="pass-step2-nav";
-    const backBtn=document.createElement("button");backBtn.type="button";backBtn.className="pass-back-btn";
-    backBtn.textContent="← Back to plan";
-    backBtn.disabled=phase==="loading"||passState.settleBusy;
-    backBtn.addEventListener("click",()=>{
-      passState.step=1;passState.error="";
-      renderPassDialog({force:true,moveFocus:true});
-    });
-    navRow.append(backBtn);
-    passBody.append(navRow);
-  }
-
-  // Merchant, Amount, Currency header card (explicitly required on Step 2)
-  const merchantName=order?.merchantName||plan.merchantName||"SdabNovel";
-  const amountUsd=((order?.amountCents??plan.amountCents)/100).toFixed(2);
-  const currency=order?.currency||plan.currency||"USD";
-  const merchantCard=document.createElement("div");merchantCard.className="pass-merchant-card";
-  const mCol=document.createElement("div");
-  const mLabel=document.createElement("small");mLabel.textContent="Merchant";
-  const mVal=document.createElement("strong");mVal.textContent=merchantName;
-  mCol.append(mLabel,mVal);
-  const aCol=document.createElement("div");aCol.className="pass-merchant-amount";
-  const aLabel=document.createElement("small");aLabel.textContent="Amount ("+currency+")";
-  const aVal=document.createElement("strong");aVal.textContent="$"+amountUsd+" "+currency;
-  aCol.append(aLabel,aVal);
-  merchantCard.append(mCol,aCol);
-  passBody.append(merchantCard);
-
-  if(phase==="loading"){
-    announcePass("Creating ABA PayWay checkout for $"+amountUsd+" "+currency+".");
-    const box=document.createElement("div");box.className="pass-state-box";
-    const spin=document.createElement("span");spin.className="pass-spinner";spin.setAttribute("aria-hidden","true");
-    const p=document.createElement("strong");p.textContent="Creating your ABA PayWay QR…";
-    const small=document.createElement("p");small.textContent="Generating a unique $"+amountUsd+" "+currency+" checkout for "+merchantName+".";
-    box.append(spin,p,small);
-    passBody.append(box);
-  }else if(phase==="success"){
-    const endMs=sub.expiresAt||order?.periodEnd||null;
-    const endLabel=endMs?formatPassDate(endMs):"1 calendar month";
-    announcePass("Payment confirmed. Monthly Pass active until "+endLabel+".");
-    const box=document.createElement("div");box.className="pass-state-box is-success";
-    const title=document.createElement("strong");title.textContent="Monthly Pass active";
-    const endText=document.createElement("p");endText.className="pass-success-date";
-    endText.textContent="Access active until "+endLabel;
-    const note=document.createElement("p");
-    note.textContent="Manual renewal: your pass will expire on this date unless you renew. All playable chapters are now unlocked.";
-    const doneBtn=document.createElement("button");doneBtn.type="button";doneBtn.className="pass-primary-btn";
-    doneBtn.textContent="Done";
-    doneBtn.addEventListener("click",()=>closePassDialog());
-    box.append(title,endText,note,doneBtn);
-    passBody.append(box);
-  }else if(phase==="verifying"){
-    announcePass("Payment approved. Verifying settlement with ABA PayWay.");
-    const box=document.createElement("div");box.className="pass-state-box is-verifying";
-    const spin=document.createElement("span");spin.className="pass-spinner";spin.setAttribute("aria-hidden","true");
-    const title=document.createElement("strong");title.textContent="Verifying payment…";
-    const note=document.createElement("p");
-    note.textContent="Your checkout was approved and is awaiting verified settlement. Please wait — do not pay a second time.";
-    const checkBtn=document.createElement("button");checkBtn.type="button";checkBtn.className="pass-secondary-btn";
-    checkBtn.textContent="Check payment status";
-    checkBtn.addEventListener("click",()=>void refreshSubscription({silent:false}));
-    box.append(spin,title,note,checkBtn);
-    passBody.append(box);
-    if(order)passBody.append(buildClaimForm(order));
-  }else if(phase==="expired"){
-    announcePass("QR expired. Check your original order or submit your transaction reference before paying again.");
-    const box=document.createElement("div");box.className="pass-state-box is-expired";
-    const title=document.createElement("strong");title.textContent="This QR code has expired";
-    const guide=document.createElement("p");
-    guide.textContent="Before paying again, check whether your payment went through in ABA Mobile so you are not charged twice.";
-    const checkBtn=document.createElement("button");checkBtn.type="button";checkBtn.className="pass-primary-btn";
-    checkBtn.textContent="Check original order";
-    checkBtn.addEventListener("click",()=>void refreshSubscription({silent:false}));
-    const supportNote=document.createElement("p");supportNote.className="pass-support-note";
-    supportNote.append(
-      document.createTextNode("If funds were deducted, submit your ABA transaction reference below or "),
-      passLink("/support","contact support"),
-      document.createTextNode(" with Order ID: "+order.id)
-    );
-    box.append(title,guide,checkBtn,supportNote);
-    passBody.append(box);
-    passBody.append(buildClaimForm(order));
-    const retryWrap=document.createElement("div");retryWrap.className="pass-retry-wrap";
-    const retryHint=document.createElement("small");retryHint.textContent="Did not complete payment on the expired QR?";
-    const retryBtn=document.createElement("button");retryBtn.type="button";retryBtn.className="pass-secondary-btn";
-    retryBtn.textContent="Create new QR · $"+amountUsd+" "+currency;
-    retryBtn.addEventListener("click",()=>void startPassCheckout());
-    retryWrap.append(retryHint,retryBtn);
-    passBody.append(retryWrap);
-  }else if(phase==="error"){
-    const errMsg=passState.error||(effQr==="failed"?"Could not generate an ABA PayWay QR code.":"Checkout failed.");
-    announcePass("Error: "+errMsg);
-    const box=document.createElement("div");box.className="pass-state-box is-error";
-    const title=document.createElement("strong");title.textContent="Payment checkout error";
-    const msg=document.createElement("p");msg.textContent=errMsg;
-    const guide=document.createElement("p");guide.className="pass-support-note";
-    if(order){
-      guide.append(
-        document.createTextNode("Check your original order ("+order.id+") or "),
-        passLink("/support","contact support"),
-        document.createTextNode(" if you already paid before trying again.")
-      );
-    }else{
-      guide.append(
-        document.createTextNode("No payment was charged. You can try again or "),
-        passLink("/support","contact support"),
-        document.createTextNode(" if needed.")
-      );
-    }
-    const row=document.createElement("div");row.className="pass-error-actions";
-    const retryBtn=document.createElement("button");retryBtn.type="button";retryBtn.className="pass-primary-btn";
-    retryBtn.textContent="Try again";
-    retryBtn.addEventListener("click",()=>void startPassCheckout());
-    row.append(retryBtn);
-    if(order){
-      const checkBtn=document.createElement("button");checkBtn.type="button";checkBtn.className="pass-secondary-btn";
-      checkBtn.textContent="Check order status";
-      checkBtn.addEventListener("click",()=>{passState.error="";void refreshSubscription({silent:false});});
-      row.append(checkBtn);
-    }
-    box.append(title,msg,guide,row);
-    passBody.append(box);
-    if(order)passBody.append(buildClaimForm(order));
   }else{
-    // awaiting payment
-    announcePass("ABA PayWay checkout ready for "+merchantName+", $"+amountUsd+" "+currency+".");
-    const qrCard=document.createElement("div");qrCard.className="pass-qr-card";
-    const badge=document.createElement("span");badge.className="pass-qr-status";badge.id="passStep2StatusBadge";
-    qrCard.append(badge);
-    if(order.qrImage){
-      const img=document.createElement("img");img.className="pass-qr-img";img.src=order.qrImage;
-      img.width=240;img.height=240;img.alt="ABA PayWay KHQR for "+merchantName+" Monthly Pass ($"+amountUsd+" "+currency+")";
-      qrCard.append(img);
-    }
-    if(Number.isFinite(order.expiresAt)){
-      const cd=document.createElement("p");cd.className="pass-countdown";cd.id="passStep2Countdown";
-      qrCard.append(cd);
-      passState.countdownTimer=setInterval(()=>{
-        if(!passSheet.open||passState.step!==2){clearPassTimers();return;}
-        const current=getCurrentPassOrder();
-        if(!current)return;
-        updatePassStep2LiveFields(current);
-        if(Number.isFinite(current.expiresAt)&&current.expiresAt<=Date.now()&&current.status==="pending"){
-          clearPassTimers();
-          renderPassDialog({force:true});
-        }
-      },1000);
-    }
-    const inst=document.createElement("p");inst.className="pass-scan-inst";inst.id="passStep2Subnote";
-    inst.textContent=order.channel==="payway-manual"
-      ?"Open the ABA PayWay link below, pay exactly $"+amountUsd+" "+currency+" to "+merchantName+", then submit your transaction reference."
-      :"Open ABA Mobile (or any KHQR banking app), scan this QR code, and confirm $"+amountUsd+" "+currency+" to "+merchantName+".";
-    qrCard.append(inst);
-    if(order.checkoutUrl){
-      const link=document.createElement("a");link.className="pass-checkout-link";
-      link.href=order.checkoutUrl;link.target="_blank";link.rel="noopener noreferrer";
-      link.textContent=order.channel==="payway-manual"?"Pay $"+amountUsd+" "+currency+" via ABA PayWay":"Open in ABA PayWay";
-      qrCard.append(link);
-    }
-    passBody.append(qrCard);
-    updatePassStep2LiveFields(order);
-
-    if(paymentMode==="sandbox"){
-      const sbBox=document.createElement("div");sbBox.className="pass-sandbox-box";
-      const sbTag=document.createElement("small");sbTag.textContent="Sandbox / Dev mode";
-      const sbBtn=document.createElement("button");sbBtn.type="button";sbBtn.className="pass-sandbox-btn";sbBtn.id="passSandboxSettle";
-      sbBtn.textContent="Simulate sandbox payment";
-      sbBtn.addEventListener("click",()=>void simulateSandboxPassPayment(order.id));
-      sbBox.append(sbTag,sbBtn);
-      passBody.append(sbBox);
-    }
-
-    const foot=document.createElement("div");foot.className="pass-step2-foot";
-    const refreshBtn=document.createElement("button");refreshBtn.type="button";refreshBtn.className="pass-secondary-btn";
-    refreshBtn.textContent="Check payment status";
-    refreshBtn.addEventListener("click",()=>void refreshSubscription({silent:false}));
-    foot.append(refreshBtn);
-    passBody.append(foot);
-
-    if(order.channel==="payway-manual"){
-      passBody.append(buildClaimForm(order));
-    }
+    const li=document.createElement("li");
+    const name=document.createElement("strong");name.textContent="All playable catalog titles";
+    const meta=document.createElement("span");meta.textContent="Includes every book with playable chapters";
+    li.append(name,meta);list.append(li);
   }
-
-  if(keepInputFocus&&activeInputId){
-    const restore=document.getElementById(activeInputId);
-    if(restore)restore.focus({preventScroll:true});
-  }else if(opts.moveFocus){
-    requestAnimationFrame(()=>passDialogTitle.focus({preventScroll:true}));
+  incSec.append(list);
+  passBody.append(incSec);
+  const termsBox=document.createElement("section");termsBox.className="pass-terms-box";termsBox.setAttribute("aria-label","Renewal terms");
+  const termsTitle=document.createElement("h3");termsTitle.textContent="Manual renewal terms";
+  const termsCopy=document.createElement("p");
+  termsCopy.textContent=plan.renewalNote||"This pass does not auto-renew. Your access lasts 1 calendar month from verified payment and expires unless you pay again.";
+  termsBox.append(termsTitle,termsCopy);
+  if(plan.refundPolicy?.summary){
+    const refundCopy=document.createElement("p");refundCopy.className="pass-refund-note";
+    refundCopy.textContent=plan.refundPolicy.summary;
+    termsBox.append(refundCopy);
   }
+  appendPassLegalLinks(termsBox);
+  passBody.append(termsBox);
+  const summaryBox=document.createElement("dl");summaryBox.className="pass-summary-grid";
+  const rows=[
+    ["Plan",plan.name+" (1 month)"],
+    ["Payment method","KHQRPay · ABA / KHQR banking apps"],
+    ["Total due","$"+plan.priceUsd+" "+plan.currency]
+  ];
+  for(const [k,v] of rows){
+    const dt=document.createElement("dt");dt.textContent=k;
+    const dd=document.createElement("dd");dd.textContent=v;
+    summaryBox.append(dt,dd);
+  }
+  passBody.append(summaryBox);
+  if(pendingOrder){
+    const pendingBox=document.createElement("div");pendingBox.className="pass-pending-notice";
+    const p=document.createElement("p");
+    p.textContent="You have a checkout waiting for payment (order "+pendingOrder.id.slice(0,8)+"…). Check its status before starting another payment.";
+    const resumeLink=document.createElement("a");resumeLink.className="pass-secondary-btn pass-link-btn";
+    resumeLink.href="/payment/success?order="+encodeURIComponent(pendingOrder.id);
+    resumeLink.textContent="View checkout status";
+    pendingBox.append(p,resumeLink);
+    passBody.append(pendingBox);
+  }
+  if(passState.error){
+    const errBox=document.createElement("div");errBox.className="pass-state-box is-error";errBox.setAttribute("role","alert");
+    const errTitle=document.createElement("strong");errTitle.textContent="Checkout couldn't start";
+    const errMsg=document.createElement("p");errMsg.textContent=passState.error;
+    const errGuide=document.createElement("p");errGuide.className="pass-support-note";
+    errGuide.append(document.createTextNode("No payment was taken. You can try again or "),passLink("/support","contact support"),document.createTextNode(" if the problem continues."));
+    errBox.append(errTitle,errMsg,errGuide);
+    passBody.append(errBox);
+  }
+  const actions=document.createElement("div");actions.className="pass-actions";
+  if(!backend.user){
+    const signBtn=document.createElement("button");signBtn.type="button";signBtn.className="pass-primary-btn";
+    signBtn.textContent="Sign in to subscribe · $"+plan.priceUsd+" "+plan.currency;
+    signBtn.addEventListener("click",()=>{
+      passSheet.__opener=null;
+      closeSheet(passSheet);
+      setView("profile");
+      requestAnimationFrame(()=>document.getElementById("signinEmail")?.focus({preventScroll:true}));
+    });
+    actions.append(signBtn);
+  }else if(!paymentsEnabled){
+    const disabledBtn=document.createElement("button");disabledBtn.type="button";disabledBtn.className="pass-primary-btn";
+    disabledBtn.disabled=true;disabledBtn.textContent="Payments unavailable";
+    const note=document.createElement("p");note.className="pass-muted-note";
+    note.textContent="Online payments are not configured yet. Coin balances and free chapters remain available.";
+    actions.append(disabledBtn,note);
+  }else{
+    const payBtn=document.createElement("button");payBtn.type="button";payBtn.className="pass-primary-btn";
+    payBtn.disabled=passState.orderBusy;
+    payBtn.textContent=passState.orderBusy?"Opening secure checkout…":sub.active?"Renew pass · $"+plan.priceUsd+" "+plan.currency:"Continue to secure checkout · $"+plan.priceUsd+" "+plan.currency;
+    payBtn.addEventListener("click",()=>void startPassCheckout());
+    actions.append(payBtn);
+  }
+  passBody.append(actions);
+  if(opts.moveFocus)requestAnimationFrame(()=>passDialogTitle.focus({preventScroll:true}));
 }
 
 async function refreshSubscription({silent=true}={}){
@@ -6880,24 +6476,10 @@ async function refreshSubscription({silent=true}={}){
     const data=await backend.getSubscription();
     if(req!==passRequestSeq)return data;
     const wasActive=!!subscriptionData?.subscription?.active;
-    const prevOrder=getCurrentPassOrder();
-    const wasPaid=prevOrder?.status==="paid";
     subscriptionData=data;
-    if(passState.orderId){
-      const latest=data.orders?.find(o=>o.id===passState.orderId);
-      if(latest)passState.orderSnapshot=latest;
-    }
-    const nowOrder=getCurrentPassOrder();
-    if(nowOrder?.status==="paid"&&!wasPaid){
-      passState.settledSuccess=true;
-    }
     paintProfilePass();
-    if((!wasActive&&data.subscription?.active)||(nowOrder?.status==="paid"&&!wasPaid)){
-      refreshOpenContentPassUI();
-    }
-    if(passSheet.open){
-      renderPassDialog({force:false});
-    }
+    if(!wasActive&&data.subscription?.active)refreshOpenContentPassUI();
+    if(passSheet.open)renderPassDialog({force:false});
     return data;
   }catch(error){
     if(!silent&&passSheet.open){
@@ -6909,58 +6491,37 @@ async function refreshSubscription({silent=true}={}){
 
 async function startPassCheckout(){
   if(!backend.user||passState.orderBusy)return;
-  passState.step=2;
   passState.orderBusy=true;
   passState.error="";
-  passState.settledSuccess=false;
-  passState.claimDraft="";
-  passState.orderId=null;
-  passState.orderSnapshot=null;
-  renderPassDialog({force:true,moveFocus:true});
+  // Open the checkout tab during the click so popup blockers allow it, then
+  // point it at KHQRPay once the server has created the payment.
+  let popup=null;
+  try{popup=window.open("about:blank","_blank");}catch{}
+  if(popup){try{popup.opener=null;}catch{}}
+  renderPassDialog({force:true,moveFocus:false});
   try{
     const res=await backend.createSubscriptionOrder();
     const orderId=res.orderId||res.id;
-    passState.orderId=orderId;
-    passState.orderSnapshot={...res,id:orderId,created:res.created||Date.now()};
-    passState.orderBusy=false;
-    await refreshSubscription({silent:true}).catch(()=>{});
-    renderPassDialog({force:true,moveFocus:false});
-  }catch(error){
-    passState.orderBusy=false;
-    passState.error=error.message||"Could not start ABA PayWay checkout.";
-    renderPassDialog({force:true,moveFocus:false});
-  }
-}
-
-async function simulateSandboxPassPayment(orderId){
-  if(!orderId||passState.settleBusy)return;
-  passState.settleBusy=true;
-  passState.error="";
-  renderPassDialog({force:true,moveFocus:false});
-  try{
-    const res=await backend.sandboxSettleSubscriptionOrder(orderId);
-    passState.settleBusy=false;
-    passState.settledSuccess=true;
-    if(res?.order)passState.orderSnapshot={...res.order,id:res.order.id||orderId};
-    if(res?.subscription&&subscriptionData){
-      subscriptionData={...subscriptionData,subscription:res.subscription};
+    if(!orderId)throw new Error("Checkout order was not created.");
+    const target="/payment/success?order="+encodeURIComponent(orderId);
+    if(popup&&res.checkoutUrl){
+      try{popup.location.href=res.checkoutUrl;}catch{try{popup.close();}catch{}}
+    }else if(popup){
+      try{popup.close();}catch{}
     }
-    await refreshSubscription({silent:true}).catch(()=>{});
-    refreshOpenContentPassUI();
-    renderPassDialog({force:true,moveFocus:true});
+    passState.orderBusy=false;
+    location.assign(target);
   }catch(error){
-    passState.settleBusy=false;
-    passState.error=error.message||"Sandbox payment could not be completed.";
-    renderPassDialog({force:true,moveFocus:false});
+    if(popup){try{popup.close();}catch{}}
+    passState.orderBusy=false;
+    passState.error=error.message||"Could not start secure checkout. No payment was taken.";
+    renderPassDialog({force:true,moveFocus:true});
   }
 }
 
 function openPassDialog({opener}={}){
-  passState.step=1;
-  passState.error="";
   passState.orderBusy=false;
-  passState.settleBusy=false;
-  passState.settledSuccess=false;
+  passState.error="";
   passState.lastRenderKey="";
   openSheet(passSheet,opener||document.activeElement);
   renderPassDialog({force:true,moveFocus:true});
@@ -6968,7 +6529,6 @@ function openPassDialog({opener}={}){
 }
 
 function closePassDialog(){
-  clearPassTimers();
   animateClose(passSheet);
 }
 
@@ -6976,7 +6536,7 @@ profilePassBtn?.addEventListener("click",()=>openPassDialog({opener:profilePassB
 passClose?.addEventListener("click",closePassDialog);
 passSheet?.addEventListener("cancel",e=>{e.preventDefault();closePassDialog();});
 passSheet?.addEventListener("click",e=>{if(e.target===passSheet)closePassDialog();});
-passSheet?.addEventListener("close",()=>{clearPassTimers();passState.lastRenderKey="";});
+passSheet?.addEventListener("close",()=>{passState.lastRenderKey="";});
 passSheet?.addEventListener("keydown",e=>{
   if(e.key!=="Tab")return;
   const focusables=[...passSheet.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(el=>el.offsetParent!==null&&!el.closest("[hidden]"));
@@ -6988,19 +6548,6 @@ passSheet?.addEventListener("keydown",e=>{
     e.preventDefault();first.focus();
   }
 });
-
-// Background polling for pending pass QR / sandbox checkouts — never steals focus or interrupts inputs.
-setInterval(async ()=>{
-  const mode=subscriptionData?.paymentMode;
-  if(!backend.user||passPollBusy||passState.orderBusy||passState.settleBusy||passState.claimBusy)return;
-  if(!["payway-qr","sandbox"].includes(mode))return;
-  const hasPending=getPassOrders().some(o=>o.status==="pending"&&o.qrStatus!=="failed"&&Date.now()-o.created<86400000);
-  if(!hasPending)return;
-  if(document.activeElement?.id==="passClaimInput")return;
-  if(!passSheet.open&&document.hidden)return;
-  passPollBusy=true;
-  try{await refreshSubscription({silent:true});}catch{}finally{passPollBusy=false;}
-},3000);
 
 void refreshSubscription({silent:true}).catch(()=>{});
 

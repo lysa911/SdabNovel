@@ -1,6 +1,6 @@
 # Paid Checkout Evidence & Operations Runbook
 
-Local/staging readiness notes for SdabNovel's **$2.00 USD / month** manually renewed pass and coin wallet. Live deployment and production payment settings are intentionally untouched.
+Local/staging readiness notes for SdabNovel's **$2.00 USD / month** manually renewed Monthly Pass (KHQRPay) and the preserved coin wallet. Live deployment and production payment settings are intentionally untouched in the local working tree.
 
 ## 1. Current Admin Portal & Staff Tooling
 
@@ -13,32 +13,34 @@ Local/staging readiness notes for SdabNovel's **$2.00 USD / month** manually ren
 - Admin scripts: `scripts/setup-directus.mjs`, `scripts/import-novel.mjs`, `scripts/directus-admin.mjs`.
 
 ### What is NOT in Directus (app SQLite + staff CLI)
-Users, sessions, wallets, coin top-up orders/claims, subscription passes/orders/claims, and refund/recovery audits live in the app SQLite DB (`DB_PATH`), not Directus. Staff use `server/payway-review.mjs`:
+Users, sessions, coin wallets/ledger, permanent entitlements, KHQRPay Monthly Pass orders/attempts/flags/audit, preserved legacy top-up/subscription rows, and recovery audits live in the app SQLite DB (`DB_PATH`), not Directus. Staff use `server/khqrpay-review.mjs` (server-only; opens the DB with no API keys):
 
 ```bash
-node server/payway-review.mjs summary          # read-only counts (users, sessions, passes, pending claims, recent audit)
-node server/payway-review.mjs list             # pending coin top-up claims
-node server/payway-review.mjs approve <orderId> <txnRef> <amountCents> "<reviewer>" "<note>" --merchant-verified
-node server/payway-review.mjs reject <orderId> <txnRef> 0 "<reviewer>" "<note>"
-node server/payway-review.mjs sub-list         # pending Monthly Pass claims
-node server/payway-review.mjs sub-approve <orderId> <txnRef> 200 "<reviewer>" "<note>" --merchant-verified
-node server/payway-review.mjs sub-reject <orderId> <txnRef> 0 "<reviewer>" "<note>"
-node server/payway-review.mjs sub-refund <orderId> "<reviewer>" "<reason>" --confirm-refund
+node server/khqrpay-review.mjs summary              # read-only counts (users, sessions, passes, flags, legacy rows, recent audit)
+node server/khqrpay-review.mjs flags [open|resolved|all]   # review flags (missing_order, amount_mismatch, second_payment, ...)
+node server/khqrpay-review.mjs orders [pending|paid|cancelled|held|refunded|all]
+node server/khqrpay-review.mjs resolve-flag <flagId> "<reviewer>" "<resolution note>"
+node server/khqrpay-review.mjs hold <orderId> "<reviewer>" "<note>" --confirm
+node server/khqrpay-review.mjs release <orderId> "<reviewer>" "<note>" --confirm
+node server/khqrpay-review.mjs cancel <orderId> "<reviewer>" "<note>" --confirm
+node server/khqrpay-review.mjs refund <orderId> "<reviewer>" "<reason>" --confirm-refund
 ```
 
-## 2. Local Sandbox Mode
+`refund` records the refund and revokes the active pass; it does not move money. Complete the actual refund through KHQRPay/ABA first. Coins and permanent purchases are preserved. Legacy paid `subscription_orders` rows can still be refunded read-only; legacy top-up claims/rows remain visible in `summary` and are never deleted.
 
-```bash
-PAYWAY_SANDBOX_ENABLED=true node server/index.mjs
-```
+## 2. Payment Configuration (KHQRPay)
 
-- Refused when `NODE_ENV=production`; `POST /api/subscription/orders/:id/sandbox-settle` returns `404` outside sandbox mode.
-- Default unconfigured mode remains `disabled` (`503` for top-up/pass creation).
+- **Disabled (default):** with no `KHQRPAY_SECRET_KEY`, `POST /api/subscription/orders` returns `503`, `GET /api/subscription` reports `paymentsEnabled: false`, `paymentMode: "disabled"`, `/api/wallet` returns `packages: []` and no `orders` field. Retired routes `POST /api/wallet/topups`, `/api/wallet/topups/:id/claim`, `/api/payment/webhook` return `404`.
+- **Enabled:** set `KHQRPAY_SECRET_KEY` (server-only) and `KHQRPAY_WEBHOOK_SECRET` (full `whsec_...` secret). Production (`NODE_ENV=production`) and staging (`APP_ENV=staging`) require a **live** key (`kp_live_...`); `kp_test_...` keys are only permitted for local development. Staging also ignores all non-live webhook events.
+- There is no sandbox-settle route or `PAYWAY_SANDBOX_ENABLED` switch; fulfilment comes only from verified KHQRPay webhooks.
+- See [docs/KHQRPAY.md](KHQRPAY.md) for the complete flow, 70-minute expiry re-read semantics, webhook security rules, Cloudflare allow-by-path rule and go-live checklist.
 
 ## 3. Simple Refund Policy (Local `refund.html` / `/refund`)
 
-- **Monthly Pass ($2.00 USD):** manually renewed, no auto-renewal. Refund requests accepted within 7 days for duplicate charges, failed access after payment, or billing errors. Approved refunds return via the original ABA PayWay / bank method after staff verification and **immediately revoke the active pass** (no pro-rata for partial months).
-- **Coins & permanent purchases:** 100 coins = $1.00 USD; non-refundable once used, except duplicate/failed-credit charges verified in the portal. Refunding a pass never deducts coin balances or removes permanent chapter/novel purchases.
+- **Monthly Pass ($2.00 USD):** manually renewed, no auto-renewal. Refund requests accepted within 7 days for duplicate charges, failed access after payment, or billing errors. Approved refunds return via the original payment method after staff verification and **immediately revoke the active pass** (no pro-rata for partial months).
+- **Coins & permanent purchases:** 100 coins = $1.00 USD; non-refundable once used, except duplicate/failed-credit charges verified in the payment portal. Refunding a pass never deducts coin balances or removes permanent chapter/novel purchases. Coin top-ups are retired.
+
+> Known follow-up (legal pages intentionally left untouched in this change): `refund.html`, `support.html` and `privacy.html` still mention the legacy ABA PayWay Merchant Portal / transaction reference wording. Review and update that copy before live launch to match KHQRPay (Order ID + KHQRPay/ABA payment reference).
 
 ## 4. Paid Catalog & Pricing Policy
 
@@ -46,6 +48,7 @@ PAYWAY_SANDBOX_ENABLED=true node server/index.mjs
 - Permanent alternatives remain separate: paid chapters can be unlocked permanently with coins (`price` coins), and whole novels when `bookPrice` is configured.
 - `GET /api/subscription` exposes `subscriptionPlan.pricingPolicy`, `subscriptionPlan.refundPolicy`, and per-book `eligibleBooks` (`includedInPass`, `bookPrice`, `minPaidChapterPrice`, `maxPaidChapterPrice`).
 - `GET /api/books/:slug/access` exposes `passEligible`, `passActive`, `passExpiresAt`, and per-chapter `viaPass`.
+- The server always sends `$2.00 USD` with reference `orderId`; client-supplied amount/currency/plan tampering is ignored or rejected (`400` unknown plan; `409` price changed for coin purchases).
 
 ## 5. Account Recovery (Local Staff CLI)
 
@@ -60,12 +63,14 @@ Password resets use scrypt with a fresh salt, revoke all active sessions, and wr
 
 ## 6. Held Items & Production Evidence Checklist
 
-**Held by request:** Production payment adapter configuration, live deployment, and live merchant account setup remain unchanged.
+**Held by request:** Production payment configuration, live deployment, live KHQRPay credentials and the server `.env` remain untouched; this change is local/uncommitted until approved.
 
-**Required evidence before enabling paid checkout in production:**
-1. Confirm actual deployed payment adapter and environment variables on the host (`PAYWAY_SANDBOX_ENABLED` unset, `NODE_ENV=production`, chosen mode mutually exclusive).
-2. Complete one real end-to-end ABA PayWay merchant test settlement for `$2.00 USD` (`200` cents) with canonical transaction ID, exact merchant identity, currency, verified receipt/settlement, and server-side access activation.
-3. Confirm operational refund execution for a live/sandbox-bridged order via `payway-review.mjs sub-refund` and verify pass revocation while coin balance/permanent purchases remain intact.
-4. Confirm legal/support pages (`/terms`, `/privacy`, `/refund`, `/support`) and a monitored support mailbox (replace placeholder `support@sdabnovel.com` if different) are live before accepting payments.
-5. Confirm scheduled WAL-safe SQLite backups + offsite retention, payment-failure logging/alerting, and a rehearsed restore/rollback on staging or production host.
-6. Confirm licensed commercial catalog content is loaded and approved before promoting paid acquisitions.
+**Required evidence before enabling paid checkout on staging/production:**
+1. Confirm the deployed image includes `khqrpay@0.1.3` (`npm ci` from `package-lock.json`) and the host `.env` has `KHQRPAY_SECRET_KEY=kp_live_...` plus `KHQRPAY_WEBHOOK_SECRET=whsec_...` (staging also `APP_ENV=staging`), with old `PAYWAY_*`/`PAYMENT_BRIDGE_*` variables removed.
+2. Register `https://<domain>/api/payment/khqrpay/webhook` in KHQRPay for `payment.completed`, `payment.scanned`, `payment.expired`, `payment.failed`; add the Cloudflare allow-by-path skip rule (and disable Bot Fight Mode if needed); confirm dashboard test deliveries return 2xx and wrong-mode events change nothing.
+3. Complete one real end-to-end `$2.00 USD` Monthly Pass payment on staging with a live key: checkout → KHQR scan/pay → verified webhook fulfils → `/payment/success?order=<id>` shows active → paid chapter media/audio Range/transcript/listens unlock, and a second webhook/event does not grant another month.
+4. Verify the 70-minute expiry re-read on an abandoned live checkout: `GET /v1/payments/:id` is called, and the attempt is marked expired only if still expired and `monitoring_gap` is not true; `paid`/`monitoring_gap` cases open review flags and never auto-fulfil.
+5. Verify operator flows on staging data: `summary`, `flags`, `resolve-flag`, `hold`/`release`/`cancel`, and a recorded `refund --confirm-refund` (actual refund handled in KHQRPay/ABA) that revokes the pass while preserving coins and permanent purchases.
+6. Confirm legal/support pages (`/terms`, `/privacy`, `/refund`, `/support`) are updated for KHQRPay wording and a monitored support mailbox (replace placeholder `support@sdabnovel.com` if different) is live before accepting payments.
+7. Confirm scheduled WAL-safe SQLite backups + offsite retention, payment-failure logging/alerting, and a rehearsed restore/rollback (`node scripts/restore-drill.mjs`) on the staging or production host.
+8. Confirm licensed commercial catalog content is loaded and approved before promoting paid acquisitions.

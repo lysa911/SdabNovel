@@ -9441,7 +9441,7 @@ body.view-home .home-search:hover{ background: transparent; }
 .wallet-qr-card img{display:block;width:min(248px,100%);height:auto;aspect-ratio:1;object-fit:contain;background:#fff;image-rendering:pixelated;}
 .wallet-qr-card small{font-size:12px;line-height:1.45;max-width:290px;}
 
-/* ---------- Monthly Pass & Two-Step ABA PayWay Checkout ---------- */
+/* ---------- Monthly Pass & KHQRPay Checkout ---------- */
 .pass-profile{
   margin:18px auto 0;padding:16px 19px;border-radius:18px;width:calc(100% - 32px);max-width:560px;
   border:1px solid rgba(150,120,62,.38);
@@ -9610,6 +9610,7 @@ body.view-home .home-search:hover{ background: transparent; }
   border:1px solid var(--line);background:var(--surface);color:var(--ink);
   font-weight:650;font-size:13.5px;padding:10px 14px;min-block-size:42px;
 }
+.pass-link-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap;}
 .pass-muted-note{margin:0;font-size:12.5px;color:var(--muted);text-align:center;}
 
 .pass-step2-nav{display:flex;align-items:center;}

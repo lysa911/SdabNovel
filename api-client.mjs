@@ -64,8 +64,7 @@ export async function createClient(){
     async signIn(email,password,register=false){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password}});},
     async signOut(){await flush();await request('/api/auth/logout',{method:'POST',data:{}});closed=true;clearTimeout(timer);},
     async getSubscription(){return request('/api/subscription');},
-    async createSubscriptionOrder(){return request('/api/subscription/orders',{method:'POST',data:{},timeout:50000});},
-    async claimSubscriptionOrder(orderId,transactionRef){return request('/api/subscription/orders/'+encodeURIComponent(orderId)+'/claim',{method:'POST',data:{transactionRef}});},
-    async sandboxSettleSubscriptionOrder(orderId){return request('/api/subscription/orders/'+encodeURIComponent(orderId)+'/sandbox-settle',{method:'POST',data:{},timeout:15000});}
+    async createSubscriptionOrder(data={}){return request('/api/subscription/orders',{method:'POST',data,timeout:70000});},
+    async getSubscriptionOrder(orderId){return request('/api/subscription/orders/'+encodeURIComponent(orderId),{timeout:10000});}
   };
 }

@@ -1,5 +1,6 @@
 # Production-only overrides layered on top of compose.yml.
-# Usage: docker compose -f compose.yml -f compose.prod.yml [-f compose.payway.yml] up -d --build
+# Usage: docker compose -f compose.yml -f compose.prod.yml up -d --build
+# Requires KHQRPAY_SECRET_KEY (kp_live_...) and KHQRPAY_WEBHOOK_SECRET (whsec_...) in .env.
 # On the production host another stack already binds 127.0.0.1:8055, so Directus is published on 8056.
 services:
   directus:

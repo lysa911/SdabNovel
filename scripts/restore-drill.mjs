@@ -12,6 +12,43 @@ import { pathToFileURL } from 'node:url';
 import { createApp } from '../server/index.mjs';
 import { backupSqlite } from './backup.mjs';
 
+const DRILL_KEY = 'kp_live_restore_drill_placeholder_key';
+const DRILL_WEBHOOK_SECRET = 'whsec_restore_drill_placeholder_secret';
+
+function drillPaymentFetch() {
+  return async (url, options = {}) => {
+    if (options.method === 'POST' && String(url).endsWith('/v1/payments')) {
+      const body = JSON.parse(options.body || '{}');
+      const now = Date.now();
+      return new Response(
+        JSON.stringify({
+          id: 'pay_drill_1',
+          object: 'payment',
+          livemode: true,
+          status: 'pending',
+          amount: '2.00',
+          currency: 'USD',
+          requested_amount: '2.00',
+          requested_currency: 'USD',
+          settlement_amount: '2.00',
+          settlement_currency: 'USD',
+          conversion_rate: null,
+          reference_id: body.reference_id,
+          metadata: body.metadata ?? null,
+          qr_string: 'QR_DRILL_PAYLOAD',
+          checkout_url: 'https://pay.khqrpay.dev/checkout/chk_drill_1',
+          approved_at: null,
+          scanned_at: null,
+          created_at: new Date(now).toISOString(),
+          expires_at: new Date(now + 3 * 60 * 1000).toISOString(),
+        }),
+        { status: 201, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    throw new Error(`Unexpected KHQRPay request during restore drill: ${options.method || 'GET'} ${url}`);
+  };
+}
+
 export async function runRestoreDrill() {
   const work = mkdtempSync(join(tmpdir(), 'sdab-restore-drill-'));
   const liveDb = join(work, 'live.sqlite');
@@ -21,18 +58,23 @@ export async function runRestoreDrill() {
   let server;
   let baseUrl;
   try {
+    const paymentOptions = {
+      secretKey: DRILL_KEY,
+      webhookSecret: DRILL_WEBHOOK_SECRET,
+      fetch: drillPaymentFetch(),
+    };
     server = createApp({
       dbPath: liveDb,
       origin: null,
       production: false,
       trustProxy: false,
       cmsOptions: { url: '', token: '' },
-      paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true, qrEnabled: false, statusUrl: '', merchantId: '' },
+      paymentOptions,
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-    // Register user + generate WAL activity + state + comment while app is live
+    // Register user + generate WAL activity + state + subscription order while app is live
     const reg = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
@@ -41,18 +83,28 @@ export async function runRestoreDrill() {
     assert.equal(reg.status, 201);
     const cookie = reg.headers.get('set-cookie').split(';')[0];
 
-    const topup = await fetch(`${baseUrl}/api/wallet/topups`, {
+    const statePatch = await fetch(`${baseUrl}/api/state`, {
+      method: 'PATCH',
+      headers: { Origin: baseUrl, Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ changes: { 'sdabnovel-name': 'Drill Reader' } }),
+    });
+    assert.equal(statePatch.status, 200);
+
+    const createdRes = await fetch(`${baseUrl}/api/subscription/orders`, {
       method: 'POST',
       headers: { Origin: baseUrl, Cookie: cookie, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ packageId: 'reader' }),
+      body: JSON.stringify({ planId: 'monthly-pass' }),
     });
-    assert.equal(topup.status, 201);
-    const order = await topup.json();
+    assert.equal(createdRes.status, 201);
+    const order = await createdRes.json();
+    assert.equal(order.amountCents, 200);
+    assert.equal(order.currency, 'USD');
 
     // Perform WAL-safe online backup while server is open & holding WAL
     const snap = backupSqlite(liveDb, backupDb);
     assert.equal(snap.integrity, 'ok');
     assert(snap.tables.includes('wallets') && snap.tables.includes('wallet_ledger'));
+    assert(snap.tables.includes('khqrpay_orders') && snap.tables.includes('khqrpay_attempts'));
 
     await new Promise(r => server.close(r));
     server = null;
@@ -72,7 +124,7 @@ export async function runRestoreDrill() {
       production: false,
       trustProxy: false,
       cmsOptions: { url: '', token: '' },
-      paymentOptions: { secret: '', bridgeUrl: '', bridgeToken: '', paywayLink: 'https://link.payway.com.kh/ABAPAYBF6119852', manualEnabled: true, qrEnabled: false, statusUrl: '', merchantId: '' },
+      paymentOptions,
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -84,12 +136,34 @@ export async function runRestoreDrill() {
     });
     assert.equal(login.status, 200);
     const restoredCookie = login.headers.get('set-cookie').split(';')[0];
-    const walletRes = await fetch(`${baseUrl}/api/wallet`, { headers: { Cookie: restoredCookie } });
-    const walletBody = await walletRes.json();
-    assert.equal(walletBody.orders.length, 1);
-    assert.equal(walletBody.orders[0].id, order.orderId);
 
-    return { ok: true, backupBytes: snap.bytes, tableCount: snap.tables.length, verifiedOrderId: order.orderId };
+    const sessionRes = await fetch(`${baseUrl}/api/session`, { headers: { Cookie: restoredCookie } });
+    assert.equal(sessionRes.status, 200);
+    const session = await sessionRes.json();
+    assert.equal(session.state['sdabnovel-name'], 'Drill Reader');
+
+    const walletRes = await fetch(`${baseUrl}/api/wallet`, { headers: { Cookie: restoredCookie } });
+    assert.equal(walletRes.status, 200);
+    const walletBody = await walletRes.json();
+    assert.equal(walletBody.balance, 0);
+    assert.deepEqual(walletBody.packages, []);
+    assert.equal(walletBody.subscription.status, 'none');
+
+    const orderRes = await fetch(`${baseUrl}/api/subscription/orders/${order.orderId}`, {
+      headers: { Cookie: restoredCookie },
+    });
+    assert.equal(orderRes.status, 200);
+    const restoredOrder = await orderRes.json();
+    assert.equal(restoredOrder.orderId, order.orderId);
+    assert.equal(restoredOrder.paymentId, order.paymentId);
+    assert.equal(restoredOrder.status, 'pending');
+
+    return {
+      ok: true,
+      backupBytes: snap.bytes,
+      tableCount: snap.tables.length,
+      verifiedOrderId: order.orderId,
+    };
   } finally {
     if (server?.listening) await new Promise(r => server.close(r));
     rmSync(work, { recursive: true, force: true });

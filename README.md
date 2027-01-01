@@ -53,9 +53,10 @@ A dark-first audiobook and reading PWA with a real same-origin Node.js/SQLite ba
 
 ## Run the full application
 
-Requires **Node.js 22.13+** (Node 24 LTS recommended). No third-party runtime packages, API keys, database server or cloud account are needed for development.
+Requires **Node.js 22.13+** (Node 24 LTS recommended). Install the one runtime dependency (the official KHQRPay Node SDK) before starting; no payment keys, database server or cloud account are needed for local development:
 
 ```sh
+npm install
 npm start
 ```
 
@@ -78,7 +79,10 @@ The original static-server deployment mode does not support accounts, public com
 
 ## Backend
 
-- `server/index.mjs`: same-origin HTTP server, SQLite schema, auth sessions, per-user data, catalog, shared comments, account ratings and range-enabled media streaming.
+- `server/index.mjs`: same-origin HTTP server, SQLite schema, auth sessions, per-user data, catalog, shared comments, account ratings, range-enabled media streaming, and the KHQRPay webhook route.
+- `server/wallet.mjs`: preserved coin wallet + permanent purchases, the $2.00 USD/month KHQRPay Monthly Pass, webhook verification/fulfilment, the 70-minute expiry re-check worker, and manual review operations.
+- `server/khqrpay-review.mjs`: operator-only CLI for flags, orders, holds, cancellations and refunds.
+- `success.html`, `success.css`, `success.js`: iOS-inspired `/payment/success?order=<id>` status screen. It polls only our backend for status; fulfilment happens exclusively from verified KHQRPay webhooks.
 - `api-client.mjs`: authenticated requests and account-isolated, debounced per-key state synchronization.
 - `server/catalog.json`: existing book metadata and the original sample.
 - `server/demo-media/`: original sample text, narration and chapter manifest.
@@ -126,8 +130,17 @@ The example paths are **not included**. Use the duration of the actual audio fil
 | POST | /api/books/:slug/listens | Record signed-in chapter-start event, once per user/chapter/UTC day |
 | GET | /api/text/:slug/:chapter | Read chapter text if supplied |
 | GET / HEAD | /api/media/:slug/:chapter | Stream chapter audio, with byte-range support |
+| GET | /api/wallet | Signed-in coin balance, ledger summary and Monthly Pass snapshot (top-up packages are retired/empty) |
+| GET | /api/subscription | Monthly Pass plan, eligible books, current pass status and recent orders |
+| POST | /api/subscription/orders | Create or reuse the signed-in reader's $2.00 USD KHQRPay checkout (price enforced server-side) |
+| GET | /api/subscription/orders/:id | Owner-only status of one Monthly Pass order |
+| POST | /api/purchases | Permanently unlock a chapter or whole novel with coins |
+| GET | /api/books/:slug/access | Per-chapter access, pass status and book pricing metadata |
+| POST | /api/payment/khqrpay/webhook | Public KHQRPay webhook; verified against the exact raw body signature before JSON parsing |
 
-Browser mutations must be same-origin. Registration and login use email/password; email delivery, verification, password reset, moderation, admin ingestion UI, billing and entitlement gating are not implemented. Media URLs are public. Do not use this release for paid or restricted content without adding those systems. Listen counts measure authenticated starts, not unique listeners, verified completion or actual time. The application uses one SQLite database and an in-process rate limiter; use a shared datastore/rate-limiting strategy before horizontal scaling. Account state is last-write-wins per key; concurrent edits to the same key can conflict. Offline account writes are not durable across browser closure until the server confirms sync.
+Static pages: `/terms`, `/privacy`, `/refund`, `/support` (script-free legal/support HTML) and `/payment/success?order=<orderId>` (status screen that reads only our own `/api/subscription/orders/:id`).
+
+Browser mutations must be same-origin. Registration and login use email/password; email delivery, verification, self-service password reset, moderation and admin ingestion UI are not implemented. Paid billing is implemented via KHQRPay (Monthly Pass only) and enforced server-side, but remains disabled until server-only keys are configured; see [docs/KHQRPAY.md](docs/KHQRPAY.md). Media URLs enforce access server-side (not DRM). Listen counts measure authenticated starts, not unique listeners, verified completion or actual time. The application uses one SQLite database and an in-process rate limiter; use a shared datastore/rate-limiting strategy before horizontal scaling. Account state is last-write-wins per key; concurrent edits to the same key can conflict. Offline account writes are not durable across browser closure until the server confirms sync.
 
 ## Release notes
 
@@ -140,7 +153,7 @@ Upstream book titles, authors and cover artwork belong to their respective creat
 
 ## Admin portal, private media, and coins (PR #1 extension)
 
-The app now supports **Directus Data Studio** for licensed novel metadata and audio. The public audiobook site uses the existing Node backend; Directus is not exposed as the reader's API and cannot change coin balances. Directus has its own PostgreSQL database. Reader identities, wallet ledger, top-up orders and purchase entitlements remain in the existing single-instance SQLite database (WAL, foreign keys, atomic writes). Back up **both** databases and all uploaded files. Do not run multiple replicas of the Node application against separate SQLite files.
+The app now supports **Directus Data Studio** for licensed novel metadata and audio. The public audiobook site uses the existing Node backend; Directus is not exposed as the reader's API and cannot change coin balances. Directus has its own PostgreSQL database. Reader identities, wallet ledger, purchase entitlements and KHQRPay order/audit tables remain in the existing single-instance SQLite database (WAL, foreign keys, atomic writes). Historical top-up/subscription rows are retained read-only. Back up **both** databases and all uploaded files. Do not run multiple replicas of the Node application against separate SQLite files.
 
 ### Run locally (no CMS/payment credentials required)
 
@@ -151,7 +164,7 @@ npm run check
 npm test
 ```
 
-The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Top-ups are disabled until staff explicitly enable the verified ABA PayWay manual workflow or configure a trusted automatic payment bridge. The confirmed rate is 100 coins = $1 USD; chapter and bundle prices are still editorial decisions.
+The original two sample audio chapters are free. Other seed titles are metadata-only placeholders, not licensed audiobook inventory. Paid billing is the **$2.00 USD/month manually renewed Monthly Pass** via KHQRPay, plus the preserved coin wallet for permanent chapter/novel unlocks at 100 coins = $1 USD. Coin top-ups are retired; existing balances and permanent purchases stay valid. Payments stay in `disabled` mode until a server key is configured.
 
 ### 1. Start the Directus admin portal
 
@@ -164,7 +177,7 @@ Prerequisites: Docker with Compose v2, Node 22.13+, FFmpeg/ffprobe for the bulk 
 5. Create another editor account for day-to-day content management if desired, with only the necessary Studio/File/novel/chapter access. Check [Directus licensing](https://directus.com/docs/licensing/overview) before launch; Directus 12 Core has limits including three Studio seats and 25 collections, while API-only users do not count as Studio seats. More seats/features require an appropriate license.
 6. Start the app: `docker compose up -d --build app`. Open `http://localhost:4176`. If using a different host, match `APP_ORIGIN` to the browser's exact origin. The CMS and app are bound to loopback; use separate HTTPS reverse-proxy hostnames for production and set `NODE_ENV=production`, `APP_ORIGIN=https://...`, `DIRECTUS_PUBLIC_URL=https://...`. Restrict the admin hostname to staff/VPN wherever feasible. Do not expose the DB or storage directly.
 
-**Important validation before any paid launch:** test unauthenticated requests to Directus /items and /assets (must deny), backend paid media (must deny), verify private file range responses and published visibility, configure backup and restore drills for PostgreSQL, SQLite and media, enforce HTTPS and test signed payment callbacks in a provider sandbox. Rotate/revoke the temporary setup token, and separate importer/editor privileges from the read-only API token.
+**Important validation before any paid launch:** test unauthenticated requests to Directus /items and /assets (must deny), backend paid media (must deny), verify private file range responses and published visibility, configure backup and restore drills for PostgreSQL, SQLite and media, enforce HTTPS, and complete the KHQRPay webhook/checkout verification steps in [docs/KHQRPAY.md](docs/KHQRPAY.md) with a live key in staging before production. Rotate/revoke the temporary setup token, and separate importer/editor privileges from the read-only API token.
 
 ### 2. Upload and publish novels
 
@@ -193,101 +206,51 @@ docker compose -f compose.yml -f compose.r2.yml up -d
 
 See [Directus storage configuration](https://directus.com/docs/configuration/files). Local Directus volume storage is the default and needs no cloud key. R2 proxy access is supported by configuration but not live-tested here.
 
-### 4. Coin wallet and paid listening
+### 4. Coin wallet and permanent unlocks (top-ups retired)
 
-The app displays the actual balance in an embossed gold SdabNovel coin widget over the mobile home hero (or a compact desktop header button) and in the profile, with a wallet dialog (packages, orders and transaction history). The branded medallion uses the original SdabNovel mark; signed-out users see a dash rather than a fabricated balance and are taken to sign-in on tap. Each account starts with zero coins. Users explicitly confirm a purchase; prices are fetched and validated on the server. Chapter unlocks are permanent for that slug/number; whole-novel unlocks include **future** published chapters. Buying the bundle after individual chapters does not credit prior spend. These are proposed product rules and can be changed before launch. The backend atomically debits the integer wallet and records an entitlement and append-only ledger entry. Duplicate/retried purchases cannot charge twice. A user cannot supply their own price, balance or payment-credit amount. Neither the CMS editors nor public app get a credit endpoint. Audio, transcript, and listen-count endpoints enforce the same entitlement including GET, HEAD and byte ranges. This is server-side access control, not DRM; authorized recipients can still record or save streamed data.
+The app displays the actual coin balance in the gold coin widget and profile, with a wallet dialog / transaction history. Signed-out users see a dash and are taken to sign-in on tap. Existing accounts keep their coin balances and permanent purchases; **coin top-up is retired** and the top-up routes/UI are removed. Historical `topup_orders`, `topup_claims`, `topup_review_audit`, `subscription_orders`, `subscription_audit` rows remain in SQLite read-only and are never deleted.
 
-### 5. ABA-only KHQR top-ups (QR Code for LD flow)
+Permanent unlocks remain available with coins: 100 coins = $1.00 USD; chapter unlocks are permanent for that slug/number; whole-novel unlocks include **future** published chapters. Buying the bundle after individual chapters does not credit prior spend. Purchases are explicitly confirmed, priced and validated on the server, debited atomically with an entitlement and append-only ledger entry; duplicate/retried purchases cannot charge twice, and a user cannot supply their own price or balance. Audio, transcript, and listen-count endpoints enforce the same entitlement including GET, HEAD and byte ranges. This is server-side access control, not DRM.
 
-The preferred customer flow is based on the earlier QR Code for LD discussion: **choose coins or enter USD → generate a unique dynamic ABA KHQR → scan in ABA Mobile → automatically monitor the specific checkout → credit the wallet after verified settlement**. The supplied SdabNovel merchant URL is `https://link.payway.com.kh/ABAPAYBF6119852`; do not substitute the LD merchant link. Conversion is **100 coins = $1 USD**. Presets are $1/$5/$10, plus an optional custom $1–$100 amount in exact US cents (one coin per cent). The custom range, 3 simultaneous active QR orders per reader, and 24-hour detached polling window are configurable design decisions in the application code, not bank limits.
+### 5. $2.00 USD Monthly Pass via KHQRPay
 
-**The previous LD test observed a successful $0.01 payment inside a live hosted ABA checkout**, with a fresh QR and an `approved` checkout signal. The successful hosted session does not establish a supported detached verification API or settlement ledger integration. This app will not replay undocumented private checkout requests, reuse bank session tokens, or credit coins from browser-scoped `approved` alone. The reusable Payment Link is not an API credential.
+The only paid plan is **SdabNovel Monthly Pass — $2.00 USD per calendar month, manual renewal (no auto-renew)**. The server creates a KHQRPay payment with an idempotency key and always sends `amount: "2.00", currency: "USD", reference_id: <orderId>`; client-supplied price/currency fields are ignored. The UI redirects the reader to the returned `checkout_url` (or shows the QR), then opens `/payment/success?order=<orderId>` which polls only our backend.
 
-Enable only after connecting a trusted authorized provider adapter that supports both creating a unique USD checkout for the selected merchant and independently verifying its actual settlement:
+- **Fulfilment is webhook-only:** `POST /api/payment/khqrpay/webhook` verifies the raw-body `X-KHQRPay-Signature` with the official SDK (`khqrpay@0.1.3`, constant-time HMAC-SHA256 over `<t>.<raw body>`, full `whsec_` secret, ±5-minute window from the signature timestamp) before parsing JSON.
+- Only a verified `payment.completed` event with `status === "paid"`, matching order reference, matching server price (`requested_amount`/`requested_currency` when present, otherwise `amount`/`currency`) and matching stored payment fulfils an order. Amounts are compared as decimal strings; KHR-linked ABA accounts converting `$2.00 USD` to riel are supported, and the provider's `conversion_rate` is stored with the payment.
+- Events with `livemode !== true` (including dashboard `"test": true` events) are acknowledged with `2xx` and change nothing. **Both production and staging require a live key (`kp_live_...`) and ignore all non-live events.** Payment-link references (`link:<id>`) and unknown event types are acknowledged and ignored.
+- Duplicate event IDs, duplicate payments for a paid order, and second payments are idempotent or flagged — never double-credited. Completion for held/cancelled/refunded orders, mismatches, unexpected statuses and unknown orders are flagged for manual review.
+- **Expiry:** an expired webhook or declined/cancelled checkout does not immediately expire an attempt. About 70 minutes after `expires_at` (and not before), the worker re-reads `GET /v1/payments/:id` and marks the attempt expired only if the provider still reports `expired` **and** `monitoring_gap` is not true. `monitoring_gap` (or `paid` on re-read) becomes `unknown`/flagged and blocks a replacement checkout instead of auto-expiring or auto-fulfilling. A verified late `payment.completed` is still accepted and grants the month.
+- The pass grants a UTC calendar month from payment (`Jan 31 -> Feb 28`, leap years `Jan 31 -> Feb 29`), stacks early renewals from the current expiry, and locks paid chapters again after expiry or refund while preserving coin balances and permanent purchases.
+
+Configuration (server-only, never commit real values):
 
 ```dotenv
-PAYWAY_QR_ENABLED=true
-PAYWAY_MANUAL_ENABLED=false
-PAYWAY_PAYMENT_LINK=https://link.payway.com.kh/ABAPAYBF6119852
-PAYMENT_BRIDGE_URL=https://YOUR-AUTHORIZED-ADAPTER/checkout
-PAYMENT_BRIDGE_STATUS_URL=https://YOUR-AUTHORIZED-ADAPTER/status
-PAYMENT_MERCHANT_ID=YOUR-VERIFIED-MERCHANT-ID
-PAYMENT_BRIDGE_TOKEN=YOUR-SERVER-ONLY-TOKEN
-PAYMENT_WEBHOOK_SECRET=YOUR-32-OR-MORE-CHARACTER-SECRET
+KHQRPAY_SECRET_KEY=kp_live_...
+KHQRPAY_WEBHOOK_SECRET=whsec_...
+# optional: KHQRPAY_BASE_URL=https://khqrpay.dev, KHQRPAY_STORE_ID=...
+# staging hosts only: APP_ENV=staging  (also requires a kp_live_ key)
 ```
 
-All URLs must be HTTPS in production; status and creation endpoints must share the adapter's origin. Never expose authentication tokens to readers or GitHub. Keep QR mode disabled until production credentials, merchant identity, real test checkout and reconciliation have been confirmed. The adapter is a separate service, **not included as a working ABA integration in this repository**. Connect the existing LD adapter if it supports this contract; otherwise use an authorized ABA PayWay/KHQR provider with actual merchant settlement verification. The official PayWay integration may require merchant credentials.
+Webhook URL to register in KHQRPay: `https://<your-domain>/api/payment/khqrpay/webhook`. Keep the `whsec_` prefix in the signing secret. If the site is behind Cloudflare, add an allow-by-path rule so `POST /api/payment/khqrpay/webhook` skips other firewall rules/challenges (signature verification still runs), and disable Bot Fight Mode if it blocks deliveries. Full setup, firewall notes and operator procedures are in [docs/KHQRPAY.md](docs/KHQRPAY.md).
 
-**Adapter contract:** SdabNovel POSTs to `PAYMENT_BRIDGE_URL` with a Bearer token and an `Idempotency-Key` equal to its generated order UUID. Body:
+### 6. Operator review CLI (server-only)
 
-```json
-{"orderId":"order-uuid","amountCents":250,"currency":"USD","paymentMode":"khqr","paymentLink":"https://link.payway.com.kh/ABAPAYBF6119852","merchantId":"merchant-id"}
+`server/khqrpay-review.mjs` runs only on the trusted host with access to the SQLite file (`DB_PATH`). It opens the wallet with no API keys and never exposes an HTTP route.
+
+```sh
+node server/khqrpay-review.mjs summary
+node server/khqrpay-review.mjs flags [open|resolved|all]
+node server/khqrpay-review.mjs orders [pending|paid|cancelled|held|refunded|all]
+node server/khqrpay-review.mjs resolve-flag FLAG_ID REVIEWER "resolution note"
+node server/khqrpay-review.mjs hold ORDER_ID REVIEWER "note" --confirm
+node server/khqrpay-review.mjs release ORDER_ID REVIEWER "note" --confirm
+node server/khqrpay-review.mjs cancel ORDER_ID REVIEWER "note" --confirm
+node server/khqrpay-review.mjs refund ORDER_ID REVIEWER "note" --confirm-refund
 ```
 
-The adapter must create a new dynamic, fixed-amount provider checkout tied to that exact order and authorized merchant. Return:
+`refund` marks the order refunded and revokes the active pass; it does not automatically move money in ABA/PayWay. Process the actual refund through KHQRPay/ABA, then record it here. Coins and permanent purchases are untouched. Legacy `subscription_orders` rows can still be refunded read-only (their original channel is preserved); legacy coin top-ups are not re-enabled. All review actions require an explicit confirmation flag and append to the append-only `khqrpay_order_audit` (or legacy `subscription_audit` for preserved legacy rows). `wallet_ledger` remains append-only.
 
-```json
-{"orderId":"order-uuid","attemptId":"unique-provider-attempt","checkoutId":"unique-provider-checkout","merchantId":"merchant-id","amountCents":250,"currency":"USD","qrString":"EXACT_KHQR_PAYLOAD_FROM_PROVIDER","expiresAt":1790000000000,"checkoutUrl":"https://PROVIDER-HOSTED-CHECKOUT"}
-```
+### 7. Verification
 
-`expiresAt` is the provider's real future expiry in epoch milliseconds (maximum 15 minutes when received; example value is illustrative); optional `checkoutUrl` must lead to that same unique checkout, not the reusable payment page. The app checks the dynamic KHQR mode, USD/country/amount and the EMV CRC over exact UTF-8 bytes, rejects reuse of QR content or provider identifiers, then renders the QR locally from the payload with the vendored MIT-licensed [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator/tree/master/js/dist) (source blob `444522524987df3a4e37c2a5150dc5c8a052bd44`, license in `server/vendor/qrcode.LICENSE`). An internally consistent QR is not proof of payment or merchant ownership. The authorized adapter must independently establish that merchant binding.
-
-Every approximately 3 seconds, the backend POSTs to `PAYMENT_BRIDGE_STATUS_URL` with its server-only Bearer token and `{orderId,attemptId,checkoutId,merchantId}`. The trusted adapter must return the same order, attempt, checkout, merchant, exact `amountCents`, `currency:"USD"`, plus `status`. Supported unpaid/intermediate states: `request_qr`, `pending`, `scanned`, `rqpay`, `processing-payment`, `processing`, `approved`, `expired`, `failed`. `approved` displays **Verifying payment**, not paid. A network error or inconsistent response never adds coins. A bank QR disappears after expiry, and new orders have new QR codes; verified late payments still settle the original owner/order.
-
-Only after authorized merchant settlement is verified may the adapter return (or deliver via a timestamped signed webhook, see section 7):
-
-```json
-{"orderId":"order-uuid","attemptId":"unique-provider-attempt","checkoutId":"unique-provider-checkout","merchantId":"merchant-id","amountCents":250,"currency":"USD","status":"settled","transactionId":"canonical-verified-bank-transaction-id"}
-```
-
-Use the same canonical bank transaction ID in both polling and webhook responses. Amount, currency, merchant, order, attempt, and checkout must all match; the DB credits coins and ledger atomically and deduplicates confirmations across orders and users. The app polls pending orders even with no reader browser, including expired attempts every ~60 seconds for 24 hours. Signed settlement callbacks remain acceptable afterward. A checkout creation with an ambiguous network failure is not shown as payable; reconcile it in the provider portal before permitting manual remediation. For launch, complete actual provider sandbox/live-small-value testing, merchant reconciliation (including after downtime), failed/late payment operations, refunds, and monitoring.
-
-### 6. Legacy ABA PayWay reusable Payment Link (manual settlement; no API key)
-
-The confirmed conversion rate is **100 coins = $1.00 USD**, i.e. one coin per US cent. Available packages: **100/$1, 500/$5, 1,000/$10**. The server rejects any configured package that deviates from this rate; prior captured orders, if any, remain unchanged. The selected public merchant Payment Link is included in `.env.example` as `PAYWAY_PAYMENT_LINK`. No merchant API key, credential or private payment data is committed. R2 stays on hold.
-
-The [official ABA PayWay Payment Link product](https://www.payway.com.kh/payment-link) supports reusable links and monitoring through ABA Merchant/PayWay Merchant Portal. The [official Payment Link API documentation](https://developer.payway.com.kh/payment-link/overview) requires merchant credentials and an official verification workflow for automated link creation/settlement. A publicly shareable link alone does not bind a paid transaction to a particular SdabNovel account, does not let this application verify an amount, and may have expiry/payment-limit restrictions.
-
-**Before enabling manual mode:**
-
-- Merchant must verify the supplied link belongs to the correct merchant, is active/reusable, accepts customer-entered USD amounts of $1/$5/$10, and accepts the intended ABA payment methods. If it is fixed-amount or single-use, create a suitable replacement or use the official API.
-- Staff must have authorized access to the official ABA Merchant/PayWay Merchant Portal, and must be able to verify a canonical PayWay transaction ID, settled amount, currency, merchant account, payment timestamp and customer/order ownership. Never approve a claim based only on a receipt screenshot, browser redirect, or customer-supplied ID. If ownership or payment cannot be independently established, hold/reject and resolve with support; do not credit it.
-- Set `PAYWAY_MANUAL_ENABLED=true` in the deployment environment only after testing the actual checkout and merchant reconciliation workflow. It defaults to false. Leave automatic bridge secrets unset in manual mode. App configuration rejects any non-HTTPS/non-PayWay link or conflicting payment modes. No live bank interaction was performed during development.
-
-**Customer flow:** choose a coin package → app creates a pending order with the exact USD amount → open the ABA PayWay link → pay that exact amount → submit the canonical merchant transaction reference from the payment receipt → wait for staff verification → wallet refresh reflects the credited coins. A submitted reference does not credit any coins. Customers cannot submit claims for other users' orders or change the payment amount/coin quantity.
-
-**Staff flow (trusted server CLI; not exposed via HTTP or Directus):**
-
-1. List claims: `docker compose exec app node server/payway-review.mjs list` (or `npm run payway:review -- list` for a host install using the real DB_PATH).
-2. Check the actual merchant transaction in [PayWay Merchant Portal](https://merchant.payway.com.kh/). Verify canonical transaction ID, exact settled USD cents, merchant and ownership against the claim. Do not approve if any of these are uncertain. If multiple accounts claim the same transaction, verify ownership and reject the incorrect claims first.
-3. Approve only after verification (replace placeholders with actual verified values; example $5 = 500 cents):
-
-   ```sh
-   docker compose exec app node server/payway-review.mjs approve ORDER_UUID VERIFIED_TRANSACTION_ID 500 STAFF_ID "Verified in Merchant Portal; matched payer and order" --merchant-verified
-   ```
-
-4. Reject incorrect claims, with a support-safe reason. The customer can submit a different corrected reference:
-
-   ```sh
-   docker compose exec app node server/payway-review.mjs reject ORDER_UUID CLAIMED_TRANSACTION_ID 0 STAFF_ID "Could not verify payment ownership"
-   ```
-
-Staff CLI is deliberately limited to server operators because it can credit money. Decisions and reviewer identity are recorded in an append-only review audit; duplicate approval is idempotent, wrong amounts and replay/reuse of a credited canonical transaction are refused. Use the **same canonical PayWay transaction ID** for every review, not alternative receipt aliases. Customer-supplied claims are not evidence of settlement. The CLI is not a staff web dashboard; build that separately only with a strong operator authorization boundary. Pending manual claims remain reviewable even if new payments are disabled. Review timing, exceptions/refunds, merchant reconciliation, privacy/security and operational support must be defined before taking money.
-
-### 7. Legacy automatic hosted checkout bridge (optional; merchant credentials required)
-
-For legacy hosted checkout (without in-app KHQR), keep `PAYWAY_QR_ENABLED=false`. The automatic integration remains off by default. `PAYMENT_BRIDGE_URL`, `PAYMENT_BRIDGE_TOKEN`, and `PAYMENT_WEBHOOK_SECRET` must all be configured to enable it instead of the manual mode. The same 100-coin-per-dollar conversion is enforced.
-
-The bridge is a **separate trusted backend integration** to be implemented against an approved ABA PayWay/KHQR or other merchant API. This repository does **not** implement an official bank callback, scrape a checkout page, or certify real settlement. The bridge creates an actual merchant order based on the backend's POST body `{orderId, amountCents, currency:"USD"}`, authenticates the backend's Bearer token, and honors the UUID Idempotency-Key. It returns `{checkoutUrl:"https://..."}` for the approved merchant checkout. The reader opens the checkout manually, and can refresh payment orders. Pending orders never increase balance. Do not point this at a public or untrusted arbitrary URL.
-
-After the bridge independently verifies an actual settled payment, matching merchant/account, exact amount, currency and unique provider transaction ID through the provider's official integration, it must send a POST to `/api/payment/webhook` containing:
-
-```json
-{"orderId":"generated order UUID","transactionId":"verified provider transaction identifier","amountCents":100,"currency":"USD","status":"settled"}
-```
-
-Headers: `X-Payment-Timestamp` (Unix seconds, within 300 seconds) and `X-Payment-Signature` (lowercase hex HMAC-SHA256 using the shared webhook secret over the timestamp, a literal dot, and the exact raw JSON bytes). Never accept settlement solely from a client redirect, screenshot, or browser assertion. The backend independently verifies the HMAC, timestamp, order, amount, currency and transaction uniqueness; credits the immutable captured package coin count in a DB transaction; and safely accepts duplicate callbacks for the same verified transaction. Wrong amounts, invalid signatures, duplicate provider transactions for different orders and unsupported statuses are rejected without creating coins. A provider adapter, official settlement reconciliation, refund policy, expiry/retry handling, production monitoring and actual sandbox payment tests are still required before taking money.
-
-### Verification
-
-`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, transaction replay/double-spend prevention, wrong/stale signatures, wrong amounts, disabled payments, cross-account isolation, persistent balances and entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning against a mock API, and an actual ffprobe import planner check. LD-style QR tests use synthetic non-payable data and a local authenticated mock provider to cover unique QR generation, custom amount, exact CRC/currency/amount, merchant/checkout binding, approval without credit, verified automatic settlement, expiry/late settlement, cross-user isolation, and replay prevention. Manual PayWay tests cover rate enforcement, opt-in configuration, safe URL restriction, authenticated claim ownership, invalid/duplicate references, competing claims, wrong amounts, CLI-only merchant approval, idempotence and audit records. These use test data only; no actual merchant payment was attempted. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2 and live payment settlement have not been exercised in this environment. The wallet is not launch-ready for real money until those external checks are completed.
+`npm test` covers the original account/state/media tests, mock Directus integration with published/draft data and private file proxying, coin purchase double-spend prevention, persistent balances/entitlements, entire novel plus future chapter access, media failure on unpublish/unavailability, repeatable CMS provisioning, and an actual ffprobe import planner check. KHQRPay tests cover live-key enforcement in production and staging, server-enforced $2.00 USD checkout with idempotency/reuse, retry/backoff and `Retry-After` handling (including 402 quota and 429/503 long waits without sleeping), malformed response rejection, KHR-linked conversion and legacy USD responses, raw-body webhook signature verification (missing/malformed/wrong/tampered/stale), event dedupe and transaction rollback on storage failure, wrong-mode/test/link/unknown events, requested-total matching and mismatch flags, held/cancelled/refunded/failed/expired/monitoring-gap transitions, late completion, every 70-minute re-read outcome, refund/hold/release/cancel/flag CLI flows, append-only audit triggers, preserved legacy rows, success page assets, and the WAL backup/restore drill. All provider interactions use local mocks and synthetic test keys; no real payment was made. `npm run test:browser` needs a usable Chromium installation. Docker, real Directus, Cloudflare R2, Cloudflare firewall rules and live KHQRPay settlement have not been exercised in this environment; complete the checklist in [docs/KHQRPAY.md](docs/KHQRPAY.md) before taking real money.
