@@ -241,7 +241,6 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         }
       }
       if(!['GET','HEAD'].includes(method))verifyOrigin(req);
-      if(pathname==='/api/wallet'&&method==='GET')return send(res,200,wallet.snapshot(requireUser(req).id));
       if(pathname==='/api/wallet/topups'&&method==='POST'){
         const user=requireUser(req);limiter('topup:'+user.id,6,60000);
         const {packageId,amountCents}=await body(req,1024);return send(res,201,await wallet.topup(user.id,packageId,amountCents));
@@ -251,8 +250,25 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const user=requireUser(req);limiter('topup-claim:'+user.id,10,60000);
         const {transactionRef}=await body(req,2048);return send(res,200,wallet.claim(user.id,claimMatch[1],transactionRef));
       }
+      if(pathname==='/api/subscription/orders'&&method==='POST'){
+        const user=requireUser(req);limiter('sub-order:'+user.id,6,60000);
+        const data=req.headers['content-type']?await body(req,1024):{};
+        return send(res,201,await wallet.createSubscriptionOrder(user.id,{planId:data.planId}));
+      }
+      const subClaimMatch=/^\/api\/subscription\/orders\/([a-f0-9-]{36})\/claim$/.exec(pathname);
+      if(subClaimMatch&&method==='POST'){
+        const user=requireUser(req);limiter('sub-claim:'+user.id,10,60000);
+        const {transactionRef}=await body(req,2048);return send(res,200,wallet.claimSubscription(user.id,subClaimMatch[1],transactionRef));
+      }
+      const subSandboxMatch=/^\/api\/subscription\/orders\/([a-f0-9-]{36})\/sandbox-settle$/.exec(pathname);
+      if(subSandboxMatch&&method==='POST'){
+        assert(wallet.mode==='sandbox'&&!production,404,'Not found');
+        const user=requireUser(req);limiter('sub-sandbox:'+user.id,12,60000);
+        const data=req.headers['content-type']?await body(req,1024):{};
+        return send(res,200,wallet.sandboxSettleSubscription(user.id,subSandboxMatch[1],data.transactionId));
+      }
       // Resolve live published catalogue for CMS-dependent catalog/pricing/remote-media operations.
-      // Keep local state, comments, ratings, and bundled demo playback decoupled from CMS outages.
+      // Keep local state, comments, ratings, wallet, subscriptions, and bundled demo playback decoupled from CMS outages.
       let catalog=local.catalog,media=local.media,covers=new Map();
       const applyRemote=remote=>{
         const merged=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[],bookPrice:null}]));
@@ -274,7 +290,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const remote=await cms.refresh();
         knownRemoteCatalog=remote;
         ({catalog,media,covers}=applyRemote(remote));
-      }else if(cms&&(pathname==='/api/state'||isSocialOnly)){
+      }else if(cms&&(pathname==='/api/state'||pathname==='/api/wallet'||pathname==='/api/subscription'||isSocialOnly)){
         try{
           const remote=await cms.refresh();
           knownRemoteCatalog=remote;
@@ -283,10 +299,12 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
           if(knownRemoteCatalog)({catalog,media,covers}=applyRemote(knownRemoteCatalog));
         }
       }
+      if(pathname==='/api/wallet'&&method==='GET')return send(res,200,wallet.snapshot(requireUser(req).id,[...catalog.values()]));
+      if(pathname==='/api/subscription'&&method==='GET')return send(res,200,wallet.subscriptionSnapshot(getUser(req)?.id||null,[...catalog.values()]));
       const checkAccess=(book,chapter)=>{
         const item=book.chapters.find(c=>c.no===chapter);assert(item,404,'Chapter not available');
         if(item.price===0)return;
-        const user=requireUser(req);assert(wallet.owned(user.id,book.slug,chapter),402,'Unlock this chapter with coins first');
+        const user=requireUser(req);assert(wallet.canAccess(user.id,book.slug,chapter),402,'Unlock this chapter with coins or a monthly pass first');
       };
       if(pathname==='/api/purchases'&&method==='POST'){
         const user=requireUser(req);limiter('purchase:'+user.id,30,60000);
