@@ -87,6 +87,14 @@ try{
   await page.goto(origin+'/payment/success');
   await page.locator('#sxTitle').waitFor({state:'visible'});
   assert.equal(await page.locator('#sxTitle').textContent(),'Payment link incomplete');
+  // KHQRPay hosted checkout redirects back with status/payment_id/reference_id;
+  // the page must recognize reference_id as the order id.
+  await page.goto(origin+'/payment/success?status=success&payment_id=pay_test_redirect&reference_id=missing-browser-smoke');
+  await page.locator('#sxTitle').waitFor({state:'visible'});
+  assert.equal(await page.locator('#sxTitle').textContent(),'Order not found');
+  await page.goto(origin+'/payment/success?status=failed&payment_id=pay_test_redirect&reference_id=link%3Aabc');
+  await page.locator('#sxTitle').waitFor({state:'visible'});
+  assert.equal(await page.locator('#sxTitle').textContent(),'Payment link incomplete');
   await page.goto(origin+'/?view=profile');
   await page.locator('#libSignOut').waitFor({state:'visible'});
   await page.locator('#libSignOut').click();

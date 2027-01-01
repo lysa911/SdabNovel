@@ -63,12 +63,12 @@ Password resets use scrypt with a fresh salt, revoke all active sessions, and wr
 
 ## 6. Held Items & Production Evidence Checklist
 
-**Held by request:** Production payment configuration, live deployment, live KHQRPay credentials and the server `.env` remain untouched; this change is local/uncommitted until approved.
+**Deployment status:** The KHQRPay integration is committed (`34ab4e5`) and deployed to production (`https://sdabnovel.com`); live credentials exist only in the host/local gitignored `.env` (never in git).
 
 **Required evidence before enabling paid checkout on staging/production:**
 1. Confirm the deployed image includes `khqrpay@0.1.3` (`npm ci` from `package-lock.json`) and the host `.env` has `KHQRPAY_SECRET_KEY=kp_live_...` plus `KHQRPAY_WEBHOOK_SECRET=whsec_...` (staging also `APP_ENV=staging`), with old `PAYWAY_*`/`PAYMENT_BRIDGE_*` variables removed.
-2. Register `https://<domain>/api/payment/khqrpay/webhook` in KHQRPay for `payment.completed`, `payment.scanned`, `payment.expired`, `payment.failed`; add the Cloudflare allow-by-path skip rule (and disable Bot Fight Mode if needed); confirm dashboard test deliveries return 2xx and wrong-mode events change nothing.
-3. Complete one real end-to-end `$2.00 USD` Monthly Pass payment on staging with a live key: checkout → KHQR scan/pay → verified webhook fulfils → `/payment/success?order=<id>` shows active → paid chapter media/audio Range/transcript/listens unlock, and a second webhook/event does not grant another month.
+2. Register `https://<domain>/api/payment/khqrpay/webhook` in KHQRPay for `payment.completed`, `payment.scanned`, `payment.expired`, `payment.failed`; set KHQRPay **Store settings** Success URL and Failure URL to `https://<domain>/payment/success`; add the Cloudflare allow-by-path skip rule (and disable Bot Fight Mode if needed); confirm dashboard test deliveries return 2xx and wrong-mode events change nothing.
+3. Complete one real end-to-end `$2.00 USD` Monthly Pass payment on staging with a live key: checkout → KHQR scan/pay → verified webhook fulfils → hosted checkout redirects to `/payment/success?...&reference_id=<id>` showing active → paid chapter media/audio Range/transcript/listens unlock, and a second webhook/event does not grant another month.
 4. Verify the 70-minute expiry re-read on an abandoned live checkout: `GET /v1/payments/:id` is called, and the attempt is marked expired only if still expired and `monitoring_gap` is not true; `paid`/`monitoring_gap` cases open review flags and never auto-fulfil.
 5. Verify operator flows on staging data: `summary`, `flags`, `resolve-flag`, `hold`/`release`/`cancel`, and a recorded `refund --confirm-refund` (actual refund handled in KHQRPay/ABA) that revokes the pass while preserving coins and permanent purchases.
 6. Confirm legal/support pages (`/terms`, `/privacy`, `/refund`, `/support`) are updated for KHQRPay wording and a monitored support mailbox (replace placeholder `support@sdabnovel.com` if different) is live before accepting payments.

@@ -830,7 +830,13 @@ test('HTTP checkout routes, removed top-up routes, success page assets, and Retr
   const successJs = (await guest('/success.js')).body.toString('utf8');
   assert.match(successJs, /\/api\/subscription\/orders\//);
   assert.match(successJs, /\/api\/subscription\/orders"/);
+  assert.match(successJs, /reference_id/);
   assert.equal(successJs.includes(LIVE_KEY), false);
+  const redirectPage = await guest(
+    '/payment/success?status=success&payment_id=pay_test_redirect&reference_id=' + encodeURIComponent(created.body.orderId)
+  );
+  assert.equal(redirectPage.status, 200);
+  assert.match(redirectPage.body.toString('utf8'), /\/success\.js/);
   assert.match((await guest('/success.css')).headers.get('content-type') || '', /text\/css/);
 
   // HTTP error propagation: 429 + Retry-After header, then 402, then a short retry that succeeds.

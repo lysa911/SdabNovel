@@ -26,7 +26,10 @@
   const card = document.getElementById("sxCard");
   const noticeEl = document.getElementById("sxNotice");
   const params = new URLSearchParams(location.search);
-  const orderId = (params.get("order") || "").trim();
+  // Our checkout opens /payment/success?order=<orderId>. KHQRPay's hosted
+  // checkout redirects here as ?status=success|failed&payment_id=...&reference_id=<orderId>
+  // once Store settings has the success/failure URLs, so accept reference_id too.
+  const orderId = (params.get("order") || "").trim() || (params.get("reference_id") || "").trim();
   const ORDER_RE = /^[A-Za-z0-9_-]{1,100}$/;
 
   let order = null;

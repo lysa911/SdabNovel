@@ -774,6 +774,13 @@ test('legal/support and success pages, operator summary, and account recovery CL
   const successJs = await fetch(`${app.url}/success.js`);
   assert.equal(successJs.status, 200);
   assert.match(successJs.headers.get('content-type') || '', /javascript/);
+  assert.match(await successJs.text(), /reference_id/);
+  // KHQRPay hosted checkout redirect target with appended query params.
+  const redirectTarget = await fetch(
+    `${app.url}/payment/success?status=success&payment_id=pay_test&reference_id=00000000-0000-4000-8000-000000000000`
+  );
+  assert.equal(redirectTarget.status, 200);
+  assert.match(redirectTarget.headers.get('content-type') || '', /text\/html/);
   const successCss = await fetch(`${app.url}/success.css`);
   assert.equal(successCss.status, 200);
   assert.match(successCss.headers.get('content-type') || '', /text\/css/);

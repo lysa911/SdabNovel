@@ -82,7 +82,7 @@ The original static-server deployment mode does not support accounts, public com
 - `server/index.mjs`: same-origin HTTP server, SQLite schema, auth sessions, per-user data, catalog, shared comments, account ratings, range-enabled media streaming, and the KHQRPay webhook route.
 - `server/wallet.mjs`: preserved coin wallet + permanent purchases, the $2.00 USD/month KHQRPay Monthly Pass, webhook verification/fulfilment, the 70-minute expiry re-check worker, and manual review operations.
 - `server/khqrpay-review.mjs`: operator-only CLI for flags, orders, holds, cancellations and refunds.
-- `success.html`, `success.css`, `success.js`: iOS-inspired `/payment/success?order=<id>` status screen. It polls only our backend for status; fulfilment happens exclusively from verified KHQRPay webhooks.
+- `success.html`, `success.css`, `success.js`: iOS-inspired `/payment/success` status screen. It accepts `?order=<id>` or KHQRPay's redirected `status`/`payment_id`/`reference_id` parameters. It polls only our backend for status; fulfilment happens exclusively from verified KHQRPay webhooks.
 - `api-client.mjs`: authenticated requests and account-isolated, debounced per-key state synchronization.
 - `server/catalog.json`: existing book metadata and the original sample.
 - `server/demo-media/`: original sample text, narration and chapter manifest.
@@ -138,7 +138,7 @@ The example paths are **not included**. Use the duration of the actual audio fil
 | GET | /api/books/:slug/access | Per-chapter access, pass status and book pricing metadata |
 | POST | /api/payment/khqrpay/webhook | Public KHQRPay webhook; verified against the exact raw body signature before JSON parsing |
 
-Static pages: `/terms`, `/privacy`, `/refund`, `/support` (script-free legal/support HTML) and `/payment/success?order=<orderId>` (status screen that reads only our own `/api/subscription/orders/:id`).
+Static pages: `/terms`, `/privacy`, `/refund`, `/support` (script-free legal/support HTML) and `/payment/success` (status screen reading only our own `/api/subscription/orders/:id`; accepts `?order=<orderId>` or the `reference_id` query parameter KHQRPay appends on redirect).
 
 Browser mutations must be same-origin. Registration and login use email/password; email delivery, verification, self-service password reset, moderation and admin ingestion UI are not implemented. Paid billing is implemented via KHQRPay (Monthly Pass only) and enforced server-side, but remains disabled until server-only keys are configured; see [docs/KHQRPAY.md](docs/KHQRPAY.md). Media URLs enforce access server-side (not DRM). Listen counts measure authenticated starts, not unique listeners, verified completion or actual time. The application uses one SQLite database and an in-process rate limiter; use a shared datastore/rate-limiting strategy before horizontal scaling. Account state is last-write-wins per key; concurrent edits to the same key can conflict. Offline account writes are not durable across browser closure until the server confirms sync.
 
@@ -214,7 +214,7 @@ Permanent unlocks remain available with coins: 100 coins = $1.00 USD; chapter un
 
 ### 5. $2.00 USD Monthly Pass via KHQRPay
 
-The only paid plan is **SdabNovel Monthly Pass — $2.00 USD per calendar month, manual renewal (no auto-renew)**. The server creates a KHQRPay payment with an idempotency key and always sends `amount: "2.00", currency: "USD", reference_id: <orderId>`; client-supplied price/currency fields are ignored. The UI redirects the reader to the returned `checkout_url` (or shows the QR), then opens `/payment/success?order=<orderId>` which polls only our backend.
+The only paid plan is **SdabNovel Monthly Pass — $2.00 USD per calendar month, manual renewal (no auto-renew)**. The server creates a KHQRPay payment with an idempotency key and always sends `amount: "2.00", currency: "USD", reference_id: <orderId>`; client-supplied price/currency fields are ignored. The UI opens the returned `checkout_url` in a popup/tab (or shows the QR), while the app goes to `/payment/success?order=<orderId>` which polls only our backend. Set the KHQRPay dashboard **Store settings → Success URL / Failure URL** both to `https://sdabnovel.com/payment/success`: after payment ends the hosted page redirects back 2.5 seconds later with `status`, `payment_id` and `reference_id` appended, and our success page treats `reference_id` as the order id (the redirect is only a hint; webhook/backend status remains the source of truth).
 
 - **Fulfilment is webhook-only:** `POST /api/payment/khqrpay/webhook` verifies the raw-body `X-KHQRPay-Signature` with the official SDK (`khqrpay@0.1.3`, constant-time HMAC-SHA256 over `<t>.<raw body>`, full `whsec_` secret, ±5-minute window from the signature timestamp) before parsing JSON.
 - Only a verified `payment.completed` event with `status === "paid"`, matching order reference, matching server price (`requested_amount`/`requested_currency` when present, otherwise `amount`/`currency`) and matching stored payment fulfils an order. Amounts are compared as decimal strings; KHR-linked ABA accounts converting `$2.00 USD` to riel are supported, and the provider's `conversion_rate` is stored with the payment.

@@ -44,6 +44,7 @@ KHQRPAY_WEBHOOK_SECRET=whsec_...
 Notes:
 - Staging (`APP_ENV=staging`) also refuses `kp_test_...` keys and ignores all non-live webhook events (`livemode !== true`).
 - Register the webhook URL `https://sdabnovel.com/api/payment/khqrpay/webhook` in the KHQRPay dashboard and subscribe to `payment.completed`, `payment.scanned`, `payment.expired`, `payment.failed`.
+- In KHQRPay **Store settings**, set both **Success URL** and **Failure URL** to `https://sdabnovel.com/payment/success`. KHQRPay appends `status=success|failed`, `payment_id` and `reference_id`; our `/payment/success` page accepts `reference_id` as the order id and confirms status from our backend (the redirect itself never fulfils).
 - Never commit `.env`, never pass real keys on the command line or in chat, and never expose them to the browser. The webhook secret is required for the webhook endpoint to accept events; without it the endpoint answers `400`.
 - Pricing is server-enforced at `$2.00 USD` per Monthly Pass. No coin top-up env vars exist any more.
 
@@ -101,7 +102,7 @@ For staging, register `https://<staging-domain>/api/payment/khqrpay/webhook` in 
 
 Flow:
 1. Reader opens the Monthly Pass sheet → `POST /api/subscription/orders` → `app` creates a KHQRPay payment (`$2.00 USD`, idempotency key `sdab_sub_<orderId>_a<attempt>`) and returns `checkout_url`, `qr_string`, `qr_svg_url`, `expires_at`.
-2. The browser opens `checkout_url` for the KHQRPay checkout page and navigates to `/payment/success?order=<orderId>`. The hosted KHQRPay page does not offer a configured return URL; the success page polls only our backend and shows status once the webhook has been verified.
+2. The browser opens `checkout_url` for the KHQRPay checkout page and navigates to `/payment/success?order=<orderId>`. With KHQRPay Store settings Success/Failure URLs set to `https://sdabnovel.com/payment/success`, the hosted checkout redirects back 2.5 seconds after payment ends with `status`, `payment_id` and `reference_id` appended; the success page accepts `reference_id`, polls only our backend and shows status once the webhook has been verified. (Checkouts opened more than 10 minutes after the payment ended stay on khqrpay.dev.)
 3. KHQRPay delivers signed events to `POST /api/payment/khqrpay/webhook`. Only a verified `payment.completed` (`status: "paid"`, matching reference/order/amount, live mode) grants the one-month pass. Redirects, polling, and customer claims never fulfil.
 4. `wallet_ledger`, `khqrpay_order_audit`, `topup_review_audit`, and `subscription_audit` are append-only (`BEFORE UPDATE/DELETE` triggers abort). Historical top-up and subscription rows are preserved read-only.
 
