@@ -6096,7 +6096,7 @@ function paintWallet(data){
       }else{
         const form=document.createElement("form");form.className="wallet-claim";
         const instructions=document.createElement("small");instructions.textContent=o.reviewStatus==="rejected"?"Reference rejected. Contact support if you paid; you may submit a corrected reference.":qrFallback?"Already paid for this QR and auto-verification did not complete? Enter the transaction reference from your ABA receipt.":"Already paid the exact USD amount? Enter the transaction reference from your ABA receipt.";
-        const input=document.createElement("input");input.type="text";input.name="transactionRef";input.placeholder="ABA transaction reference";input.setAttribute("aria-label","ABA transaction reference");input.autocomplete="off";input.required=true;input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:-]{4,160}";
+        const input=document.createElement("input");input.type="text";input.name="transactionRef";input.placeholder="ABA transaction reference";input.setAttribute("aria-label","ABA transaction reference");input.autocomplete="off";input.required=true;input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:\\-]{4,160}";
         const submit=document.createElement("button");submit.type="submit";submit.textContent="Submit for review";
         form.append(instructions,input,submit);row.append(form);
         form.addEventListener("submit",async e=>{
@@ -6486,7 +6486,7 @@ function buildClaimForm(order){
   const row=document.createElement("div");row.className="pass-claim-row";
   const input=document.createElement("input");input.id="passClaimInput";input.type="text";input.name="transactionRef";
   input.placeholder="ABA transaction reference";input.autocomplete="off";input.required=true;
-  input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:-]{4,160}";
+  input.minLength=4;input.maxLength=160;input.pattern="[A-Za-z0-9_.:\\-]{4,160}";
   input.value=passState.claimDraft;
   input.addEventListener("input",()=>{passState.claimDraft=input.value;});
   const btn=document.createElement("button");btn.type="submit";btn.className="pass-secondary-btn";
