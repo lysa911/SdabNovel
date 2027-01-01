@@ -62,6 +62,10 @@ export async function createClient(){
     user,connected,books:Array.isArray(books)?books:[],storage,
     request,flush,
     async signIn(email,password,register=false){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password}});},
-    async signOut(){await flush();await request('/api/auth/logout',{method:'POST',data:{}});closed=true;clearTimeout(timer);}
+    async signOut(){await flush();await request('/api/auth/logout',{method:'POST',data:{}});closed=true;clearTimeout(timer);},
+    async getSubscription(){return request('/api/subscription');},
+    async createSubscriptionOrder(){return request('/api/subscription/orders',{method:'POST',data:{},timeout:50000});},
+    async claimSubscriptionOrder(orderId,transactionRef){return request('/api/subscription/orders/'+encodeURIComponent(orderId)+'/claim',{method:'POST',data:{transactionRef}});},
+    async sandboxSettleSubscriptionOrder(orderId){return request('/api/subscription/orders/'+encodeURIComponent(orderId)+'/sandbox-settle',{method:'POST',data:{},timeout:15000});}
   };
 }

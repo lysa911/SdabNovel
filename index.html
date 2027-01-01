@@ -178,6 +178,24 @@
       <div class="me-stat"><b class="me-stat-v" id="libStreakDays">0d</b><span class="me-stat-k">Streak</span></div>
     </section>
 
+    <section class="pass-profile" id="profilePassCard" aria-labelledby="profilePassHeading">
+      <div class="pass-profile-top">
+        <div class="pass-profile-title">
+          <span class="pass-badge-mark" aria-hidden="true">PASS</span>
+          <div>
+            <h2 class="pass-profile-name" id="profilePassHeading">SdabNovel Monthly Pass</h2>
+            <p class="pass-profile-price">$2.00 USD / month</p>
+          </div>
+        </div>
+        <span class="pass-status-pill" id="profilePassBadge">Checking…</span>
+      </div>
+      <p class="pass-profile-detail" id="profilePassDetail">Includes all playable books &amp; chapters while active. Free chapters stay free.</p>
+      <p class="pass-profile-terms" id="profilePassTerms">Manual renewal — expires after 1 month unless you pay again.</p>
+      <div class="pass-profile-actions">
+        <button type="button" class="pass-profile-btn" id="profilePassBtn" aria-haspopup="dialog">Get Monthly Pass · $2.00</button>
+      </div>
+    </section>
+
     <button type="button" class="wallet-profile" id="profileWallet" aria-haspopup="dialog"><span class="wallet-profile-main"><span class="wallet-coin" aria-hidden="true"></span><span class="wallet-copy"><small>Coin balance</small><strong id="profileCoins">Loading…</strong></span></span><span class="wallet-topup-label">Top up ›</span></button>
     <section class="prof-top4" id="profTop4" aria-label="Top 4 books">
       <div class="prof-shelf-head">
@@ -246,6 +264,22 @@
     <h3>Top up</h3><div id="walletPackages" class="wallet-packages"></div>
     <div class="wallet-heading"><h3>Payment orders</h3><button type="button" id="walletRefresh">Refresh</button></div><div id="walletOrders" class="wallet-list"></div>
     <h3>Transaction history</h3><div id="walletHistory" class="wallet-list"></div>
+  </div>
+</dialog>
+<dialog class="sheet pass-sheet" id="passSheet" aria-labelledby="passDialogTitle" aria-modal="true">
+  <div class="sheet-inner pass-sheet-inner" tabindex="-1">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <div class="pass-dialog-head">
+      <div class="pass-dialog-meta">
+        <span class="pass-step-pill" id="passStepPill">Step 1 of 2</span>
+        <h2 class="pass-dialog-title" id="passDialogTitle" tabindex="-1">SdabNovel Monthly Pass</h2>
+      </div>
+      <button class="sheet-close pass-close" id="passClose" type="button" aria-label="Close pass checkout">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+      </button>
+    </div>
+    <p class="pass-live-status" id="passLiveStatus" role="status" aria-live="polite"></p>
+    <div class="pass-body" id="passBody"></div>
   </div>
 </dialog>
 <dialog class="sheet" id="drawer" aria-labelledby="bookDetailTitle"><div class="sheet-inner" id="drawerInner"></div></dialog>
@@ -412,6 +446,7 @@
     </button>
     <h2 class="toc-title" id="tocTitle">Chapters</h2>
     <p class="toc-meta" id="tocMeta"></p>
+    <div class="pass-toc-slot" id="tocPassBanner" hidden></div>
     <button class="toc-bookmark" id="tocBookmark" type="button">Bookmark this position</button>
     <div class="np-list" id="npList" role="list" aria-label="Chapters"></div>
     <h3 class="sub-head toc-sub">Bookmarks</h3>
@@ -550,6 +585,7 @@
         <p class="reader-chapter" id="readerChapter"></p>
         <h2 class="reader-chtitle" id="readerChTitle"></h2>
         <p class="reader-passage" id="readerPassage"></p>
+        <div class="pass-lock-card" id="readerLockCard" hidden></div>
         <p class="reader-end">End of chapter</p>
       </article>
     </div>
