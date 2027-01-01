@@ -34,7 +34,7 @@ test('real accounts, authorization, persistence, shared comments and media',asyn
   assert.equal((await a.call('/api/auth/register',{method:'POST',data:credentials,omitOrigin:true})).status,403);
   assert.equal((await a.call('/api/auth/register',{method:'POST',data:{...credentials,password:'weak'}})).status,400);
   const signUp=await a.call('/api/auth/register',{method:'POST',data:credentials});
-  assert.equal(signUp.status,201);assert.match(signUp.headers.get('set-cookie'),/HttpOnly/);assert.match(signUp.headers.get('set-cookie'),/SameSite=Lax/);
+  assert.equal(signUp.status,201);assert.match(signUp.headers.get('set-cookie'),/HttpOnly/);assert.match(signUp.headers.get('set-cookie'),/SameSite=Lax/);assert.match(signUp.headers.get('set-cookie'),/Max-Age=2592000/);
   assert.equal((await a.call('/api/session')).headers.get('cache-control'),'no-store');
   assert.equal((await b.call('/api/auth/register',{method:'POST',data:credentials})).status,409);
   assert.equal((await b.call('/api/auth/login',{method:'POST',data:{...credentials,password:'wrong-password-123'}})).status,401);
@@ -80,6 +80,23 @@ test('real accounts, authorization, persistence, shared comments and media',asyn
   assert.equal((await a.call('/api/state',{method:'PATCH',data:{changes:{'sdabnovel-saved':null}}})).status,200);
   assert.equal((await a.call('/api/session')).data.state['sdabnovel-saved'],undefined);
 });
+test('remember me: unchecked keeps a browser-session cookie',async t=>{
+  const temp=mkdtempSync(join(tmpdir(),'sdab-remember-'));
+  const app=await listen({dbPath:join(temp,'test.sqlite')});
+  t.after(async()=>{if(app.server.listening)await app.close();rmSync(temp,{recursive:true,force:true});});
+  const c=client(app.origin),creds={email:'session@example.test',password:'session-password-123'};
+  const reg=await c.call('/api/auth/register',{method:'POST',data:{...creds,remember:false}});
+  assert.equal(reg.status,201);
+  const regCookie=reg.headers.get('set-cookie');
+  assert.match(regCookie,/HttpOnly/);assert.match(regCookie,/SameSite=Lax/);assert.doesNotMatch(regCookie,/Max-Age=/);
+  assert.equal((await c.call('/api/session')).data.user.email,creds.email);
+  const login=await c.call('/api/auth/login',{method:'POST',data:{...creds,remember:false}});
+  assert.equal(login.status,200);
+  const loginCookie=login.headers.get('set-cookie');
+  assert.match(loginCookie,/HttpOnly/);assert.doesNotMatch(loginCookie,/Max-Age=/);
+  const persistent=await c.call('/api/auth/login',{method:'POST',data:creds});
+  assert.equal(persistent.status,200);assert.match(persistent.headers.get('set-cookie'),/Max-Age=2592000/);
+});
 test('production requires HTTPS origin',()=>assert.throws(()=>createApp({production:true,origin:'http://example.test',dbPath:':memory:'}),/HTTPS/));
 test('frontend shell and module served, server implementation not exposed',async t=>{
   const app=await listen({dbPath:':memory:'});
@@ -111,5 +128,5 @@ test('coin wallet UI is removed while the original logo asset and sign-in brandi
   assert.equal(/coin/i.test(js),false);
   const sw=(await c.call('/sw.js')).data.toString();
   assert.match(sw,/assets\/icons\/sdab-mark\.svg/);
-  assert.match(sw,/sdabnovel-v311/);
+  assert.match(sw,/sdabnovel-v312/);
 });

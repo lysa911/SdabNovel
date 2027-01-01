@@ -1,6 +1,6 @@
 import { createClient } from "./api-client.mjs";
 import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
-const APP_VERSION = "v311";
+const APP_VERSION = "v312";
 const backend = await createClient();
 const appStorage = backend.storage;
 setStorageAdapter(appStorage);
@@ -994,7 +994,7 @@ function renderTrend(){
     else img.addEventListener("load", applyAura, { once: true });
     panel.querySelector(".trend-hit").addEventListener("click", () => openDrawer(b));
     panel.querySelector(".trend-cta").addEventListener("click", () => {
-      startPlayback(b.slug, 1, true);
+      if (!startPlayback(b.slug, 1, true)) return;
       openNpFromMini();
     });
   });
@@ -1741,9 +1741,27 @@ const profileAccount = document.getElementById("profileAccount");
 const signinForm = document.getElementById("signinForm");
 const signinError = document.getElementById("signinError");
 const signinTitle = document.getElementById("signinTitle");
+const signinEmail = document.getElementById("signinEmail");
+const signinPassword = document.getElementById("signinPassword");
+const signinRemember = document.getElementById("signinRemember");
+const signinSubmit = document.getElementById("signinSubmit");
+const registerSubmit = document.getElementById("registerSubmit");
+const authSheet = document.getElementById("authSheet");
+const authSheetCard = document.getElementById("authSheetCard");
+const authSheetClose = document.getElementById("authSheetClose");
+const authSheetForm = document.getElementById("authSheetForm");
+const authSheetEmail = document.getElementById("authSheetEmail");
+const authSheetPassword = document.getElementById("authSheetPassword");
+const authSheetRemember = document.getElementById("authSheetRemember");
+const authSheetError = document.getElementById("authSheetError");
+const authSheetSubmit = document.getElementById("authSheetSubmit");
+const authSheetRegister = document.getElementById("authSheetRegister");
 const libEmail = document.getElementById("libEmail");
 const libNameEl = document.getElementById("libName");
 const libSignOut = document.getElementById("libSignOut");
+const AUTH_PENDING_KEY = "sdabnovel-pending-play";
+const AUTH_PENDING_TTL = 5 * 60 * 1000;
+let pendingPlayIntent = null;
 function readAccount(){ return backend.user; }
 function hasSession(){ return !!backend.user; }
 function paintProfileGate(opts){
@@ -1756,31 +1774,162 @@ function paintProfileGate(opts){
     paintLibUser();
   } else {
     if (libEmail) libEmail.textContent = "";
-    if (signinError){ signinError.textContent = ""; signinError.hidden = true; }
+    showAuthError(signinError, null);
   }
   if (opts && opts.focus){
     const target = on ? libNameEl : signinTitle;
     if (target) requestAnimationFrame(() => target.focus({ preventScroll: true }));
   }
 }
-function showSigninError(msg){
-  if (!signinError) return;
-  signinError.textContent = msg;
-  signinError.hidden = !msg;
+function freeChapterCountFor(slug){
+  const list = slug ? chapterMedia(slug) : [];
+  if (list.length) return list.filter(c => !c.paid).length;
+  const first = !slug && backend.books.map(b => chapterMedia(b.slug)).find(l => l.length);
+  return first ? first.filter(c => !c.paid).length : 2;
 }
-async function submitSignin(e){
-  e.preventDefault();
-  showSigninError("");
-  if (!backend.connected){ showSigninError(T("auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload.")); return; }
-  const email=document.getElementById("signinEmail").value.trim();
-  const password=document.getElementById("signinPassword").value;
-  const register=e.submitter?.id==="registerSubmit";
-  const buttons=signinForm.querySelectorAll("button");
-  buttons.forEach(b=>b.disabled=true);
-  try{
-    await backend.signIn(email,password,register);
-    location.reload();
-  }catch(error){showSigninError(error.message);buttons.forEach(b=>b.disabled=false);}
+function authFreeNote(slug){
+  const count = freeChapterCountFor(slug);
+  return TN("auth.freeChaptersNote", count, {}, "Note: Only {count} chapter is free. Sign in or create an account to start listening.", "Note: Only {count} chapters are free. Sign in or create an account to start listening.");
+}
+function syncAuthLinks(){
+  const href = "/support?lang=" + encodeURIComponent(getLanguage());
+  document.querySelectorAll("[data-auth-forgot]").forEach(a => a.setAttribute("href", href));
+}
+function syncAuthEyeLabels(){
+  [["signinPwToggle", "signinPassword"], ["authSheetPwToggle", "authSheetPassword"]].forEach(([btnId, inputId]) => {
+    const btn = document.getElementById(btnId);
+    const input = document.getElementById(inputId);
+    if (!btn) return;
+    const shown = !!input && input.type === "text";
+    btn.setAttribute("aria-pressed", String(shown));
+    btn.setAttribute("aria-label", shown
+      ? T("auth.hidePassword", undefined, "Hide password")
+      : T("auth.showPassword", undefined, "Show password"));
+  });
+}
+function refreshAuthErrors(){
+  [signinError, authSheetError].forEach(el => {
+    if (el && !el.hidden && el.__authError) el.textContent = T(el.__authError.key, el.__authError.params, el.__authError.fallback);
+  });
+}
+function paintAuthNotes(slug){
+  const text = authFreeNote(slug);
+  const profileNote = document.getElementById("signinFreeNote");
+  const sheetNote = document.getElementById("authSheetFreeNote");
+  if (profileNote) profileNote.textContent = text;
+  if (sheetNote) sheetNote.textContent = text;
+  syncAuthLinks();
+  syncAuthEyeLabels();
+  refreshAuthErrors();
+}
+function showAuthError(el, key, params, fallback){
+  if (!el) return;
+  if (!key){
+    el.textContent = "";
+    el.hidden = true;
+    el.__authError = null;
+    return;
+  }
+  el.__authError = { key, params, fallback };
+  el.textContent = T(key, params, fallback);
+  el.hidden = false;
+}
+function authErrorDetail(error){
+  const raw = error && error.message ? String(error.message) : "";
+  if (/already exists/i.test(raw)) return { key: "auth.accountExists", fallback: "Account already exists. Sign in instead." };
+  if (/incorrect email or password/i.test(raw)) return { key: "auth.invalidCredentials", fallback: "Incorrect email or password" };
+  if (/12\s*[–-]\s*128|enter an email/i.test(raw)) return { key: "auth.validation", fallback: "Enter an email and a password of 12–128 characters" };
+  if (/too many/i.test(raw)) return { key: "errors.tooMany", fallback: "Too many requests. Try again later." };
+  if (/unavailable|network|failed to fetch/i.test(raw)) return { key: "auth.serviceUnavailable", fallback: "The account service is unavailable. Please reconnect and reload." };
+  return { key: "errors.generic", fallback: "Something went wrong. Please try again." };
+}
+function bindPasswordToggle(btnId, inputId){
+  const btn = document.getElementById(btnId);
+  const input = document.getElementById(inputId);
+  if (!btn || !input) return;
+  btn.addEventListener("click", () => {
+    input.type = input.type === "password" ? "text" : "password";
+    syncAuthEyeLabels();
+    input.focus({ preventScroll: true });
+  });
+}
+function initAuthForm({ form, emailEl, passwordEl, rememberEl, errorEl, registerBtn, modal }){
+  if (!form) return;
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    showAuthError(errorEl, null);
+    const email = emailEl ? emailEl.value.trim() : "";
+    const password = passwordEl ? passwordEl.value : "";
+    if (!email){ showAuthError(errorEl, "auth.emailRequired", undefined, "Enter your email address."); emailEl?.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254){ showAuthError(errorEl, "auth.invalidEmail", undefined, "Enter a valid email address."); emailEl?.focus(); return; }
+    if (password.length < 12 || password.length > 128){ showAuthError(errorEl, "auth.passwordLength", undefined, "Password must be 12–128 characters."); passwordEl?.focus(); return; }
+    if (!backend.connected){ showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
+    const register = !!(e.submitter && registerBtn && e.submitter.id === registerBtn.id);
+    const remember = rememberEl ? rememberEl.checked : true;
+    const buttons = form.querySelectorAll('button[type="submit"]');
+    buttons.forEach(b => { b.disabled = true; });
+    try {
+      await backend.signIn(email, password, register, remember);
+      if (modal && pendingPlayIntent){
+        try { sessionStorage.setItem(AUTH_PENDING_KEY, JSON.stringify({ ...pendingPlayIntent, ts: Date.now() })); } catch {}
+      }
+      location.reload();
+    } catch (error) {
+      const detail = authErrorDetail(error);
+      showAuthError(errorEl, detail.key, undefined, detail.fallback);
+      buttons.forEach(b => { b.disabled = false; });
+    }
+  });
+}
+function openAuthSheet(opener, intent){
+  if (!authSheet) return;
+  pendingPlayIntent = intent || null;
+  if (authSheetForm) authSheetForm.reset();
+  if (authSheetEmail) authSheetEmail.value = "";
+  if (authSheetPassword){ authSheetPassword.value = ""; authSheetPassword.type = "password"; }
+  if (authSheetRemember) authSheetRemember.checked = true;
+  showAuthError(authSheetError, null);
+  paintAuthNotes(intent && intent.slug ? intent.slug : null);
+  openSheet(authSheet, opener instanceof HTMLElement ? opener : null);
+  requestAnimationFrame(() => { if (authSheetEmail) authSheetEmail.focus({ preventScroll: true }); });
+}
+function closeAuthSheet(){
+  if (!authSheet || !authSheet.open) return;
+  pendingPlayIntent = null;
+  animateClose(authSheet);
+}
+function ensurePlaybackAuth(intent, opener){
+  if (backend.user) return true;
+  const next = intent || { action: "play", slug: "lantern-at-dawn", chNo: 1, resume: true, openPlayer: true };
+  openAuthSheet(opener instanceof HTMLElement ? opener : (document.activeElement instanceof HTMLElement ? document.activeElement : null), next);
+  return false;
+}
+function takePendingPlay(){
+  let raw = null;
+  try { raw = sessionStorage.getItem(AUTH_PENDING_KEY); sessionStorage.removeItem(AUTH_PENDING_KEY); } catch {}
+  if (!raw) return null;
+  try {
+    const intent = JSON.parse(raw);
+    if (!intent || typeof intent !== "object") return null;
+    if (!Number.isFinite(intent.ts) || Date.now() - intent.ts > AUTH_PENDING_TTL) return null;
+    if (typeof intent.slug !== "string" || !bySlug[intent.slug]) return null;
+    if (!chapterMedia(intent.slug).length) return null;
+    return intent;
+  } catch { return null; }
+}
+function resumePendingPlay(){
+  if (!backend.user) return;
+  const intent = takePendingPlay();
+  if (!intent) return;
+  const b = bySlug[intent.slug];
+  if (!b) return;
+  if (intent.action === "picker"){
+    openChapterPicker(b);
+    return;
+  }
+  const chNo = Number.isFinite(+intent.chNo) ? Math.max(1, +intent.chNo) : 1;
+  const started = startPlayback(intent.slug, chNo, intent.resume !== false, intent.openPlayer !== false);
+  if (started && intent.openPlayer !== false) openNpFromMini();
 }
 async function signOutProfile(){
   libSignOut.disabled=true;
@@ -1790,10 +1939,20 @@ async function signOutProfile(){
   catch(error){showToast(T("auth.signOutFailed", { message: error.message }, "Could not sign out: " + error.message));libSignOut.disabled=false;}
 }
 if (signinForm){
-  signinForm.addEventListener("submit", submitSignin);
+  initAuthForm({ form: signinForm, emailEl: signinEmail, passwordEl: signinPassword, rememberEl: signinRemember, errorEl: signinError, registerBtn: registerSubmit, modal: false });
   libSignOut?.addEventListener("click", signOutProfile);
   paintProfileGate();
 }
+if (authSheetForm){
+  initAuthForm({ form: authSheetForm, emailEl: authSheetEmail, passwordEl: authSheetPassword, rememberEl: authSheetRemember, errorEl: authSheetError, registerBtn: authSheetRegister, modal: true });
+  authSheetClose?.addEventListener("click", closeAuthSheet);
+  authSheet.addEventListener("cancel", e => { e.preventDefault(); closeAuthSheet(); });
+  authSheet.addEventListener("click", e => { if (e.target === authSheet) closeAuthSheet(); });
+  authSheet.addEventListener("close", () => { pendingPlayIntent = null; showAuthError(authSheetError, null); });
+}
+bindPasswordToggle("signinPwToggle", "signinPassword");
+bindPasswordToggle("authSheetPwToggle", "authSheetPassword");
+paintAuthNotes();
 function renderLibrary(){
   const grid = document.getElementById("libraryGrid");
   paintLibUser();
@@ -2803,6 +2962,12 @@ function startClock(){
 }
 async function startEngine(){
   if(!player?.playing)return;
+  if(!backend.user){
+    stopEngine();
+    if(player){player.playing=false;savePlayer();paintPlayer();}
+    ensurePlaybackAuth({ action:"play", slug:player.slug, chNo:player.ch, resume:true, openPlayer:true });
+    return;
+  }
   const active=activeMedia();
   if(!active){playbackError(T("player.audioUnavailable",undefined,"Audio is not available for this title yet."));return;}
   const key=player.slug+":"+active.ch.no;
@@ -2946,10 +3111,14 @@ let scrubbing = false;
 let timerMin = 0;
 let timerEnd = 0;
 
-function startPlayback(slug, chNo, resume){
+function startPlayback(slug, chNo, resume, openPlayer = true){
   const b = bySlug[slug];
-  if (!b) return;
-  if (!chapterMedia(slug).length){toast("player.audioNotAvailable", undefined, "Audio not available yet. Licensed narration must be added.");return;}
+  if (!b) return false;
+  if (!chapterMedia(slug).length){toast("player.audioNotAvailable", undefined, "Audio not available yet. Licensed narration must be added.");return false;}
+  if (!backend.user){
+    ensurePlaybackAuth({ action: "play", slug, chNo: Math.max(1, chNo || 1), resume: !!resume, openPlayer: openPlayer !== false });
+    return false;
+  }
   stopEngine();
   const meta = metaFor(slug);
   const requested = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
@@ -2973,10 +3142,15 @@ function startPlayback(slug, chNo, resume){
   paintPlayer();
   startEngine();
   announce(T("player.nowPlaying", { title: bookTitle(b), ch: ch.no }, `Now playing: ${bookTitle(b)}, chapter ${ch.no}`));
+  return true;
 }
 
 function setPlaying(on){
   if (!player) return;
+  if (on && !backend.user){
+    ensurePlaybackAuth({ action: "play", slug: player.slug, chNo: player.ch, resume: true, openPlayer: true });
+    return;
+  }
   if (on){
     const meta = metaFor(player.slug);
     const active = activeChapter(meta);
@@ -3024,6 +3198,14 @@ function seek(pos, light){
 function skip(sec){ if (player) seek(player.pos + sec); }
 function goToChapter(no, pos, play){
   if (!player) return;
+  if (play && !backend.user){
+    stopEngine();
+    player.playing = false;
+    savePlayer();
+    paintPlayer();
+    ensurePlaybackAuth({ action: "play", slug: player.slug, chNo: Math.max(1, no || 1), resume: false, openPlayer: true });
+    return;
+  }
   const meta = metaFor(player.slug);
   const idx = Math.min(meta.chapters.length - 1, Math.max(0, Math.round(no || 1) - 1));
   const target = meta.chapters[idx];
@@ -5216,7 +5398,11 @@ function renderSheet(b, opts){
     }).catch(()=>{});
   }
   const listenButton=inner.querySelector("#drawerPlay");
-  listenButton.addEventListener("click",()=>{if(chapterMedia(b.slug).length)openChapterPicker(b);else toast("player.audioUnavailable", undefined, "Audio is not available for this title yet.");});
+  listenButton.addEventListener("click",()=>{
+    if(!chapterMedia(b.slug).length){toast("player.audioUnavailable", undefined, "Audio is not available for this title yet.");return;}
+    if(!ensurePlaybackAuth({ action:"picker", slug:b.slug }, listenButton))return;
+    openChapterPicker(b);
+  });
   if(!chapterMedia(b.slug).length){
     listenButton.setAttribute("aria-disabled","true");
     listenButton.textContent=T("book.audioUnavailable", undefined, "Audio unavailable");
@@ -5303,14 +5489,16 @@ function renderSheet(b, opts){
   inner.querySelectorAll(".chapter").forEach(ch => {
     ch.addEventListener("click", () => {
       if (chapterSwiped){ chapterSwiped = false; return; }
+      const pickedNo = +ch.dataset.chapter;
+      if (!ensurePlaybackAuth({ action: "play", slug: b.slug, chNo: pickedNo, resume: false, openPlayer: false }, ch)) return;
       currentBook = b;
-      currentChapterNo = +ch.dataset.chapter;
+      currentChapterNo = pickedNo;
       inner.querySelectorAll(".chapter").forEach(row => {
         const now = +row.dataset.chapter === currentChapterNo;
         row.classList.toggle("is-now", now);
         if (now) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
       });
-      startPlayback(b.slug, currentChapterNo);
+      startPlayback(b.slug, currentChapterNo, false, false);
     });
   });
 
@@ -5399,8 +5587,9 @@ function buildTocRows(slug, pickMode){
   npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
     const no = +row.dataset.ch;
     if (pickMode){
+      if (!ensurePlaybackAuth({ action: "play", slug, chNo: no, resume: false, openPlayer: true }, row)) return;
       tocPickerSlug = null;
-      startPlayback(slug, no, false);
+      startPlayback(slug, no, false, true);
       animateClose(toc);
       if (drawer.open) animateClose(drawer);
       openNpFromMini();
@@ -5954,7 +6143,7 @@ function buildShort(slug, i){
     </div>`;
 
   el.querySelector('[data-act="save"]').addEventListener("click", () => toggleSaved(b.slug));
-  el.querySelector('[data-act="listen"]').addEventListener("click", () => startPlayback(b.slug, 1, true));
+  el.querySelector('[data-act="listen"]').addEventListener("click", () => startPlayback(b.slug, 1, true, false));
   el.querySelectorAll('[data-act="info"]').forEach(btn => btn.addEventListener("click", () => openDrawer(b)));
   if (savedOn) el.querySelector('[data-act="save"]').classList.add("is-saved");
   return el;
@@ -6231,9 +6420,12 @@ document.getElementById("readerListen").addEventListener("click", () => {
   if (!readerBook) return;
   const b = bySlug[readerBook];
   if (!chapterMedia(b.slug).length){toast("reader.audioNotAvailable", undefined, "Audio is not available yet.");return;}
-  if (player && player.slug === b.slug && player.ch === (readerChNo || 1)) setPlaying(true);
-  else if (player && player.slug === b.slug) goToChapter(readerChNo, metaFor(b.slug).chapters[(readerChNo || 1) - 1].start, true);
-  else startPlayback(b.slug, readerChNo, false);
+  const readerTarget = Math.max(1, readerChNo || 1);
+  const listenBtn = document.getElementById("readerListen");
+  if (!ensurePlaybackAuth({ action: "play", slug: b.slug, chNo: readerTarget, resume: false, openPlayer: true }, listenBtn)) return;
+  if (player && player.slug === b.slug && player.ch === readerTarget) setPlaying(true);
+  else if (player && player.slug === b.slug) goToChapter(readerTarget, metaFor(b.slug).chapters[readerTarget - 1].start, true);
+  else startPlayback(b.slug, readerTarget, false, true);
   animateClose(reader);
   openNpFromMini();
 });
@@ -6298,7 +6490,7 @@ async function ensureChapterAccess(slug,no){
       const a=await backend.request("/api/books/"+slug+"/access");
       const item=a.chapters?.find(c=>c.no===no);
       if(item?.unlocked)return true;
-      if(!backend.user){toast("pass.signInToUnlock", undefined, "Sign in to unlock paid chapters with the Monthly Pass.");return false;}
+      if(!backend.user){ensurePlaybackAuth({ action:"play", slug, chNo:no, resume:false, openPlayer:true });return false;}
       openPassDialog();
       return false;
     }catch(error){showToast(error.message);return false;}
@@ -7045,6 +7237,7 @@ function applyLanguageChange(){
     }
     paintProfilePass();
     if(passSheet&&passSheet.open)renderPassDialog({force:true});
+    paintAuthNotes();
     if(lastToast&&toastEl&&toastEl.classList.contains("show"))toastEl.textContent=T(lastToast.key,lastToast.params,lastToast.fallback);
   }finally{
     langQuiet=false;
@@ -7180,6 +7373,13 @@ if (new URLSearchParams(location.search).has("player")){
     setTimeout(() => { try { openNp(); } catch (e) {} }, 250);
   }, 350);
 }
+
+/* resume the book or picker the reader tapped before signing in from the play gate */
+try {
+  if (sessionStorage.getItem(AUTH_PENDING_KEY)){
+    requestAnimationFrame(() => requestAnimationFrame(() => resumePendingPlay()));
+  }
+} catch {}
 
 /* ?fps puts a small live badge in the corner: build token and the page's own
    frame cadence (avg fps and worst gap over each half second), so a phone can

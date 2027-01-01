@@ -65,7 +65,7 @@ export async function createClient(){
   return {
     user,connected,books:Array.isArray(books)?books:[],storage,
     request,flush,
-    async signIn(email,password,register=false){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password}});},
+    async signIn(email,password,register=false,remember=true){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password,remember:remember!==false}});},
     async signOut(){await flush();await request('/api/auth/logout',{method:'POST',data:{}});closed=true;clearTimeout(timer);},
     async getSubscription(){return request('/api/subscription');},
     async createSubscriptionOrder(data={}){return request('/api/subscription/orders',{method:'POST',data,timeout:70000});},

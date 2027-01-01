@@ -530,6 +530,9 @@ try{
     await p.keyboard.press('Escape');
     await p.locator('#searchOverlay').waitFor({state:'hidden'});
     // Book drawer + reader dialog live switching.
+    const liveEmail=`i18n-live-${Date.now()}@example.test`;
+    const liveReg=await ctx.request.post(origin+'/api/auth/register',{data:{email:liveEmail,password:'i18n-live-password-12345'},headers:{Origin:origin}});
+    assert.equal(liveReg.status(),201,'live switching test account registered');
     await p.goto(origin+'/?book=lantern-at-dawn&theme=dark');
     await p.locator('#bookDetailTitle').waitFor({state:'visible'});
     await p.waitForFunction(()=>document.documentElement.lang==='km');
@@ -602,6 +605,95 @@ try{
     await p.locator('#npClose').click();
     await waitNpParked();
     await p.evaluate(()=>{try{window.__qaAudios[0].pause();}catch{}});
+    await ctx.close();
+  }
+
+  // --- B2. Guest play gate: play/listen affordances open the auth modal and resume after sign-in ---
+  {
+    const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const p=await ctx.newPage();
+    p.on('pageerror',e=>errors.push('auth-gate: '+e.message));
+    await p.goto(origin+'/?theme=dark');
+    await p.locator('#homeSearch').waitFor({state:'visible'});
+    await p.waitForFunction(()=>document.documentElement.lang==='km');
+    // Hero Listen CTA opens the auth modal instead of starting playback.
+    await p.locator('.trend-panel.is-current .trend-cta').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    assert.equal(await p.locator('#authSheet').evaluate(el=>el.open),true,'auth modal opens as a native modal dialog');
+    assert.equal(await p.locator('#player').isVisible(),false,'guest playback does not start from the hero CTA');
+    assert.equal(await p.locator('#np').isVisible(),false,'player dialog stays closed for guests');
+    assert.match(await p.locator('#authSheetTitle').innerText(),KHMER,'auth modal title is localized in Khmer');
+    assert.match(await p.locator('#authSheet .auth-lede').innerText(),KHMER,'auth modal subtitle is localized in Khmer');
+    const kmNote=await p.locator('#authSheetFreeNote').innerText();
+    assert.match(kmNote,KHMER,'free-chapter note is localized in Khmer');
+    assert.match(kmNote,/2/,'free-chapter note states the 2 free chapters');
+    assert.equal(await p.locator('#authSheetRemember').isChecked(),true,'Remember me is checked by default');
+    assert.equal(await p.locator('#authSheetPassword').getAttribute('type'),'password');
+    assert.equal(await p.locator('#authSheetForgot').getAttribute('href'),'/support?lang=km','Forgot password link follows the active language');
+    await assertNoRawKeys(p,'Khmer auth modal');
+    // Password visibility toggle.
+    await p.locator('#authSheetPwToggle').click();
+    assert.equal(await p.locator('#authSheetPassword').getAttribute('type'),'text','eye toggle reveals the password');
+    assert.equal(await p.locator('#authSheetPwToggle').getAttribute('aria-pressed'),'true');
+    assert.match(await p.locator('#authSheetPwToggle').getAttribute('aria-label'),KHMER,'eye label is localized');
+    await p.locator('#authSheetPwToggle').click();
+    assert.equal(await p.locator('#authSheetPassword').getAttribute('type'),'password');
+    // Client-side validation stays localized and updates live when the language changes.
+    await p.locator('#authSheetEmail').fill('not-an-email');
+    await p.locator('#authSheetPassword').fill('short');
+    await p.locator('#authSheetSubmit').click();
+    await p.locator('#authSheetError').waitFor({state:'visible'});
+    assert.match(await p.locator('#authSheetError').innerText(),KHMER,'validation error is localized in Khmer');
+    await setLangWhileOpen(p,'en');
+    assert.equal(await p.locator('#authSheet').isVisible(),true,'auth modal stays open across a live language switch');
+    assert.equal(await p.locator('#authSheetError').innerText(),'Enter a valid email address.','validation error refreshes in English');
+    assert.match(await p.locator('#authSheetFreeNote').innerText(),/Only 2 chapters are free/,'free-chapter note refreshes in English');
+    assert.equal(await p.locator('#authSheetForgot').getAttribute('href'),'/support?lang=en');
+    assert.equal(await p.locator('#authSheet').evaluate(el=>el.open),true);
+    await assertNoRawKeys(p,'English auth modal');
+    await p.locator('#authSheetClose').click();
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    // Shorts listen action is gated too (pick the seeded narrated title).
+    await p.evaluate(()=>document.querySelector('[data-view-btn="shorts"]').click());
+    const narratedShort=p.locator('.short[data-slug="lantern-at-dawn"] [data-act="listen"]');
+    await narratedShort.waitFor({state:'visible'});
+    await narratedShort.click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    assert.equal(await p.locator('#np').isVisible(),false,'Shorts listen does not start guest playback');
+    await p.locator('#authSheetClose').click();
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    // Book drawer: reader listen and chapter rows are gated; drawer Listen registers and resumes the picker.
+    const email=`qa-gate-${Date.now()}@example.test`;
+    const password='qa-gate-password-12345';
+    await p.goto(origin+'/?book=lantern-at-dawn&theme=dark');
+    await p.locator('#bookDetailTitle').waitFor({state:'visible'});
+    await p.locator('#drawerRead').click();
+    await p.locator('#reader').waitFor({state:'visible'});
+    await p.locator('#readerListen').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    assert.equal(await p.locator('#np').isVisible(),false,'reader Listen does not start guest playback');
+    assert.match(await p.locator('#authSheetFreeNote').innerText(),/Only 2 chapters are free/);
+    await p.locator('#authSheetClose').click();
+    await p.locator('#authSheet').waitFor({state:'hidden'});
+    await p.locator('#readerClose').click();
+    await p.locator('#reader').waitFor({state:'hidden'});
+    await p.locator('#drawerPlay').click();
+    await p.locator('#authSheet').waitFor({state:'visible'});
+    assert.equal(await p.locator('#toc').isVisible(),false,'chapter picker stays closed until the guest signs in');
+    await p.locator('#authSheetEmail').fill(email);
+    await p.locator('#authSheetPassword').fill(password);
+    await p.locator('#authSheetRemember').click();
+    assert.equal(await p.locator('#authSheetRemember').isChecked(),false,'Remember me can be unchecked');
+    await p.locator('#authSheetRegister').click();
+    await p.locator('#toc.is-picker').waitFor({state:'visible',timeout:12000});
+    const sess=await p.evaluate(()=>fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()));
+    assert.equal(sess.user?.email,email,'registering from the play gate creates a real account');
+    const sessionCookie=(await ctx.cookies()).find(c=>c.name==='sdab_session');
+    assert.ok(sessionCookie,'session cookie set after registering');
+    assert.equal(sessionCookie.expires,-1,'unchecked Remember me stores a browser-session cookie');
+    await p.locator('#npList .np-ch[data-ch="1"]').click();
+    await p.locator('#player').waitFor({state:'visible',timeout:10000});
+    await p.locator('#np').waitFor({state:'visible',timeout:10000});
     await ctx.close();
   }
 
@@ -961,6 +1053,23 @@ try{
           await assertLayout(`${lang} ${theme} settings ${width}`);
           await p.locator('#settingsClose').click();
           await p.locator('#settingsSheet').waitFor({state:'hidden'});
+        }
+        // Guest play-gate auth modal across widths, themes and both languages.
+        for(const width of [320,390,1280]){
+          await p.setViewportSize({width,height:860});
+          await p.locator('.trend-panel.is-current .trend-cta').click();
+          await p.locator('#authSheet').waitFor({state:'visible'});
+          await p.waitForTimeout(280);
+          await assertLayout(`${lang} ${theme} auth modal ${width}`);
+          await p.locator('#authSheetClose').click();
+          await p.locator('#authSheet').waitFor({state:'hidden'});
+        }
+        // Guest profile sign-in page uses the same card surface.
+        await p.goto(origin+`/?theme=${theme}&view=profile`);
+        await p.locator('#profileSignin').waitFor({state:'visible'});
+        for(const width of [320,375,390,430,768,1280]){
+          await p.setViewportSize({width,height:860});
+          await assertLayout(`${lang} ${theme} profile signin ${width}`);
         }
       }
     }

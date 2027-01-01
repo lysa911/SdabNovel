@@ -153,7 +153,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     let x=limits.get(key);if(!x||x.until<=now){x={n:0,until:now+window};limits.set(key,x)}
     assert(++x.n<=n,429,'Too many requests. Try again later.');
   };
-  const cookie=(res,token,maxAge)=>res.setHeader('Set-Cookie',COOKIE+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+maxAge+(production?'; Secure':''));
+  const cookie=(res,token,maxAge)=>res.setHeader('Set-Cookie',COOKIE+'='+token+'; Path=/; HttpOnly; SameSite=Lax'+(maxAge===null?'':'; Max-Age='+maxAge)+(production?'; Secure':''));
   const tokenOf=req=>(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'';
   const getUser=req=>{
     const token=tokenOf(req);
@@ -162,9 +162,9 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
   };
   const requireUser=req=>{const u=getUser(req);assert(u,401,'Sign in first');return u};
   const state=id=>Object.fromEntries(db.prepare('SELECT key,value FROM user_state WHERE user_id=?').all(id).map(x=>[x.key,x.value]));
-  const signIn=(res,id)=>{
+  const signIn=(res,id,remember=true)=>{
     db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());
-    const token=randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(token),id,Date.now()+30*DAY);cookie(res,token,30*86400);
+    const token=randomBytes(32).toString('hex');db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(token),id,Date.now()+30*DAY);cookie(res,token,remember?30*86400:null);
   };
   const send=(res,status,value)=>{
     res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
@@ -305,7 +305,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
       }
       if(['/api/auth/register','/api/auth/login'].includes(pathname)&&method==='POST'){
         const ip=clientIp(req);limiter('auth-ip:'+ip,30,15*60000);
-        const {email:raw,password}=await body(req,8192);
+        const {email:raw,password,remember}=await body(req,8192);
         const email=typeof raw==='string'?raw.trim().toLowerCase():'';
         assert(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&typeof password==='string'&&password.length<=128&&password.length>=12,400,'Enter an email and a password of 12–128 characters');
         limiter('auth-email:'+email,10,15*60000);
@@ -313,14 +313,14 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
           assert(!db.prepare('SELECT id FROM users WHERE email=?').get(email),409,'Account already exists. Sign in instead.');
           const salt=randomBytes(16).toString('hex'),hash=(await derive(password,salt,64)).toString('hex'),id=randomUUID();
           try{db.prepare('INSERT INTO users VALUES(?,?,?,?,?)').run(id,email,salt,hash,Date.now())}catch(e){if(String(e.message).includes('UNIQUE'))throw fail(409,'Account already exists. Sign in instead.');throw e}
-          signIn(res,id);return send(res,201,{user:{id,email}});
+          signIn(res,id,remember!==false);return send(res,201,{user:{id,email}});
         }
         const user=db.prepare('SELECT * FROM users WHERE email=?').get(email);
         const hash=await derive(password,user?.salt||defaultSalt,64);
         assert(user&&timingSafeEqual(hash,Buffer.from(user.hash,'hex')),401,'Incorrect email or password');
         // Rotate the current session on login.
         const old=tokenOf(req);if(old)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(old));
-        signIn(res,user.id);return send(res,200,{user:{id:user.id,email:user.email}});
+        signIn(res,user.id,remember!==false);return send(res,200,{user:{id:user.id,email:user.email}});
       }
       if(pathname==='/api/auth/logout'&&method==='POST'){
         const token=tokenOf(req);if(token)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(token));
