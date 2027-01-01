@@ -9336,44 +9336,107 @@ body.view-home .home-search:hover{ background: transparent; }
 .book-rating select,.book-rating button{min-height:34px;border:1px solid currentColor;border-radius:8px;background:transparent;color:var(--ink);font:inherit;padding:4px 8px}
 
 /* ---------- Monthly Pass & KHQRPay Checkout ---------- */
+/* Profile membership card — scoped tokens keep the card independent from other pass surfaces. */
 .pass-profile{
-  margin:18px auto 0;padding:16px 19px;border-radius:18px;width:calc(100% - 32px);max-width:560px;
-  border:1px solid rgba(150,120,62,.38);
-  background:linear-gradient(135deg,rgba(224,170,38,.12),rgba(224,170,38,.03));
-  display:grid;gap:10px;
+  --pp-bg:#FAF9F6;
+  --pp-ink:#171717;
+  --pp-muted:#6B6B6B;
+  --pp-divider:#E8E6E1;
+  --pp-border:#E8E6E1;
+  --pp-gold:#B8861E;
+  --pp-btn-bg:#F5C64B;
+  --pp-btn-ink:#171717;
+  --pp-active:#16834A;
+  --pp-expired:#9A5B08;
+  --pp-revoked:#B3261E;
+  --pp-inactive:#6B6B6B;
+  margin:16px var(--prof-pad) 0;
+  padding:16px 18px 18px;
+  border-radius:18px;
+  border:1px solid var(--pp-border);
+  background:var(--pp-bg);
+  color:var(--pp-ink);
+  display:grid;
+  gap:0;
+  min-inline-size:0;
 }
 .theme-dark .pass-profile{
-  border-color:rgba(245,200,75,.28);
-  background:linear-gradient(135deg,rgba(245,200,75,.11),rgba(245,200,75,.025));
+  --pp-bg:#171717;
+  --pp-ink:#F5F2EB;
+  --pp-muted:#A8A8A8;
+  --pp-divider:#303030;
+  --pp-border:#303030;
+  --pp-gold:#F5C64B;
+  --pp-active:#7BCB9B;
+  --pp-expired:#E8AE5A;
+  --pp-revoked:#FF8A8A;
+  --pp-inactive:#A8A8A8;
 }
-.pass-profile-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
-.pass-profile-title{display:flex;align-items:center;gap:12px;min-inline-size:0;}
-.pass-badge-mark{
-  display:inline-grid;place-items:center;flex:0 0 auto;
-  inline-size:42px;block-size:42px;border-radius:12px;
-  font-size:11px;font-weight:800;letter-spacing:.06em;
-  background:linear-gradient(145deg,#e0aa26,#9b702c);color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.15);
+@media (min-width:760px){
+  .pass-profile{ max-inline-size:640px; margin-inline:auto; }
 }
-.theme-dark .pass-badge-mark{background:linear-gradient(145deg,#f5c84b,#b8861e);color:#171206;}
-.pass-profile-name{margin:0;font-size:16px;font-weight:750;line-height:1.25;letter-spacing:-.015em;}
-.pass-profile-price{margin:2px 0 0;font-size:13px;font-weight:650;color:var(--link);font-variant-numeric:tabular-nums;}
-.pass-profile-detail,.pass-profile-terms{margin:0;font-size:13px;line-height:1.45;color:var(--ink-2);}
-.pass-profile-terms{font-size:12px;color:var(--muted);}
-.pass-profile-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:2px;}
-.pass-profile-btn,.pass-entry-btn,.pass-toc-btn,.pass-primary-btn,.pass-secondary-btn,.pass-back-btn,.pass-sandbox-btn,.pass-checkout-link{
+@media (min-width:960px){
+  #viewProfile .pass-profile{ max-inline-size:none; margin:16px var(--prof-pad) 0; }
+}
+.pass-profile-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-inline-size:0; }
+.pass-profile-title{ display:flex; align-items:center; gap:10px; min-inline-size:0; }
+.pass-profile-icon{ display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; inline-size:24px; block-size:24px; color:var(--pp-gold); }
+.pass-profile-icon svg{ display:block; inline-size:24px; block-size:24px; }
+.pass-profile-name{ margin:0; min-inline-size:0; font-size:18px; font-weight:750; line-height:1.2; letter-spacing:-.02em; color:var(--pp-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pass-profile-status{ display:inline-flex; align-items:center; gap:6px; flex:0 0 auto; font-size:13px; font-weight:650; line-height:1.2; color:var(--pp-inactive); white-space:nowrap; }
+.pass-profile-dot{ inline-size:8px; block-size:8px; border-radius:50%; background:currentColor; flex:0 0 auto; }
+.pass-profile-status.is-active{ color:var(--pp-active); }
+.pass-profile-status.is-expired{ color:var(--pp-expired); }
+.pass-profile-status.is-revoked{ color:var(--pp-revoked); }
+.pass-profile-status.is-inactive{ color:var(--pp-inactive); }
+.pass-profile-status.is-loading .pass-profile-dot{ animation:passProfilePulse 1.2s var(--ease) infinite; }
+@keyframes passProfilePulse{ 0%,100%{ opacity:.4; } 50%{ opacity:1; } }
+@media (prefers-reduced-motion:reduce){
+  .pass-profile-status.is-loading .pass-profile-dot{ animation:none; }
+}
+.pass-profile-price{ display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; margin:10px 0 0; min-inline-size:0; color:var(--pp-ink); }
+.pass-profile-amount{ font-size:36px; font-weight:800; line-height:1.05; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
+.pass-profile.is-loading .pass-profile-amount{ color:var(--pp-muted); opacity:.55; }
+.pass-profile-period{ font-size:14px; font-weight:500; line-height:1.2; color:var(--pp-muted); white-space:nowrap; }
+.pass-profile-access{ margin:5px 0 0; font-size:14.5px; font-weight:450; line-height:1.35; color:var(--pp-muted); letter-spacing:-.005em; }
+.pass-profile-counts{ margin:2px 0 0; font-size:13px; font-weight:450; line-height:1.35; color:var(--pp-muted); font-variant-numeric:tabular-nums; }
+.pass-profile-counts[hidden]{ display:none; }
+.pass-profile-divider{ block-size:0; border-block-start:1px solid var(--pp-divider); margin:14px 0 12px; }
+.pass-profile-terms{ margin:0 0 12px; font-size:13px; font-weight:450; line-height:1.35; color:var(--pp-muted); }
+.pass-profile-btn{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  inline-size:100%; min-block-size:46px; padding:0 16px 0 18px;
+  border:0; border-radius:12px;
+  background:var(--pp-btn-bg); color:var(--pp-btn-ink);
+  font:inherit; font-size:16px; font-weight:750; line-height:1.2; letter-spacing:-.015em;
+  cursor:pointer;
+  transition:background var(--d-1) var(--ease),transform var(--d-1) var(--ease),opacity var(--d-1) var(--ease);
+}
+.pass-profile-btn:hover{ background:#EDBB3D; }
+.pass-profile-btn:active{ transform:scale(.985); }
+.pass-profile-btn:disabled{ opacity:.55; cursor:default; transform:none; }
+.pass-profile-btn-label{ min-inline-size:0; text-align:start; }
+.pass-profile-btn-icon{ display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; inline-size:24px; block-size:24px; color:inherit; }
+.pass-profile-btn-icon svg{ display:block; inline-size:24px; block-size:24px; }
+@media (max-width:359px){
+  .pass-profile{ padding-inline:16px; }
+  .pass-profile-title{ gap:8px; }
+  .pass-profile-name{ font-size:17px; }
+  .pass-profile-status{ gap:5px; font-size:12.5px; }
+}
+.pass-entry-btn,.pass-toc-btn,.pass-primary-btn,.pass-secondary-btn,.pass-back-btn,.pass-sandbox-btn,.pass-checkout-link{
   font:inherit;cursor:pointer;border-radius:12px;transition:background var(--d-1) var(--ease),transform var(--d-1) var(--ease),opacity var(--d-1) var(--ease);
 }
-.pass-profile-btn,.pass-primary-btn,.pass-entry-btn,.pass-toc-btn{
+.pass-primary-btn,.pass-entry-btn,.pass-toc-btn{
   border:0;font-weight:700;background:#9b702c;color:#fff;padding:11px 16px;min-block-size:44px;
 }
-.theme-dark .pass-profile-btn,.theme-dark .pass-primary-btn,.theme-dark .pass-entry-btn,.theme-dark .pass-toc-btn{
+.theme-dark .pass-primary-btn,.theme-dark .pass-entry-btn,.theme-dark .pass-toc-btn{
   background:var(--accent);color:#171206;
 }
-.pass-profile-btn:active,.pass-primary-btn:active,.pass-entry-btn:active,.pass-toc-btn:active,.pass-secondary-btn:active,.pass-sandbox-btn:active{
+.pass-primary-btn:active,.pass-entry-btn:active,.pass-toc-btn:active,.pass-secondary-btn:active,.pass-sandbox-btn:active{
   transform:scale(.98);
 }
-.pass-profile-btn:disabled,.pass-primary-btn:disabled,.pass-secondary-btn:disabled,.pass-back-btn:disabled,.pass-sandbox-btn:disabled{
+.pass-primary-btn:disabled,.pass-secondary-btn:disabled,.pass-back-btn:disabled,.pass-sandbox-btn:disabled{
   opacity:.52;cursor:default;transform:none;
 }
 .pass-status-pill{
@@ -9949,13 +10012,13 @@ body.view-home .home-search:hover{ background: transparent; }
 .pass-error strong{font-size:13px;font-weight:650;letter-spacing:-.005em;color:var(--pass-red);}
 .pass-error p{margin:0;}
 
-/* Shared legal links used by the profile card as well as the modal inside links */
-.pass-legal-links,.pass-legal-row,.pass-refund-note,.pass-claim-help{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--muted);}
+/* Shared legal notes used inside the checkout modal */
+.pass-legal-row,.pass-refund-note,.pass-claim-help{margin:6px 0 0;font-size:12px;line-height:1.45;color:var(--muted);}
 .pass-legal-row,.pass-claim-help{margin-top:8px;}
 .pass-inline-link{color:var(--link);text-decoration:underline;text-underline-offset:2px;font-weight:600;}
 .pass-inline-link:hover{opacity:.85;}
 
-:is(.pass-profile-btn,.pass-entry-btn,.pass-toc-btn,.pass-primary-btn,.pass-secondary-btn,.pass-back-btn,.pass-sandbox-btn,.pass-checkout-link,.pass-claim-row input,.pass-inline-link,.pass-legal-links a):focus-visible{
+:is(.pass-profile-btn,.pass-entry-btn,.pass-toc-btn,.pass-primary-btn,.pass-secondary-btn,.pass-back-btn,.pass-sandbox-btn,.pass-checkout-link,.pass-claim-row input,.pass-inline-link):focus-visible{
   outline:2px solid var(--accent);outline-offset:2px;
 }
 .pass-sheet :is(.pass-close,.pass-primary-btn.pass-cta,.pass-acc-btn,.pass-footer-links a,.pass-pending a,.pass-inline-link):focus-visible{
@@ -9985,4 +10048,5 @@ body.view-home .home-search:hover{ background: transparent; }
 @media(prefers-reduced-motion:reduce){
   .pass-sheet .pass-acc-panel,.pass-sheet .pass-acc-chevron,.pass-sheet .pass-close,.pass-sheet .pass-primary-btn.pass-cta{transition:none;}
   .pass-sheet .pass-spinner{animation:none;}
+  .pass-profile-btn{transition:none;}
 }

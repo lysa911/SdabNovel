@@ -74,12 +74,38 @@ try{
     const progress=JSON.parse(session.state?.['sdabnovel-progress']||'{}');
     return progress['lantern-at-dawn']?.pos>0;
   },{},{timeout:15000});
-  await page.goto(origin+'/?view=profile');
+  // Monthly Pass profile card: loading state resolves into dynamic inactive values,
+  // then the checkout modal keeps its minimalist layout, sticky footer, legal sections.
+  let releaseSub;
+  const subGate=new Promise(resolve=>{releaseSub=resolve;});
+  await page.route('**/api/subscription',async route=>{await subGate;await route.continue();});
+  await page.goto(origin+'/?theme=light&view=profile',{waitUntil:'domcontentloaded'});
+  await page.locator('#profileAccount').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.getElementById('profilePassCard')?.classList.contains('is-loading')&&document.getElementById('profilePassBadge')?.textContent==='Checking…');
+  assert.equal(await page.locator('#profilePassCard').getAttribute('aria-busy'),'true');
+  assert.equal(await page.locator('#profilePassAmount').textContent(),'—');
+  assert.equal(await page.locator('#profilePassDetail').textContent(),'Checking membership…');
+  assert.equal(await page.locator('#profilePassCounts').isHidden(),true);
+  releaseSub();
+  await page.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Inactive');
+  await page.unroute('**/api/subscription');
   await page.locator('#libEmail').waitFor({state:'visible'});
   assert.equal(await page.locator('#libSaved').textContent(),'1');
-  // Monthly Pass modal: minimalist layout, sticky footer, expandable legal sections, disabled checkout.
-  await page.waitForFunction(()=>document.getElementById('profilePassBadge').textContent==='$2.00 / mo');
-  assert.equal(await page.locator('#profilePassBtn').textContent(),'Get Monthly Pass · $2.00');
+  assert.equal(await page.locator('#profilePassAmount').textContent(),'$2.00');
+  assert.equal(await page.locator('#profilePassPeriod').textContent(),'/ month');
+  assert.equal(await page.locator('#profilePassDetail').textContent(),'No active membership');
+  assert.equal(await page.locator('#profilePassCounts').textContent(),'1 book · 2 chapters');
+  assert.equal(await page.locator('#profilePassTerms').textContent(),'Manual renewal · No auto billing');
+  assert.equal(await page.locator('#profilePassBtnLabel').textContent(),'Get Monthly Pass');
+  assert.equal(await page.locator('#profilePassCard .lucide-book-open').count(),1);
+  assert.equal(await page.locator('#profilePassCard .lucide-arrow-right').count(),1);
+  assert.equal(await page.locator('#profilePassCard .pass-profile-icon svg').getAttribute('stroke-width'),'1.75');
+  assert.equal(await page.locator('#profilePassCard .pass-profile-btn-icon svg').getAttribute('stroke-width'),'1.75');
+  assert.equal(await page.locator('#profilePassCard').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(250, 249, 246)');
+  assert.equal(await page.locator('#profilePassCard').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(232, 230, 225)');
+  assert.equal(await page.locator('#profilePassBtn').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 198, 75)');
+  assert.equal(await page.locator('#profilePassBtn').evaluate(el=>getComputedStyle(el).color),'rgb(23, 23, 23)');
+  assert.equal(await page.locator('#profilePassCard').getByRole('link').count(),0);
   await page.locator('#profilePassBtn').click();
   await page.locator('#passSheet').waitFor({state:'visible'});
   assert.equal(await page.locator('.pass-brand-name').textContent(),'SdabNovel');
@@ -176,10 +202,29 @@ try{
     db2.close();
     await p2.reload();
     await p2.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Active');
+    const expectedDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(expiresAt));
+    assert.equal(await p2.locator('#profilePassHeading').textContent(),'Monthly Pass');
+    assert.equal(await p2.locator('#profilePassAmount').textContent(),'$2.00');
+    assert.equal(await p2.locator('#profilePassPeriod').textContent(),'/ month');
+    assert.equal(await p2.locator('#profilePassDetail').textContent(),'Access until '+expectedDate);
+    assert.equal(await p2.locator('#profilePassCounts').textContent(),'1 book · 2 chapters');
+    assert.equal(await p2.locator('#profilePassTerms').textContent(),'Manual renewal · No auto billing');
+    assert.equal(await p2.locator('#profilePassBtnLabel').textContent(),'Renew pass');
+    assert.equal(await p2.locator('#profilePassCard').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 23, 23)');
+    assert.equal(await p2.locator('#profilePassCard').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(48, 48, 48)');
+    assert.equal(await p2.locator('.pass-profile-amount').evaluate(el=>getComputedStyle(el).color),'rgb(245, 242, 235)');
+    assert.equal(await p2.locator('.pass-profile-access').evaluate(el=>getComputedStyle(el).color),'rgb(168, 168, 168)');
+    assert.equal(await p2.locator('.pass-profile-divider').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(48, 48, 48)');
+    assert.equal(await p2.locator('.pass-profile-icon').evaluate(el=>getComputedStyle(el).color),'rgb(245, 198, 75)');
+    assert.equal(await p2.locator('.pass-profile-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(123, 203, 155)');
+    assert.equal(await p2.locator('#profilePassBadge').evaluate(el=>getComputedStyle(el).color),'rgb(123, 203, 155)');
+    assert.equal(await p2.locator('#profilePassBtn').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 198, 75)');
+    assert.equal(await p2.locator('#profilePassBtn').evaluate(el=>getComputedStyle(el).color),'rgb(23, 23, 23)');
+    assert.equal(await p2.locator('#profilePassCard .pass-profile-icon svg').getAttribute('stroke-width'),'1.75');
+    assert.equal(await p2.locator('#profilePassCard .pass-profile-btn-icon svg').getAttribute('stroke-width'),'1.75');
     await p2.locator('#profilePassBtn').click();
     await p2.locator('#passSheet').waitFor({state:'visible'});
     await p2.locator('.pass-status.is-active').waitFor();
-    const expectedDate=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(expiresAt));
     assert.equal(await p2.locator('.pass-status-label').textContent(),'Active until '+expectedDate);
     assert.equal(await p2.locator('.pass-status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(88, 214, 141)');
     assert.equal(await p2.locator('.pass-hero-note').textContent(),'Renew now to extend your pass by one month.');
@@ -198,6 +243,16 @@ try{
     await p2.locator('#passSheet').waitFor({state:'hidden'});
     await p2.goto(activeOrigin+'/?theme=light&view=profile');
     await p2.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Active');
+    assert.equal(await p2.locator('#profilePassCard').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(250, 249, 246)');
+    assert.equal(await p2.locator('#profilePassCard').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(232, 230, 225)');
+    assert.equal(await p2.locator('.pass-profile-amount').evaluate(el=>getComputedStyle(el).color),'rgb(23, 23, 23)');
+    assert.equal(await p2.locator('.pass-profile-access').evaluate(el=>getComputedStyle(el).color),'rgb(107, 107, 107)');
+    assert.equal(await p2.locator('.pass-profile-divider').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(232, 230, 225)');
+    assert.equal(await p2.locator('.pass-profile-icon').evaluate(el=>getComputedStyle(el).color),'rgb(184, 134, 30)');
+    assert.equal(await p2.locator('.pass-profile-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(22, 131, 74)');
+    assert.equal(await p2.locator('#profilePassBadge').evaluate(el=>getComputedStyle(el).color),'rgb(22, 131, 74)');
+    assert.equal(await p2.locator('#profilePassBtn').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 198, 75)');
+    assert.equal(await p2.locator('#profilePassBtn').evaluate(el=>getComputedStyle(el).color),'rgb(23, 23, 23)');
     await p2.locator('#profilePassBtn').click();
     await p2.locator('#passSheet').waitFor({state:'visible'});
     await p2.locator('.pass-status.is-active').waitFor();
@@ -205,13 +260,46 @@ try{
     assert.equal(await p2.locator('.pass-sheet-inner').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(251, 249, 244)');
     assert.equal(await p2.locator('#passFooter .pass-cta').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(245, 198, 75)');
     assert.equal(await p2.locator('.pass-status-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(23, 131, 74)');
+    await p2.locator('#passClose').click();
+    await p2.locator('#passSheet').waitFor({state:'hidden'});
+    // Expired state (past expiration in DB) keeps a dynamic expiry date and Renew pass CTA.
+    const expiredAt=now-24*60*60*1000;
+    const formatDate=ms=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(ms));
+    const db3=new DatabaseSync(join(tmpDir,'smoke.sqlite'));
+    db3.prepare('UPDATE subscriptions SET expires_at=?, status=? WHERE user_id=?').run(expiredAt,'active',user.id);
+    db3.close();
+    await p2.goto(activeOrigin+'/?theme=light&view=profile');
+    await p2.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Expired');
+    assert.equal(await p2.locator('#profilePassDetail').textContent(),'Expired on '+formatDate(expiredAt));
+    assert.equal(await p2.locator('#profilePassBtnLabel').textContent(),'Renew pass');
+    assert.equal(await p2.locator('.pass-profile-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(154, 91, 8)');
+    // Revoked state shows red indicator and stays actionable.
+    const revokedAt=now-12*60*60*1000;
+    const db4=new DatabaseSync(join(tmpDir,'smoke.sqlite'));
+    db4.prepare('UPDATE subscriptions SET status=?, revoked_at=? WHERE user_id=?').run('revoked',revokedAt,user.id);
+    db4.close();
+    await p2.goto(activeOrigin+'/?theme=dark&view=profile');
+    await p2.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent==='Revoked');
+    assert.equal(await p2.locator('#profilePassDetail').textContent(),'Revoked on '+formatDate(revokedAt));
+    assert.equal(await p2.locator('#profilePassBtnLabel').textContent(),'Renew pass');
+    assert.equal(await p2.locator('.pass-profile-dot').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 138, 138)');
+    // Responsive card alignment with the account card and no horizontal overflow.
+    for(const width of [320,390,810,960,1280]){
+      await p2.setViewportSize({width,height:900});
+      assert.equal(await p2.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`no horizontal overflow at ${width}px`);
+      assert.equal(await p2.evaluate(()=>{
+        const c=document.getElementById('profilePassCard').getBoundingClientRect();
+        const a=document.querySelector('.prof-account').getBoundingClientRect();
+        return Math.abs(c.left-a.left)<1&&Math.abs(c.right-a.right)<1;
+      }),true,`card aligned with profile account at ${width}px`);
+    }
     await ctx2.close();
   }finally{
     if(activeServer)await new Promise(resolve=>activeServer.close(resolve));
     try{rmSync(tmpDir,{recursive:true,force:true});}catch{}
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: coin wallet UI removed on home/library/profile, responsive search, Monthly Pass modal (dark/light, active/disabled, accordions), payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
+  console.log('PASS: coin wallet UI removed on home/library/profile, responsive search, Monthly Pass profile card (loading/inactive/active/expired/revoked, dark/light tokens, responsive alignment) and checkout modal (dark/light, active/disabled, accordions), payment status page states, registration, saved library, comments, reader, native playback, progress and logout');
 }finally{
   if(browser)await browser.close();
   await new Promise(resolve=>server.close(resolve));

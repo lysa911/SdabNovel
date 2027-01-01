@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v309";
+const APP_VERSION = "v310";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -6015,10 +6015,17 @@ async function ensureChapterAccess(slug,no){
 window.addEventListener("focus",()=>{if(backend.user)void refreshSubscription().catch(()=>{});});
 
 /* ---------- monthly pass & KHQRPay checkout ---------- */
+const profilePassCard=document.getElementById("profilePassCard");
+const profilePassHeading=document.getElementById("profilePassHeading");
 const profilePassBadge=document.getElementById("profilePassBadge");
+const profilePassStatusLabel=document.getElementById("profilePassStatusLabel");
+const profilePassAmount=document.getElementById("profilePassAmount");
+const profilePassPeriod=document.getElementById("profilePassPeriod");
 const profilePassDetail=document.getElementById("profilePassDetail");
+const profilePassCounts=document.getElementById("profilePassCounts");
 const profilePassTerms=document.getElementById("profilePassTerms");
 const profilePassBtn=document.getElementById("profilePassBtn");
+const profilePassBtnLabel=document.getElementById("profilePassBtnLabel");
 const passSheet=document.getElementById("passSheet");
 const passClose=document.getElementById("passClose");
 const passLiveStatus=document.getElementById("passLiveStatus");
@@ -6136,36 +6143,75 @@ function makePassAccordion(id,label,subtitle,nodes){
   heading.append(btn);section.append(heading,panel);
   return section;
 }
-function paintProfilePass(){
-  if(!profilePassBadge||!profilePassDetail||!profilePassTerms||!profilePassBtn)return;
-  const sub=subscriptionData?.subscription||{status:"none",active:false,expiresAt:null};
+function passCountsText(){
   const summary=getEligibilitySummary();
-  const summaryText=summary?.summaryText||"Includes all playable books & chapters while active. Free chapters stay free.";
+  const books=getEligibleBooks();
+  let bookCount=Number(summary?.playableBookCount);
+  let chapterCount=Number(summary?.totalChapterCount);
+  if(!Number.isFinite(bookCount))bookCount=Array.isArray(books)?books.length:0;
+  if(!Number.isFinite(chapterCount))chapterCount=(Array.isArray(books)?books:[]).reduce((sum,b)=>sum+(Number(b.chapterCount)||0),0);
+  const parts=[];
+  if(bookCount>0)parts.push(bookCount+(bookCount===1?" book":" books"));
+  if(chapterCount>0)parts.push(chapterCount+(chapterCount===1?" chapter":" chapters"));
+  return parts.join(" · ");
+}
+function paintProfilePass(){
+  if(!profilePassCard||!profilePassBadge||!profilePassStatusLabel||!profilePassDetail||!profilePassTerms||!profilePassBtn||!profilePassBtnLabel)return;
+  profilePassBadge.classList.remove("is-active","is-expired","is-revoked","is-inactive","is-loading");
+  if(!subscriptionData){
+    profilePassCard.classList.add("is-loading");
+    profilePassCard.setAttribute("aria-busy","true");
+    profilePassBadge.classList.add("is-loading");
+    profilePassStatusLabel.textContent="Checking…";
+    if(profilePassAmount)profilePassAmount.textContent="—";
+    if(profilePassPeriod){profilePassPeriod.textContent="";profilePassPeriod.hidden=true;}
+    profilePassDetail.textContent="Checking membership…";
+    if(profilePassCounts){profilePassCounts.textContent="";profilePassCounts.hidden=true;}
+    profilePassTerms.textContent="Manual renewal · No auto billing";
+    profilePassBtnLabel.textContent="Get Monthly Pass";
+    return;
+  }
+  profilePassCard.classList.remove("is-loading");
+  profilePassCard.removeAttribute("aria-busy");
+  const sub=subscriptionData.subscription||{status:"none",active:false,expiresAt:null};
   const plan=getPassPlan();
-  profilePassBadge.classList.remove("is-active","is-expired","is-revoked");
+  const counts=passCountsText();
+  const manualRenewal=plan.manualRenewal!==false&&!plan.autoRenew;
+  if(profilePassHeading)profilePassHeading.textContent=passHeading(plan);
+  if(profilePassAmount)profilePassAmount.textContent=passPriceShort(plan);
+  if(profilePassPeriod){
+    const period=passPeriodLabel(plan);
+    profilePassPeriod.textContent=period;
+    profilePassPeriod.hidden=!period;
+  }
+  if(profilePassCounts){
+    profilePassCounts.textContent=counts;
+    profilePassCounts.hidden=!counts;
+  }
+  profilePassTerms.textContent=manualRenewal?"Manual renewal · No auto billing":(plan.renewalNote||"Manual renewal");
   if(sub.active){
-    profilePassBadge.textContent="Active";
     profilePassBadge.classList.add("is-active");
-    profilePassDetail.textContent="Access active until "+formatPassDate(sub.expiresAt)+". "+summaryText;
-    profilePassTerms.textContent="Manual renewal — extends 1 month from current end date if renewed early.";
-    profilePassBtn.textContent="Renew pass · $"+plan.priceUsd;
+    profilePassStatusLabel.textContent="Active";
+    const expiresAt=Number(sub.expiresAt);
+    profilePassDetail.textContent=Number.isFinite(expiresAt)&&expiresAt>0?"Access until "+formatPassDateOnly(expiresAt):"Access active";
+    profilePassBtnLabel.textContent="Renew pass";
   }else if(sub.status==="expired"){
-    profilePassBadge.textContent="Expired";
     profilePassBadge.classList.add("is-expired");
-    profilePassDetail.textContent=(sub.expiresAt?"Expired on "+formatPassDate(sub.expiresAt)+". ":"Pass expired. ")+summaryText;
-    profilePassTerms.textContent=plan.renewalNote||"Manual renewal — expires after 1 month unless you pay again.";
-    profilePassBtn.textContent="Renew pass · $"+plan.priceUsd;
+    profilePassStatusLabel.textContent="Expired";
+    const expiresAt=Number(sub.expiresAt);
+    profilePassDetail.textContent=Number.isFinite(expiresAt)&&expiresAt>0?"Expired on "+formatPassDateOnly(expiresAt):"Pass expired";
+    profilePassBtnLabel.textContent="Renew pass";
   }else if(sub.status==="revoked"){
-    profilePassBadge.textContent="Revoked";
     profilePassBadge.classList.add("is-revoked");
-    profilePassDetail.textContent="Your previous pass was revoked. "+summaryText;
-    profilePassTerms.textContent=plan.renewalNote||"Manual renewal — expires after 1 month unless you pay again.";
-    profilePassBtn.textContent="Subscribe · $"+plan.priceUsd;
+    profilePassStatusLabel.textContent="Revoked";
+    const revokedAt=Number(sub.revokedAt||sub.expiresAt);
+    profilePassDetail.textContent=Number.isFinite(revokedAt)&&revokedAt>0?"Revoked on "+formatPassDateOnly(revokedAt):"Pass revoked";
+    profilePassBtnLabel.textContent="Renew pass";
   }else{
-    profilePassBadge.textContent="$"+plan.priceUsd+" / mo";
-    profilePassDetail.textContent=summaryText;
-    profilePassTerms.textContent=plan.renewalNote||"Manual renewal — expires after 1 month unless you pay again.";
-    profilePassBtn.textContent="Get Monthly Pass · $"+plan.priceUsd;
+    profilePassBadge.classList.add("is-inactive");
+    profilePassStatusLabel.textContent="Inactive";
+    profilePassDetail.textContent="No active membership";
+    profilePassBtnLabel.textContent="Get Monthly Pass";
   }
 }
 function paintDrawerPass(b,chapterList,access){

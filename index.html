@@ -172,23 +172,27 @@
       <div class="me-stat"><b class="me-stat-v" id="libStreakDays">0d</b><span class="me-stat-k">Streak</span></div>
     </section>
 
-    <section class="pass-profile" id="profilePassCard" aria-labelledby="profilePassHeading">
-      <div class="pass-profile-top">
+    <section class="pass-profile is-loading" id="profilePassCard" aria-labelledby="profilePassHeading" aria-busy="true">
+      <div class="pass-profile-head">
         <div class="pass-profile-title">
-          <span class="pass-badge-mark" aria-hidden="true">PASS</span>
-          <div>
-            <h2 class="pass-profile-name" id="profilePassHeading">SdabNovel Monthly Pass</h2>
-            <p class="pass-profile-price">$2.00 USD / month</p>
-          </div>
+          <span class="pass-profile-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+          </span>
+          <h2 class="pass-profile-name" id="profilePassHeading">Monthly Pass</h2>
         </div>
-        <span class="pass-status-pill" id="profilePassBadge">Checking…</span>
+        <span class="pass-profile-status is-loading" id="profilePassBadge"><span class="pass-profile-dot" aria-hidden="true"></span><span id="profilePassStatusLabel">Checking…</span></span>
       </div>
-      <p class="pass-profile-detail" id="profilePassDetail">Includes all playable books &amp; chapters while active. Free chapters stay free.</p>
-      <p class="pass-profile-terms" id="profilePassTerms">Manual renewal — expires after 1 month unless you pay again.</p>
-      <div class="pass-profile-actions">
-        <button type="button" class="pass-profile-btn" id="profilePassBtn" aria-haspopup="dialog">Get Monthly Pass · $2.00</button>
-      </div>
-      <p class="pass-legal-links"><a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a> · <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a> · <a href="/refund" target="_blank" rel="noopener noreferrer">Refund Policy</a> · <a href="/support" target="_blank" rel="noopener noreferrer">Support</a></p>
+      <p class="pass-profile-price"><span class="pass-profile-amount" id="profilePassAmount">—</span><span class="pass-profile-period" id="profilePassPeriod" hidden></span></p>
+      <p class="pass-profile-access" id="profilePassDetail">Checking membership…</p>
+      <p class="pass-profile-counts" id="profilePassCounts" hidden></p>
+      <div class="pass-profile-divider" role="presentation"></div>
+      <p class="pass-profile-terms" id="profilePassTerms">Manual renewal · No auto billing</p>
+      <button type="button" class="pass-profile-btn" id="profilePassBtn" aria-haspopup="dialog">
+        <span class="pass-profile-btn-label" id="profilePassBtnLabel">Get Monthly Pass</span>
+        <span class="pass-profile-btn-icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </span>
+      </button>
     </section>
 
     <section class="prof-top4" id="profTop4" aria-label="Top 4 books">
