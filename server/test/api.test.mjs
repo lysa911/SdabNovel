@@ -111,5 +111,5 @@ test('coin wallet UI is removed while the original logo asset and sign-in brandi
   assert.equal(/coin/i.test(js),false);
   const sw=(await c.call('/sw.js')).data.toString();
   assert.match(sw,/assets\/icons\/sdab-mark\.svg/);
-  assert.match(sw,/sdabnovel-v308/);
+  assert.match(sw,/sdabnovel-v309/);
 });

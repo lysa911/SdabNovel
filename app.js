@@ -1,5 +1,5 @@
 import { createClient } from "./api-client.mjs";
-const APP_VERSION = "v308";
+const APP_VERSION = "v309";
 const backend = await createClient();
 const appStorage = backend.storage;
 const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
@@ -6041,6 +6041,10 @@ function formatPassDate(ms){
   const timePart=new Intl.DateTimeFormat("en-US",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"UTC"}).format(d);
   return datePart+" · "+timePart+" UTC";
 }
+function formatPassDateOnly(ms){
+  if(!Number.isFinite(ms))return "";
+  return new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(ms));
+}
 function getPassPlan(){
   return subscriptionData?.subscriptionPlan||{
     id:"monthly-pass",
@@ -6087,6 +6091,11 @@ function passPeriodLabel(plan){
   const count=Number(plan.durationCount)||1;
   return "/ "+(count>1?count+" "+unit+"s":unit);
 }
+function passDurationPhrase(plan){
+  const unit=String(plan.durationUnit||"month");
+  const count=Number(plan.durationCount)||1;
+  return (count>1?count+" "+unit+"s":"one "+unit);
+}
 function passHeading(plan){
   const brand=String(plan.merchantName||"").trim();
   const name=String(plan.name||"Monthly Pass").trim();
@@ -6094,16 +6103,22 @@ function passHeading(plan){
   const escaped=brand.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   return name.replace(new RegExp("^"+escaped+"\\s+","i"),"").trim()||name;
 }
-function makePassAccordion(id,label,nodes){
+function makePassAccordion(id,label,subtitle,nodes){
   const open=!!passState.openSections[id];
   const section=document.createElement("section");section.className="pass-acc"+(open?" is-open":"");
   const heading=document.createElement("h3");heading.className="pass-acc-head";
   const btn=document.createElement("button");btn.type="button";btn.className="pass-acc-btn";btn.id="pass-acc-btn-"+id;
   btn.setAttribute("aria-expanded",String(open));btn.setAttribute("aria-controls","pass-acc-panel-"+id);
-  const txt=document.createElement("span");txt.textContent=label;
+  const copy=document.createElement("span");copy.className="pass-acc-copy";
+  const txt=document.createElement("span");txt.className="pass-acc-title";txt.textContent=label;
+  copy.append(txt);
+  if(subtitle){
+    const sub=document.createElement("span");sub.className="pass-acc-sub";sub.textContent=subtitle;
+    copy.append(sub);
+  }
   const chev=document.createElement("span");chev.className="pass-acc-chevron";chev.setAttribute("aria-hidden","true");
-  chev.innerHTML='<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
-  btn.append(txt,chev);
+  chev.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right"><path d="m9 18 6-6-6-6"/></svg>';
+  btn.append(copy,chev);
   const panel=document.createElement("div");panel.className="pass-acc-panel";panel.id="pass-acc-panel-"+id;
   panel.setAttribute("role","region");panel.setAttribute("aria-labelledby",btn.id);panel.inert=!open;
   const inner=document.createElement("div");inner.className="pass-acc-inner";inner.append(...nodes);
@@ -6292,7 +6307,9 @@ function renderPassDialog(opts={}){
   const priceTotal=passPriceTotal(plan);
   const periodLabel=passPeriodLabel(plan);
   const expiresText=Number.isFinite(sub.expiresAt)?formatPassDate(sub.expiresAt):"";
-  announcePass(sub.active?heading+" active until "+expiresText:priceShort+" "+periodLabel+" · Manual renewal");
+  const expiresDate=Number.isFinite(sub.expiresAt)?formatPassDateOnly(sub.expiresAt):"";
+  const durationPhrase=passDurationPhrase(plan);
+  announcePass(sub.active?heading+" active until "+expiresDate:priceShort+" "+periodLabel+" · Manual renewal");
   passBody.replaceChildren();
   passFooter.replaceChildren();
 
@@ -6307,71 +6324,77 @@ function renderPassDialog(opts={}){
   status.className="pass-status "+(sub.active?"is-active":sub.status==="expired"?"is-expired":sub.status==="revoked"?"is-revoked":"is-inactive");
   const dot=document.createElement("span");dot.className="pass-status-dot";dot.setAttribute("aria-hidden","true");
   const statusLabel=document.createElement("strong");statusLabel.className="pass-status-label";
-  const statusWhen=document.createElement("span");statusWhen.className="pass-status-when";
   if(sub.active){
-    statusLabel.textContent="Active membership";
-    statusWhen.textContent=expiresText?"Until "+expiresText:"Access unlocked";
+    statusLabel.textContent=expiresDate?"Active until "+expiresDate:"Active membership";
   }else if(sub.status==="expired"){
-    statusLabel.textContent="Membership expired";
-    statusWhen.textContent=expiresText?"on "+expiresText:"";
+    statusLabel.textContent=expiresDate?"Expired on "+expiresDate:"Membership expired";
   }else if(sub.status==="revoked"){
-    statusLabel.textContent="Membership revoked";
-    statusWhen.textContent=Number.isFinite(sub.revokedAt)?"on "+formatPassDate(sub.revokedAt):"";
+    const revokedDate=Number.isFinite(sub.revokedAt)?formatPassDateOnly(sub.revokedAt):"";
+    statusLabel.textContent=revokedDate?"Revoked on "+revokedDate:"Membership revoked";
   }else{
     statusLabel.textContent="Not subscribed";
-    statusWhen.textContent="Manual renewal";
   }
-  status.append(dot,statusLabel,statusWhen);
+  status.append(dot,statusLabel);
   const note=document.createElement("p");note.className="pass-hero-note";
   if(sub.active){
-    note.textContent="Renews manually — no automatic billing. Paying again extends access by 1 calendar month from your current end date.";
+    note.textContent="Renew now to extend your pass by "+durationPhrase+".";
   }else if(sub.status==="expired"){
-    note.textContent="Renews manually — no automatic billing. Renew to restore access for 1 calendar month from the new payment.";
+    note.textContent="Renew now to restore access for "+durationPhrase+".";
   }else if(sub.status==="revoked"){
-    note.textContent="Renews manually — no automatic billing. Subscribe again for 1 calendar month from payment.";
+    note.textContent="Renew now to start a new pass for "+durationPhrase+".";
   }else{
-    note.textContent="Manual renewal — no automatic billing. Your pass lasts 1 calendar month from payment and expires unless you renew.";
+    note.textContent="Get "+durationPhrase+" of access to every playable book and chapter.";
   }
   hero.append(title,price,status,note);
   passBody.append(hero);
 
   // 6. Included books and chapters.
-  const inc=document.createElement("section");inc.className="pass-block pass-included";inc.setAttribute("aria-label","Included in your pass");
-  const incLabel=document.createElement("h3");incLabel.className="pass-label";incLabel.textContent="Included in your pass";
-  const incSum=document.createElement("p");incSum.className="pass-summary-text";
-  incSum.textContent=summary?.summaryText||"Includes all playable books and chapters while active. Free chapters always stay free.";
+  const inc=document.createElement("section");inc.className="pass-block pass-included";
+  inc.setAttribute("aria-label","Included: "+(summary?.summaryText||"books and chapters in your pass"));
+  const incHead=document.createElement("div");incHead.className="pass-sec-head";
+  const incTitle=document.createElement("h3");incTitle.className="pass-sec-title";incTitle.textContent="Included";
+  const incMeta=document.createElement("span");incMeta.className="pass-sec-meta";
+  const playableCount=Number(summary?.playableBookCount);
+  if(Number.isFinite(playableCount)&&playableCount>0)incMeta.textContent=playableCount+" playable "+(playableCount===1?"book":"books");
+  else if(eligibleBooks.length)incMeta.textContent=eligibleBooks.length+" playable "+(eligibleBooks.length===1?"book":"books");
+  incHead.append(incTitle,incMeta);
   const books=document.createElement("ul");books.className="pass-books";
+  const bookIconSvg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-book-open"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>';
+  const addBookRow=(titleText,metaText)=>{
+    const li=document.createElement("li");
+    const icon=document.createElement("span");icon.className="pass-icon pass-book-icon";icon.setAttribute("aria-hidden","true");icon.innerHTML=bookIconSvg;
+    const copy=document.createElement("span");copy.className="pass-book-copy";
+    const name=document.createElement("span");name.className="pass-book-title";name.textContent=titleText;
+    const meta=document.createElement("span");meta.className="pass-book-meta";meta.textContent=metaText;
+    copy.append(name,meta);li.append(icon,copy);books.append(li);
+  };
   if(eligibleBooks.length){
     for(const eb of eligibleBooks){
-      const li=document.createElement("li");
-      const name=document.createElement("span");name.className="pass-book-title";name.textContent=eb.title;
-      const meta=document.createElement("span");meta.className="pass-book-meta";
       const count=Number(eb.chapterCount)||0;
       const parts=[count+(count===1?" chapter":" chapters")];
       if(eb.paidChapterCount>0)parts.push(eb.paidChapterCount+" paid");
       if(eb.freeChapterCount>0)parts.push(eb.freeChapterCount+" free");
-      meta.textContent=parts.join(" · ");
-      li.append(name,meta);books.append(li);
+      addBookRow(eb.title,parts.join(" · "));
     }
   }else{
-    const li=document.createElement("li");
-    const name=document.createElement("span");name.className="pass-book-title";name.textContent="All playable catalog titles";
-    const meta=document.createElement("span");meta.className="pass-book-meta";meta.textContent="Every book with playable chapters";
-    li.append(name,meta);books.append(li);
+    addBookRow("All playable catalog titles","Every book with playable chapters");
   }
-  inc.append(incLabel,incSum,books);
+  inc.append(incHead,books);
   passBody.append(inc);
 
   // 7. ABA / KHQR payment method.
   const method=document.createElement("section");method.className="pass-block pass-method";method.setAttribute("aria-label","Payment method");
-  const methodIcon=document.createElement("span");methodIcon.className="pass-method-icon";methodIcon.setAttribute("aria-hidden","true");
-  methodIcon.innerHTML='<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><path fill="currentColor" stroke="none" d="M6.2 6.2h1.6v1.6H6.2zM16.2 6.2h1.6v1.6h-1.6zM6.2 16.2h1.6v1.6H6.2zM14 14h2.4v2.4H14zM18 14h2.4v2.4H18zM14 18h2.4v2.4H14zM18 18h2.4v2.4H18z"/></svg>';
+  const methodTitle=document.createElement("h3");methodTitle.className="pass-sec-title";methodTitle.textContent="Payment method";
+  const methodRow=document.createElement("div");methodRow.className="pass-method-row";
+  const methodIcon=document.createElement("span");methodIcon.className="pass-icon pass-method-icon";methodIcon.setAttribute("aria-hidden","true");
+  methodIcon.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-credit-card"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>';
   const methodCopy=document.createElement("div");methodCopy.className="pass-method-copy";
   const methodName=document.createElement("strong");methodName.textContent="ABA / KHQR";
   const methodSub=document.createElement("span");
-  methodSub.textContent=paymentsEnabled?"KHQRPay · Scan with any Cambodian banking app":"Online payments are not configured yet";
+  methodSub.textContent=paymentsEnabled?"via KHQRPay":"Online payments are not configured yet";
   methodCopy.append(methodName,methodSub);
-  method.append(methodIcon,methodCopy);
+  methodRow.append(methodIcon,methodCopy);
+  method.append(methodTitle,methodRow);
   passBody.append(method);
 
   // 8. Expandable renewal terms.
@@ -6389,7 +6412,8 @@ function renderPassDialog(opts={}){
     termsNodes.push(expiredTerm);
   }
   const noAuto=document.createElement("p");
-  noAuto.textContent=(plan.autoRenew===false||plan.manualRenewal!==false)?"No automatic billing or recurring charges: each pass is paid once through KHQRPay (ABA / KHQR).":"Billing follows the renewal settings shown at checkout.";
+  const manualNoAuto=plan.autoRenew===false||plan.manualRenewal!==false;
+  noAuto.textContent=manualNoAuto?"No automatic billing or recurring charges: each pass is paid once through KHQRPay (ABA / KHQR).":"Billing follows the renewal settings shown at checkout.";
   termsNodes.push(noAuto);
   if(plan.pricingPolicy?.summary){
     const coverage=document.createElement("p");coverage.textContent=plan.pricingPolicy.summary;termsNodes.push(coverage);
@@ -6397,7 +6421,7 @@ function renderPassDialog(opts={}){
   const termsLinks=document.createElement("p");termsLinks.className="pass-acc-linkrow";
   termsLinks.append(document.createTextNode("Full details in "),passLink("/terms","Terms of Service"),document.createTextNode("."));
   termsNodes.push(termsLinks);
-  passBody.append(makePassAccordion("terms","Renewal terms",termsNodes));
+  passBody.append(makePassAccordion("terms","Renewal terms",manualNoAuto?"Manual renewal · No automatic billing":"",termsNodes));
 
   // 9. Expandable refund policy.
   const refundNodes=[];
@@ -6413,7 +6437,7 @@ function renderPassDialog(opts={}){
   const refundLinks=document.createElement("p");refundLinks.className="pass-acc-linkrow";
   refundLinks.append(passLink("/refund","Read full Refund Policy"));
   refundNodes.push(refundLinks);
-  passBody.append(makePassAccordion("refund","Refund policy",refundNodes));
+  passBody.append(makePassAccordion("refund","Refund policy","",refundNodes));
 
   // 10-12. Sticky footer: pending/error notices, total due, primary action and legal links.
   if(pendingOrder){
