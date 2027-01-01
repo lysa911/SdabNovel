@@ -99,7 +99,7 @@ function subscriptionPlanMeta(books = []) {
     renewalType: 'manual',
     manualRenewal: true,
     autoRenew: false,
-    renewalNote: 'Manual renewal only. Your pass expires at the end of the month unless you pay again.',
+    renewalNote: 'Manual renewal only. Your pass lasts 1 calendar month from confirmed payment and expires on that date unless you pay again.',
     merchantName: SUBSCRIPTION_MERCHANT_NAME,
     eligibilityScope: 'all-playable-books',
     freeChaptersRemainFree: true,
