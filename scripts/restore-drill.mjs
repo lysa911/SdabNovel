@@ -14,6 +14,9 @@ import { backupSqlite } from './backup.mjs';
 
 const DRILL_KEY = 'kp_live_restore_drill_placeholder_key';
 const DRILL_WEBHOOK_SECRET = 'whsec_restore_drill_placeholder_secret';
+// The drill's throwaway server must never inherit production Turnstile keys from
+// the container environment; otherwise test registrations get 400 (missing token).
+const DRILL_TURNSTILE_OPTIONS = Object.freeze({ enabled: false, siteKey: '', secretKey: '', protectPayment: false });
 
 function drillPaymentFetch() {
   return async (url, options = {}) => {
@@ -70,6 +73,7 @@ export async function runRestoreDrill() {
       trustProxy: false,
       cmsOptions: { url: '', token: '' },
       paymentOptions,
+      turnstileOptions: DRILL_TURNSTILE_OPTIONS,
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -125,6 +129,7 @@ export async function runRestoreDrill() {
       trustProxy: false,
       cmsOptions: { url: '', token: '' },
       paymentOptions,
+      turnstileOptions: DRILL_TURNSTILE_OPTIONS,
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     baseUrl = `http://127.0.0.1:${server.address().port}`;

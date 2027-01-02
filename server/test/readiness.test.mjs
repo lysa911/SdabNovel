@@ -155,3 +155,22 @@ test('WAL-safe backup and restore drill succeeds end-to-end', async () => {
   assert.equal(res.ok, true);
   assert(res.tableCount >= 8);
 });
+
+test('restore drill stays isolated from production Turnstile environment', async () => {
+  const keys = ['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'TURNSTILE_PROTECT_PAYMENT', 'TURNSTILE_EXPECTED_HOSTNAME'];
+  const previous = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  try {
+    process.env.TURNSTILE_SITE_KEY = '0x4AAAAAAAdrillonlysitekey';
+    process.env.TURNSTILE_SECRET_KEY = 'drill-only-secret-key';
+    process.env.TURNSTILE_PROTECT_PAYMENT = 'true';
+    process.env.TURNSTILE_EXPECTED_HOSTNAME = 'sdabnovel.com';
+    const res = await runRestoreDrill();
+    assert.equal(res.ok, true);
+    assert(res.tableCount >= 8);
+  } finally {
+    for (const k of keys) {
+      if (previous[k] === undefined) delete process.env[k];
+      else process.env[k] = previous[k];
+    }
+  }
+});
