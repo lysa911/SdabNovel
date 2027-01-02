@@ -4,7 +4,7 @@
    live now — and falls back to the precached copy when the network is slow or
    gone. Covers, icons and the self-hosted Khmer webfont are
    stale-while-revalidate: they never change under a fixed catalogue. */
-const CACHE = "sdabnovel-v316";
+const CACHE = "sdabnovel-v317";
 const SHELL = [
   "./",
   "index.html",
@@ -71,13 +71,16 @@ const EXTRA = [
   "assets/covers/essays.webp",
   "assets/covers/short-works.webp",
   "assets/covers/the-prophet.webp",
-  "assets/icons/icon-192-v2.png",
-  "assets/icons/icon-512-v2.png",
-  "assets/icons/maskable-512-v2.png",
-  "assets/icons/apple-touch-icon-v2.png",
-  "assets/icons/brand.svg",
+  "assets/icons/icon-192-v3.png",
+  "assets/icons/icon-512-v3.png",
+  "assets/icons/maskable-512-v3.png",
+  "assets/icons/apple-touch-icon-v3.png",
+  "assets/icons/favicon-v3.svg",
+  "assets/icons/favicon-32x32.png",
+  "assets/icons/favicon-16x16.png",
+  "assets/icons/favicon-48x48.png",
+  "favicon.ico",
   "assets/icons/sdab-mark.svg",
-  "assets/icons/favicon.svg",
   "assets/fonts/noto-sans-khmer-khmer-variable.woff2",
   "assets/fonts/OFL.txt"
 ];

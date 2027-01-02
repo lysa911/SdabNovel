@@ -20,7 +20,7 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const PERSON_NAME_MAX = 80;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
+const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.xml':'application/xml; charset=utf-8','.ico':'image/x-icon','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
 const COMPRESSIBLE = new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.svg','.txt']);
 const COMPRESS_MIN_BYTES = 1024;
 const COMPRESS_CACHE_MAX = 96;
@@ -58,7 +58,7 @@ function etagMatches(header,etag){
   return false;
 }
 function staticCachePolicy(rel){
-  if(/^assets\/(icons|fonts)\//i.test(rel))return 'public, max-age=604800, stale-while-revalidate=2592000';
+  if(/^assets\/(icons|fonts|social)\//i.test(rel))return 'public, max-age=604800, stale-while-revalidate=2592000';
   if(/^assets\/(covers|screenshots)\//i.test(rel))return 'public, max-age=86400, stale-while-revalidate=604800';
   if(/^i18n\/locales\//i.test(rel))return 'public, max-age=300, stale-while-revalidate=60';
   return 'no-cache';
@@ -390,7 +390,11 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     catalogSnapshot={key,raw,etag:'"catalog-'+createHash('sha1').update(raw).digest('hex')+'"',encoded:Object.create(null)};
     return catalogSnapshot;
   };
-  const csp="default-src 'self'; script-src 'self' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo=' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
+  const csp="default-src 'self'; script-src 'self' 'sha256-x3XApy81Yvkb1iFRTQUXr5fwNFPfj77JhFd1hsnjdsA=' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo=' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
+  const siteOrigin=normalizedOrigin||'https://sdabnovel.com';
+  const robotsTxt=`# SdabNovel robots.txt\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /payment/\nDisallow: /success\nDisallow: /demo.html\nDisallow: /*?\nSitemap: ${siteOrigin}/sitemap.xml\n`;
+  const publicRoutes=['/','/privacy','/terms','/support','/refund'];
+  const sitemapXml=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicRoutes.map(route=>`  <url><loc>${siteOrigin}${route==='/'?'/':route}</loc></url>`).join('\n')}\n</urlset>\n`;
   const server=createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','same-origin');
@@ -401,14 +405,30 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
       const parsedUrl=new URL(req.url,'http://localhost');
       const {pathname}=parsedUrl;
       const method=req.method;
+      if(pathname.startsWith('/api/'))res.setHeader('X-Robots-Tag','noindex, nofollow');
       if(!pathname.startsWith('/api/')){
         assert(['GET','HEAD'].includes(method),405,'Method not allowed');
         let decodedPath;
         try{decodedPath=decodeURIComponent(pathname);}catch{throw fail(400,'Invalid URL encoding');}
         const cleanPath=decodedPath.replace(/^\//,'').replace(/\/$/,'');
+        if(cleanPath==='robots.txt'){
+          res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=3600','Content-Length':Buffer.byteLength(robotsTxt)});
+          return res.end(method==='HEAD'?undefined:robotsTxt);
+        }
+        if(cleanPath==='sitemap.xml'){
+          res.writeHead(200,{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=3600','Content-Length':Buffer.byteLength(sitemapXml)});
+          return res.end(method==='HEAD'?undefined:sitemapXml);
+        }
+        const isPrivatePage=cleanPath==='payment/success'||cleanPath==='success'||cleanPath==='success.html'||cleanPath==='demo.html'||cleanPath==='demo';
+        if(isPrivatePage)res.setHeader('X-Robots-Tag','noindex, nofollow');
+        else if(parsedUrl.search)res.setHeader('X-Robots-Tag','noindex, follow');
+        if(cleanPath==='favicon.ico'){
+          const icon=safeFile(ROOT,'assets/icons/favicon.ico');assert(icon,404,'Not found');
+          return streamStatic(req,res,icon,'assets/icons/favicon.ico');
+        }
         const staticPages=new Map([['terms','terms.html'],['privacy','privacy.html'],['refund','refund.html'],['support','support.html'],['payment/success','success.html']]);
         const path=cleanPath?(staticPages.get(cleanPath)||cleanPath):'index.html';
-        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','success.html','success.js','success.css','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path)||/^assets\/fonts\/[a-z0-9_.-]+$/i.test(path)||/^i18n\/(?!.*\.\.)[a-z0-9_./-]+$/i.test(path),404,'Not found');
+        assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','success.html','success.js','success.css','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots|social)\/[a-z0-9_.-]+$/i.test(path)||/^assets\/fonts\/[a-z0-9_.-]+$/i.test(path)||/^i18n\/(?!.*\.\.)[a-z0-9_./-]+$/i.test(path),404,'Not found');
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
         return streamStatic(req,res,file,path);
       }

@@ -822,7 +822,7 @@ test('HTTP checkout routes, removed top-up routes, success page assets, and Retr
   assert.match(successHtml, /<script src="\/success\.js" defer><\/script>/);
   assert.equal(/<script\b(?![^>]*\bsrc=)/i.test(successHtml), false);
   assert.match(successHtml, /href="\/success\.css"/);
-  assert.match(successHtml, /src="\/assets\/icons\/favicon\.svg"/);
+  assert.match(successHtml, /src="\/assets\/icons\/favicon-v3\.svg"/);
   for (const path of ['/success.html', '/payment/success/', '/success.js', '/success.css']) {
     assert.equal((await guest(path)).status, 200, path);
   }

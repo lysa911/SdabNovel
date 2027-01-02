@@ -1,6 +1,6 @@
 import { createClient } from "./api-client.mjs";
 import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
-const APP_VERSION = "v316";
+const APP_VERSION = "v317";
 const backend = await createClient({ progressive: true });
 const appStorage = backend.storage;
 setStorageAdapter(appStorage);

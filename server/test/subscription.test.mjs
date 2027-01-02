@@ -795,7 +795,7 @@ test('legal/support and success pages, operator summary, and account recovery CL
   assert.match(successHtml, /Payment status/);
   assert.match(successHtml, /href="\/success\.css"/);
   assert.match(successHtml, /src="\/success\.js"/);
-  assert.match(successHtml, /href="\/assets\/icons\/favicon\.svg"/);
+  assert.match(successHtml, /href="\/assets\/icons\/favicon-v3\.svg"/);
   assert.equal(/href="success\.css"|src="success\.js"/.test(successHtml), false);
   const successJs = await fetch(`${app.url}/success.js`);
   assert.equal(successJs.status, 200);

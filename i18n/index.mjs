@@ -489,6 +489,16 @@ function applyDocumentLanguage(lang) {
     root.lang = lang;
     if (typeof root.setAttribute === 'function') root.setAttribute('lang', lang);
     root.dir = 'ltr';
+    if (typeof document.querySelectorAll === 'function') {
+      const locale = lang === 'en' ? 'en_US' : 'km_KH';
+      const alternate = lang === 'en' ? 'km_KH' : 'en_US';
+      for (const meta of document.querySelectorAll('meta[property="og:locale"]')) {
+        if (meta && typeof meta.setAttribute === 'function') meta.setAttribute('content', locale);
+      }
+      for (const meta of document.querySelectorAll('meta[property="og:locale:alternate"]')) {
+        if (meta && typeof meta.setAttribute === 'function') meta.setAttribute('content', alternate);
+      }
+    }
   } catch {}
 }
 
