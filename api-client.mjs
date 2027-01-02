@@ -37,6 +37,7 @@ export async function createClient(options={}){
   const progressive=options?.progressive===true;
   let user=null;
   let googleConfigured=false;
+  let turnstile={enabled:false,siteKey:"",protectPayment:false};
   let connected=false;
   let sessionResolved=false;
   let sessionSettled=false;
@@ -61,7 +62,7 @@ export async function createClient(options={}){
 
   const isOffline=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
   const emit=(source,extra={})=>{
-    try{window.dispatchEvent(new CustomEvent('sdab-client-state',{detail:{source,catalogState,sessionState,user,connected,googleConfigured,...extra}}));}catch{}
+    try{window.dispatchEvent(new CustomEvent('sdab-client-state',{detail:{source,catalogState,sessionState,user,connected,googleConfigured,turnstileEnabled:turnstile.enabled,turnstileProtectPayment:turnstile.protectPayment,...extra}}));}catch{}
   };
   const notify=message=>window.dispatchEvent(new CustomEvent('sdab-sync-error',{detail:message}));
   function schedule(delay=800){
@@ -163,7 +164,7 @@ export async function createClient(options={}){
 
   function loadSession({force=false,background=false}={}){
     if(sessionFlight)return sessionFlight;
-    if(sessionResolved&&!force&&!sessionError)return Promise.resolve({ok:true,session:{user,google:googleConfigured},state:sessionState,error:null});
+    if(sessionResolved&&!force&&!sessionError)return Promise.resolve({ok:true,session:{user,google:googleConfigured,turnstile:{...turnstile}},state:sessionState,error:null});
     const seq=++sessionVersion;
     const previousSession=sessionResolved;
     const keepErrorView=background&&!previousSession&&(sessionState==='error'||sessionState==='offline');
@@ -174,6 +175,12 @@ export async function createClient(options={}){
         if(seq!==sessionVersion)return {ok:false,session:null,state:sessionState,error:sessionError};
         user=session?.user||null;
         googleConfigured=session?.google===true;
+        const ts=session?.turnstile&&typeof session.turnstile==='object'?session.turnstile:null;
+        turnstile={
+          enabled:ts?.enabled===true&&typeof ts.siteKey==='string'&&ts.siteKey.length>0,
+          siteKey:ts?.enabled===true&&typeof ts.siteKey==='string'?ts.siteKey:"",
+          protectPayment:ts?.enabled===true&&ts.protectPayment===true
+        };
         connected=true;sessionResolved=true;sessionSettled=true;sessionError=null;sessionState='success';
         sessionFailureCount=0;nextSessionRetryAt=0;
         const fresh=session&&typeof session.state==='object'&&session.state?session.state:{};
@@ -188,7 +195,7 @@ export async function createClient(options={}){
         }
         pendingWrites.clear();
         emit('session');
-        return {ok:true,session:{user,google:googleConfigured},state:sessionState,error:null};
+        return {ok:true,session:{user,google:googleConfigured,turnstile:{...turnstile}},state:sessionState,error:null};
       }catch(error){
         if(seq!==sessionVersion)return {ok:false,session:null,state:sessionState,error:sessionError};
         sessionSettled=true;
@@ -227,6 +234,9 @@ export async function createClient(options={}){
     get connected(){return connected;},
     get accountAvailable(){return connected;},
     get googleConfigured(){return googleConfigured;},
+    get turnstileEnabled(){return turnstile.enabled;},
+    get turnstileSiteKey(){return turnstile.siteKey;},
+    get turnstileProtectPayment(){return turnstile.enabled&&turnstile.protectPayment;},
     get books(){return catalogBooks;},
     get catalogAvailable(){return catalogHadSuccess;},
     get catalogLoaded(){return catalogHadSuccess;},
@@ -247,8 +257,8 @@ export async function createClient(options={}){
     flush,
     loadCatalog,
     loadSession,
-    async signIn(email,password,register=false,remember=true){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password,remember:remember!==false}});},
-    async signUp({firstName='',lastName='',email='',password='',remember=true}={}){return request('/api/auth/register',{method:'POST',data:{firstName,lastName,email,password,remember:remember!==false}});},
+    async signIn(email,password,register=false,remember=true,turnstileToken=''){return request('/api/auth/'+(register?'register':'login'),{method:'POST',data:{email,password,remember:remember!==false,...(turnstileToken?{turnstileToken}:{})}});},
+    async signUp({firstName='',lastName='',email='',password='',remember=true,turnstileToken=''}={}){return request('/api/auth/register',{method:'POST',data:{firstName,lastName,email,password,remember:remember!==false,...(turnstileToken?{turnstileToken}:{})}});},
     async signOut(){await flush();await request('/api/auth/logout',{method:'POST',data:{}});closed=true;clearTimeout(timer);clearTimeout(autoRetryTimer);autoRetryTimer=null;user=null;connected=true;sessionResolved=true;sessionSettled=true;sessionState='success';values.clear();dirty.clear();pendingWrites.clear();},
     async getSubscription(){return request('/api/subscription');},
     async createSubscriptionOrder(data={}){return request('/api/subscription/orders',{method:'POST',data,timeout:70000});},

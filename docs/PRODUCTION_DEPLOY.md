@@ -39,6 +39,15 @@ KHQRPAY_WEBHOOK_SECRET=whsec_...
 
 # Staging hosts only (production defaults to production):
 # APP_ENV=staging
+
+# Cloudflare Turnstile — optional, dormant until BOTH keys are set.
+# Server-only secret; never commit or paste real values into chat/logs.
+# TURNSTILE_SITE_KEY=
+# TURNSTILE_SECRET_KEY=
+# Comma-separated allowed hostnames (defaults to the APP_ORIGIN hostname):
+# TURNSTILE_EXPECTED_HOSTNAME=sdabnovel.com,www.sdabnovel.com
+# Set false to protect only sign-in/sign-up and leave checkout without a widget:
+# TURNSTILE_PROTECT_PAYMENT=true
 ```
 
 Notes:
@@ -46,6 +55,7 @@ Notes:
 - Register the webhook URL `https://sdabnovel.com/api/payment/khqrpay/webhook` in the KHQRPay dashboard and subscribe to `payment.completed`, `payment.scanned`, `payment.expired`, `payment.failed`.
 - In KHQRPay **Store settings**, set both **Success URL** and **Failure URL** to `https://sdabnovel.com/payment/success`. KHQRPay appends `status=success|failed`, `payment_id` and `reference_id`; our `/payment/success` page accepts `reference_id` as the order id and confirms status from our backend (the redirect itself never fulfils).
 - Never commit `.env`, never pass real keys on the command line or in chat, and never expose them to the browser. The webhook secret is required for the webhook endpoint to accept events; without it the endpoint answers `400`.
+- Turnstile stays disabled and no widget script is downloaded when either key is blank. Only `TURNSTILE_SITE_KEY` is exposed to the browser (via `GET /api/session`) when both keys are configured; `TURNSTILE_SECRET_KEY` is server-only. Use Cloudflare's test keys only for local/staging testing.
 - Pricing is server-enforced at `$2.00 USD` per Monthly Pass. No coin or legacy payment env vars exist.
 
 ## 3. Deploy steps (after merge to `main` and push)
@@ -71,6 +81,7 @@ docker compose -f compose.yml -f compose.prod.yml up -d --build --remove-orphans
 docker compose -f compose.yml -f compose.prod.yml ps
 docker compose -f compose.yml -f compose.prod.yml exec app node scripts/restore-drill.mjs
 curl -fsS https://sdabnovel.com/api/health
+curl -fsS https://sdabnovel.com/api/ready
 docker compose -f compose.yml -f compose.prod.yml exec app node server/khqrpay-review.mjs summary
 ```
 
@@ -88,13 +99,95 @@ nginx -t && systemctl reload nginx
 
 Admin portal remains publicly reachable (password-protected Directus + login rate limit; no IP allow-list). The KHQRPay webhook is served at `POST /api/payment/khqrpay/webhook` through the existing `/api/` proxy. The app processes it before its own rate limiter and Origin check, and verifies the raw-body signature before JSON parsing. If Nginx `limit_req` ever throttles provider retries, add a dedicated `location = /api/payment/khqrpay/webhook` block without `limit_req` while keeping TLS and proxy headers.
 
-## 5. Cloudflare / firewall for KHQRPay webhooks
+## 5. Cloudflare proxy, DDoS/WAF, Turnstile and origin protection
 
-KHQRPay calls from varying locations with no fixed IP list. If Cloudflare is in front of `sdabnovel.com`:
+The application is ready for whole-site Cloudflare proxying and Turnstile protection. Deploying the code does **not** change DNS, WAF, firewall or Turnstile state: Turnstile stays disabled until both keys are added to `.env`, and Cloudflare proxy/edge rules require access to the Cloudflare zone (account/zone ID, scoped API token or dashboard access, and registrar nameserver control if the domain is not already on Cloudflare).
 
-1. Add a firewall rule that **skips** remaining rules for `POST /api/payment/khqrpay/webhook`, for example expression `(http.request.uri.path eq "/api/payment/khqrpay/webhook" and http.request.method eq "POST")`. The app still verifies every signature, so unsigned requests are rejected `400` even if they bypass Cloudflare rules.
-2. If the KHQRPay delivery log shows "Blocked by your firewall" (typically HTTP 403 / Cloudflare challenge), check the rule and turn off **Bot Fight Mode** — Cloudflare's free Bot Fight Mode cannot be skipped by any rule.
-3. Use **Resend** in the KHQRPay dashboard after fixing the firewall to re-deliver missed events. Webhook events may arrive twice or out of order; the app deduplicates by event ID and handles late completion.
+### 5.1 Recommended activation order
+
+Do these in order. Configure the Nginx snippet first (it is a no-op for direct visitors), then enable the proxy, then edge rules, then Turnstile keys, and only then consider origin lockdown.
+
+1. **Cloudflare zone + proxy**
+   - Zone `sdabnovel.com` active on Cloudflare (change registrar nameservers if not yet delegated; wait for active status).
+   - DNS records for `sdabnovel.com` and `www.sdabnovel.com` proxied (orange cloud) and pointing at `77.90.35.238`. Keep `admin.sdabnovel.com` DNS-only unless you have confirmed plan upload limits (Cloudflare Free/Pro caps request bodies below the 500 MB Directus upload limit), WebSocket support needs, and an admin access strategy.
+   - SSL/TLS mode **Full (strict)** (origin Let's Encrypt certificate must stay valid and auto-renewed), **Always Use HTTPS** on, minimum TLS 1.2, TLS 1.3 on.
+   - Disable **Bot Fight Mode** (free Bot Fight Mode cannot be skipped by WAF rules), **Rocket Loader** and **Auto Minify** (they can interfere with modules/inline scripts and CSP hashes).
+
+2. **Nginx real client IP recovery (before turning on the proxy)**
+   - Generate the snippet from Cloudflare's official IP lists:
+     ```bash
+     cd /opt/sdabnovel
+     node scripts/cloudflare-ips.mjs --out /etc/nginx/snippets/sdabnovel-cloudflare-realip.conf
+     ```
+     Refresh it monthly (`Cloudflare occasionally adds ranges`), or run the script locally and copy the snippet if the host lacks Node.
+   - Back up `/etc/nginx/conf.d/sdabnovel.conf`, then include the snippet **inside the `server_name sdabnovel.com;` HTTPS server block only** (see `docs/nginx-sdabnovel.conf.example`):
+     ```nginx
+     include /etc/nginx/snippets/sdabnovel-cloudflare-realip.conf;
+     ```
+     Do **not** place it globally in `/etc/nginx/conf.d/`: this host serves other sites that must keep their own client-IP handling.
+   - Validate and reload: `nginx -t && systemctl reload nginx`.
+   - The snippet trusts `CF-Connecting-IP` only from Cloudflare edge ranges (`real_ip_header CF-Connecting-IP; real_ip_recursive off;`). Keep `TRUST_PROXY=true` and the existing `X-Real-IP $remote_addr` proxy headers so the app's rate limits and Turnstile `remoteip` use the visitor IP. Verify `/var/log/nginx/access.log` shows visitor IPs rather than Cloudflare edge IPs after proxy activation.
+   - If `admin.sdabnovel.com` is later proxied too, add the same include inside its HTTPS server block as well.
+
+3. **Cache rules and app exceptions**
+   - Add a Cache Rule **Bypass cache** for `(starts_with(http.request.uri.path, "/api/") or http.request.uri.path eq "/sw.js")`. This keeps authentication, payment status, catalog/session responses and the service worker out of shared caches; account data must never be cached at the edge. Static JS/CSS/images/fonts may be cached by Cloudflare's default static rules (origin headers remain authoritative).
+   - Ensure `/api/*` responses keep `Cache-Control: no-store` (they do) and that Cloudflare does not override it.
+
+4. **WAF / DDoS rules**
+   - Create a WAF Custom Rule that **skips** remaining rules for KHQRPay webhooks:
+     - Expression: `(http.request.uri.path eq "/api/payment/khqrpay/webhook" and http.request.method eq "POST")`
+     - Action: Skip → remaining custom rules (and any managed challenge/bot rules that would challenge the provider).
+   - The app verifies the raw-body webhook signature before JSON parsing; unsigned requests get `400`, so skipping edge challenges does not weaken payment fulfilment.
+   - Never enable a challenge/Turnstile on `/api/payment/khqrpay/webhook`.
+   - Avoid **Under Attack Mode** while webhooks or Google OAuth are live unless your plan lets you exclude `/api/*` and `/api/auth/google/*`; if you must enable it, test KHQRPay delivery and Google sign-in immediately and use KHQRPay **Resend** if events were blocked.
+   - Keep Nginx `limit_req` zones (auth/API/admin) from `docs/nginx-sdabnovel.conf.example`. If Nginx throttles KHQRPay retries from Cloudflare edge IPs, add a dedicated `location = /api/payment/khqrpay/webhook` without `limit_req` (still keep TLS and proxy headers).
+   - Optional: protect `admin.sdabnovel.com` with Cloudflare Access / Zero Trust rather than exposing Directus login publicly.
+
+5. **Turnstile keys (bot protection for email auth and checkout)**
+   - In Cloudflare Dashboard → **Turnstile** → **Add widget**, create a **Managed** widget with hostnames `sdabnovel.com` (and `www.sdabnovel.com` if desired). Copy the **Site Key** and **Secret Key**. Use Cloudflare's test keys only for local/staging, never live production.
+   - Add to `/opt/sdabnovel/.env` (never commit or paste secrets into chat/logs):
+     ```dotenv
+     TURNSTILE_SITE_KEY=...
+     TURNSTILE_SECRET_KEY=...
+     TURNSTILE_EXPECTED_HOSTNAME=sdabnovel.com,www.sdabnovel.com
+     TURNSTILE_PROTECT_PAYMENT=true
+     ```
+     Then apply with `docker compose -f compose.yml -f compose.prod.yml up -d app`.
+   - Behavior when enabled:
+     - `POST /api/auth/register` requires a Turnstile token with action `signup`; `POST /api/auth/login` requires action `signin`.
+     - `POST /api/subscription/orders` requires action `checkout` when `TURNSTILE_PROTECT_PAYMENT` is not `false` (default `true`). The client shows a verification widget in the Monthly Pass sheet; it does not draw any animation over QR codes.
+     - Server verifies each token once via Cloudflare `siteverify` (5 s timeout, expected action + hostname check). Missing/invalid tokens return `400`; a siteverify outage returns `503` (fail closed). Tokens are never logged.
+     - Client loads `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` lazily only when the server reports `turnstile.enabled=true` in `GET /api/session`; when disabled, no script is requested and containers stay hidden. The CSP already permits `challenges.cloudflare.com` for script/frame/connect.
+     - Email auth and checkout reset the widget after failed attempts and after order creation so one token is never reused. Google OAuth (`/api/auth/google/*`) and the KHQRPay webhook are unchanged.
+   - Turnstile does not protect the Google OAuth redirect itself (Google owns that flow) or the KHQRPay webhook (signature-verified).
+
+6. **Origin lockdown (optional, only after proxy is verified)**
+   - Because other sites share this host, do **not** add a host-wide firewall rule restricting port 443/80 to Cloudflare IPs: it would take the other sites offline.
+   - Do **not** use a plain `allow <Cloudflare CIDR>; deny all;` inside the server block after enabling `real_ip`: Nginx evaluates access rules against the recovered visitor IP, not the Cloudflare edge IP.
+   - Preferred: **Cloudflare Authenticated Origin Pulls** (mTLS client certificate validated per server block), which is scoped to sdabnovel's TLS listener and works on a shared host. Alternatively, a per-server-block `geo $realip_remote_addr $sdab_from_cf` allowlist returning `444` for non-Cloudflare peers (keep it only in the sdabnovel server block and test with `nginx -t` + a direct request).
+   - Only tighten origin access after confirming Cloudflare proxy is serving traffic and rollback is clear.
+
+### 5.2 Verification checklist
+
+```bash
+curl -fsS https://sdabnovel.com/api/health
+curl -fsS https://sdabnovel.com/api/ready
+curl -fsS https://sdabnovel.com/api/session
+# CSP should include challenges.cloudflare.com in script-src, connect-src and frame-src:
+curl -fsSI https://sdabnovel.com/ | grep -i content-security-policy
+```
+
+- `/api/session` returns `turnstile: { enabled: false, siteKey: "", protectPayment: false }` while unconfigured; after keys are applied it returns `enabled: true` with the public site key and `protectPayment` state.
+- Browser test: sign-in, sign-up and Monthly Pass checkout show the Turnstile widget when enabled, succeed with a valid token, and show localized retry messages on failure; widget disappears/does not load when disabled.
+- Unsigned `POST /api/payment/khqrpay/webhook` returns `400` through Cloudflare (proves path is reachable and not challenged); a real provider event is still verified and fulfilled.
+- Nginx access logs show real visitor IPs (not Cloudflare edge IPs) after proxy activation.
+- Confirm account isolation: responses with `Set-Cookie`/personalized `/api/session`, `/api/state`, `/api/subscription*` are never cached at the edge.
+
+### 5.3 Rollback
+
+- **Turnstile**: blank `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` in `.env` and run `docker compose -f compose.yml -f compose.prod.yml up -d app`. The app returns to disabled behavior immediately; no zone change needed.
+- **Cloudflare proxy/WAF**: switch DNS records to DNS-only (grey cloud) and wait for TTL; restore `/etc/nginx/conf.d/sdabnovel.conf` from the timestamped backup (or remove the snippet `include`), then `nginx -t && systemctl reload nginx`.
+- **Nginx snippet refresh**: if Cloudflare changes ranges and `nginx -t` fails, restore the backup config and regenerate the snippet with `node scripts/cloudflare-ips.mjs --out ...` before reloading.
 
 For staging, register `https://<staging-domain>/api/payment/khqrpay/webhook` in the dashboard (or use a separate store/webhook endpoint) and keep `APP_ENV=staging` with a live key.
 

@@ -2,6 +2,8 @@
 # Production Nginx reference for sdabnovel.com & admin.sdabnovel.com
 # Place at /etc/nginx/conf.d/sdabnovel.conf (included inside http {}).
 # Backup the previous file, run `nginx -t`, then `systemctl reload nginx`.
+# Cloudflare proxy setup (real IP recovery, WAF, cache bypass) is documented in
+# docs/PRODUCTION_DEPLOY.md section 5.
 # ==============================================================================
 
 # Rate-limit zones (inside http {} via conf.d include).
@@ -49,6 +51,13 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/sdabnovel.com/privkey.pem;
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Cloudflare client IP recovery (only when sdabnovel.com is proxied by
+    # Cloudflare). Generate the snippet first:
+    #   node scripts/cloudflare-ips.mjs --out /etc/nginx/snippets/sdabnovel-cloudflare-realip.conf
+    # Keep it inside this server block; never place it in conf.d globally because
+    # this host serves other sites.
+    # include /etc/nginx/snippets/sdabnovel-cloudflare-realip.conf;
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;

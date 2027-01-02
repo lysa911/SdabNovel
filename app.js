@@ -1,6 +1,6 @@
 import { createClient } from "./api-client.mjs";
 import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
-const APP_VERSION = "v315";
+const APP_VERSION = "v316";
 const backend = await createClient({ progressive: true });
 const appStorage = backend.storage;
 setStorageAdapter(appStorage);
@@ -330,6 +330,7 @@ function setTheme(dark, persist = true, origin){
     metaTheme.content = THEME_BAR[dark ? "dark" : "light"];
     if (statusBarMeta) statusBarMeta.content = dark ? "black-translucent" : "default";
     if (persist) appStorage.setItem("sdabnovel-theme", dark ? "dark" : "light");
+    if (document.documentElement.dataset.sdabAuthReady === "1") syncTurnstileTheme();
   };
   if (document.startViewTransition && !reduceMotion){
     themeRoot.classList.add("theme-vt");
@@ -1845,6 +1846,315 @@ const signupSheetStrengthText = document.getElementById("signupSheetStrengthText
 const libEmail = document.getElementById("libEmail");
 const libNameEl = document.getElementById("libName");
 const libSignOut = document.getElementById("libSignOut");
+/* ---------- Cloudflare Turnstile (enabled only when the server exposes keys) ---------- */
+const TURNSTILE_SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const TURNSTILE_TARGETS = {
+  signin: { containerId: "signinTurnstile", action: "signin" },
+  authSheet: { containerId: "authSheetTurnstile", action: "signin" },
+  signup: { containerId: "signupTurnstile", action: "signup" },
+  checkout: { containerId: "passTurnstile", action: "checkout" }
+};
+const turnstileRuntime = { scriptPromise: null, lastScriptFailureAt: 0, widgets: new Map() };
+document.documentElement.dataset.sdabAuthReady = "1";
+function turnstileActive(){ return !!(backend.turnstileEnabled && backend.turnstileSiteKey); }
+function turnstileProtectedCheckout(){ return !!(turnstileActive() && backend.turnstileProtectPayment); }
+function turnstileTheme(){ return themeRoot.classList.contains("theme-dark") ? "dark" : "light"; }
+function turnstileTarget(key){ return TURNSTILE_TARGETS[key] || null; }
+function turnstileEntry(key){
+  let runtime = turnstileRuntime.widgets.get(key);
+  if (!runtime){
+    runtime = { widgetId: null, token: "", theme: "", size: "", status: "idle", error: false, pending: null, tokenWait: null, resolveToken: null, tokenTimer: 0 };
+    turnstileRuntime.widgets.set(key, runtime);
+  }
+  return runtime;
+}
+function turnstileWidgetSize(container){
+  if (!container) return "flexible";
+  const cs = window.getComputedStyle(container);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const available = Math.max(0, (container.clientWidth || 0) - padX);
+  return available > 0 && available < 300 ? "compact" : "flexible";
+}
+function loadTurnstileScript(){
+  if (window.turnstile && typeof window.turnstile.render === "function") return Promise.resolve(window.turnstile);
+  if (turnstileRuntime.scriptPromise) return turnstileRuntime.scriptPromise;
+  if (Date.now() - turnstileRuntime.lastScriptFailureAt < 3000) return Promise.reject(new Error("Turnstile unavailable"));
+  turnstileRuntime.scriptPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const script = document.createElement("script");
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (!error && window.turnstile && typeof window.turnstile.render === "function"){
+        resolve(window.turnstile);
+        return;
+      }
+      try { script.remove(); } catch {}
+      reject(error || new Error("Turnstile unavailable"));
+    };
+    const timer = setTimeout(() => finish(new Error("Turnstile load timed out")), 15000);
+    script.src = TURNSTILE_SCRIPT_SRC;
+    script.async = true;
+    script.dataset.sdabTurnstile = "1";
+    script.addEventListener("load", () => finish(), { once: true });
+    script.addEventListener("error", () => finish(new Error("Turnstile failed to load")), { once: true });
+    document.head.appendChild(script);
+  }).catch(error => {
+    turnstileRuntime.scriptPromise = null;
+    turnstileRuntime.lastScriptFailureAt = Date.now();
+    throw error;
+  });
+  return turnstileRuntime.scriptPromise;
+}
+function settleTurnstileWait(runtime, token = ""){
+  if (runtime && typeof runtime.resolveToken === "function") runtime.resolveToken(token);
+}
+function waitForTurnstileToken(key, timeoutMs = 2500){
+  const runtime = turnstileRuntime.widgets.get(key);
+  if (!runtime) return Promise.resolve("");
+  const existing = getTurnstileToken(key);
+  if (existing) return Promise.resolve(existing);
+  if (runtime.error || runtime.status === "error" || runtime.status === "expired" || runtime.status === "timeout") return Promise.resolve("");
+  if (runtime.tokenWait) return runtime.tokenWait;
+  runtime.tokenWait = new Promise(resolve => {
+    let settled = false;
+    const finish = token => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(runtime.tokenTimer);
+      runtime.tokenTimer = 0;
+      runtime.tokenWait = null;
+      runtime.resolveToken = null;
+      resolve(typeof token === "string" ? token : "");
+    };
+    runtime.resolveToken = finish;
+    runtime.tokenTimer = setTimeout(() => finish(""), timeoutMs);
+  });
+  return runtime.tokenWait;
+}
+function clearTurnstileWidget(key, { hide = false } = {}){
+  const runtime = turnstileRuntime.widgets.get(key);
+  const target = turnstileTarget(key);
+  const container = target ? document.getElementById(target.containerId) : null;
+  if (runtime) settleTurnstileWait(runtime, "");
+  if (runtime && runtime.widgetId !== null && window.turnstile && typeof window.turnstile.remove === "function"){
+    try { window.turnstile.remove(runtime.widgetId); } catch {}
+  }
+  if (runtime){
+    runtime.widgetId = null;
+    runtime.token = "";
+    runtime.theme = "";
+    runtime.size = "";
+    runtime.status = "idle";
+    runtime.error = false;
+  }
+  if (container){
+    container.replaceChildren();
+    container.classList.remove("is-loading", "is-compact");
+    if (hide) container.hidden = true;
+  }
+}
+function resetTurnstileWidget(key){
+  const runtime = turnstileRuntime.widgets.get(key);
+  if (!runtime) return;
+  settleTurnstileWait(runtime, "");
+  runtime.token = "";
+  runtime.error = false;
+  if (runtime.widgetId !== null){
+    runtime.status = "idle";
+    if (window.turnstile && typeof window.turnstile.reset === "function"){
+      try { window.turnstile.reset(runtime.widgetId); } catch {}
+    }
+  }
+}
+function getTurnstileToken(key){
+  const runtime = turnstileRuntime.widgets.get(key);
+  if (!runtime) return "";
+  if (runtime.widgetId !== null && window.turnstile && typeof window.turnstile.getResponse === "function"){
+    try {
+      const fresh = window.turnstile.getResponse(runtime.widgetId);
+      runtime.token = typeof fresh === "string" ? fresh : "";
+    } catch {}
+  }
+  return runtime.token || "";
+}
+async function ensureTurnstileWidget(key, { reset = false } = {}){
+  const target = turnstileTarget(key);
+  if (!target) return false;
+  const container = document.getElementById(target.containerId);
+  if (!container) return false;
+  if (!turnstileActive()){
+    clearTurnstileWidget(key, { hide: true });
+    return false;
+  }
+  const runtime = turnstileEntry(key);
+  if (runtime.pending){
+    try { await runtime.pending; } catch {}
+    if (!turnstileActive()) return false;
+    return ensureTurnstileWidget(key, { reset });
+  }
+  const theme = turnstileTheme();
+  container.hidden = false;
+  const currentSize = turnstileWidgetSize(container);
+  if (runtime.widgetId !== null && runtime.theme === theme && runtime.size === currentSize && window.turnstile){
+    container.classList.remove("is-loading", "is-compact");
+    if (reset) resetTurnstileWidget(key);
+    return true;
+  }
+  if (runtime.widgetId !== null){
+    clearTurnstileWidget(key);
+    container.hidden = false;
+  }
+  const run = async () => {
+    container.hidden = false;
+    let renderSize = turnstileWidgetSize(container);
+    container.classList.add("is-loading");
+    container.classList.toggle("is-compact", renderSize === "compact");
+    let ts = null;
+    try { ts = await loadTurnstileScript(); }
+    catch{
+      runtime.status = "error";
+      runtime.error = true;
+      runtime.token = "";
+      settleTurnstileWait(runtime, "");
+      container.classList.remove("is-loading", "is-compact");
+      container.hidden = true;
+      return false;
+    }
+    if (!turnstileActive()){
+      clearTurnstileWidget(key, { hide: true });
+      return false;
+    }
+    const renderTheme = turnstileTheme();
+    renderSize = turnstileWidgetSize(container);
+    container.classList.toggle("is-compact", renderSize === "compact");
+    if (runtime.widgetId !== null && runtime.theme === renderTheme && runtime.size === renderSize){
+      container.classList.remove("is-loading", "is-compact");
+      return true;
+    }
+    if (runtime.widgetId !== null) clearTurnstileWidget(key);
+    container.hidden = false;
+    container.replaceChildren();
+    runtime.token = "";
+    runtime.status = "loading";
+    runtime.error = false;
+    runtime.theme = renderTheme;
+    runtime.size = renderSize;
+    try {
+      const widgetId = ts.render(container, {
+        sitekey: backend.turnstileSiteKey,
+        action: target.action,
+        theme: renderTheme,
+        size: renderSize,
+        appearance: "always",
+        retry: "auto",
+        "retry-interval": 8000,
+        callback: token => {
+          if (turnstileRuntime.widgets.get(key) !== runtime) return;
+          runtime.token = typeof token === "string" ? token : "";
+          runtime.status = runtime.token ? "ready" : "idle";
+          runtime.error = false;
+          container.classList.remove("is-loading");
+          settleTurnstileWait(runtime, runtime.token);
+        },
+        "expired-callback": () => {
+          if (turnstileRuntime.widgets.get(key) !== runtime) return;
+          runtime.token = "";
+          runtime.status = "expired";
+          settleTurnstileWait(runtime, "");
+        },
+        "timeout-callback": () => {
+          if (turnstileRuntime.widgets.get(key) !== runtime) return;
+          runtime.token = "";
+          runtime.status = "timeout";
+          settleTurnstileWait(runtime, "");
+        },
+        "error-callback": () => {
+          if (turnstileRuntime.widgets.get(key) !== runtime) return;
+          runtime.token = "";
+          runtime.status = "error";
+          runtime.error = true;
+          settleTurnstileWait(runtime, "");
+          return true;
+        },
+        "unsupported-callback": () => {
+          if (turnstileRuntime.widgets.get(key) !== runtime) return;
+          runtime.token = "";
+          runtime.status = "error";
+          runtime.error = true;
+          settleTurnstileWait(runtime, "");
+        }
+      });
+      if (typeof widgetId !== "string" && typeof widgetId !== "number"){
+        throw new Error("Turnstile widget did not render");
+      }
+      runtime.widgetId = widgetId;
+      container.classList.remove("is-loading", "is-compact");
+      return true;
+    } catch {
+      runtime.widgetId = null;
+      runtime.size = "";
+      runtime.status = "error";
+      runtime.error = true;
+      runtime.token = "";
+      settleTurnstileWait(runtime, "");
+      container.replaceChildren();
+      container.classList.remove("is-loading", "is-compact");
+      container.hidden = true;
+      return false;
+    }
+  };
+  runtime.pending = run();
+  try { return await runtime.pending; }
+  finally { runtime.pending = null; }
+}
+async function prepareTurnstileWidget(key, opts = {}){
+  const { wait = false } = opts || {};
+  try {
+    const ready = await ensureTurnstileWidget(key, opts);
+    if (!ready) return "";
+  } catch { return ""; }
+  const token = getTurnstileToken(key);
+  if (token || !wait) return token;
+  return waitForTurnstileToken(key);
+}
+let turnstileResizeRaf = 0;
+window.addEventListener("resize", () => {
+  if (!turnstileActive() || turnstileResizeRaf) return;
+  turnstileResizeRaf = requestAnimationFrame(() => {
+    turnstileResizeRaf = 0;
+    if (!turnstileActive()) return;
+    for (const key of [...turnstileRuntime.widgets.keys()]){
+      const target = turnstileTarget(key);
+      const container = target ? document.getElementById(target.containerId) : null;
+      if (!container || container.hidden) continue;
+      const runtime = turnstileRuntime.widgets.get(key);
+      if (runtime && runtime.widgetId !== null && runtime.size && runtime.size !== turnstileWidgetSize(container)){
+        void ensureTurnstileWidget(key, { reset: true }).catch(() => {});
+      }
+    }
+  });
+}, { passive: true });
+function turnstileMissingDetail(key){
+  const runtime = turnstileRuntime.widgets.get(key);
+  if (!runtime || runtime.error || runtime.status === "error"){
+    return { key: "auth.captchaUnavailable", fallback: "Verification is temporarily unavailable. Please try again." };
+  }
+  return { key: "auth.captchaRequired", fallback: "Complete the verification check and try again." };
+}
+function syncTurnstileTheme(){
+  if (!turnstileActive()) return;
+  for (const key of [...turnstileRuntime.widgets.keys()]){
+    const target = turnstileTarget(key);
+    const container = target ? document.getElementById(target.containerId) : null;
+    if (!container || container.hidden) continue;
+    const runtime = turnstileRuntime.widgets.get(key);
+    if (runtime && runtime.widgetId !== null && runtime.theme && runtime.theme !== turnstileTheme()){
+      void ensureTurnstileWidget(key, { reset: true }).catch(() => {});
+    }
+  }
+}
 const AUTH_PENDING_KEY = "sdabnovel-pending-play";
 const AUTH_PENDING_TTL = 5 * 60 * 1000;
 const GOOGLE_MODE_KEY = "sdabnovel-google-mode";
@@ -1874,6 +2184,7 @@ function paintProfileGate(opts){
     profileRecoveryRetry.disabled = profileRetryBusy;
   }
   if (profileSignin) profileSignin.hidden = on || !resolved;
+  if (!on && resolved && currentView === "profile") void prepareTurnstileWidget("signin");
   if (profileAccount) profileAccount.hidden = !on;
   if (on){
     const acc = readAccount();
@@ -1955,6 +2266,9 @@ function authErrorDetail(error){
   if (/invalid name/i.test(raw)) return { key: "auth.nameTooLong", fallback: "Name must be 80 characters or fewer." };
   if (/12\s*[–-]\s*128|enter an email/i.test(raw)) return { key: "auth.validation", fallback: "Enter an email and a password of 12–128 characters" };
   if (/too many/i.test(raw)) return { key: "errors.tooMany", fallback: "Too many requests. Try again later." };
+  if (/verification service unavailable/i.test(raw)) return { key: "auth.captchaUnavailable", fallback: "Verification is temporarily unavailable. Please try again." };
+  if (/verification required/i.test(raw)) return { key: "auth.captchaRequired", fallback: "Complete the verification check and try again." };
+  if (/verification failed/i.test(raw)) return { key: "auth.captchaFailed", fallback: "Verification failed. Please try again." };
   if (/unavailable|network|failed to fetch/i.test(raw)) return { key: "auth.serviceUnavailable", fallback: "The account service is unavailable. Please reconnect and reload." };
   return { key: "errors.generic", fallback: "Something went wrong. Please try again." };
 }
@@ -2075,7 +2389,7 @@ function validatePasswordLength(password, errorEl, passwordEl){
 function setAuthControlsDisabled(controls, disabled){
   controls.forEach(el => { if (el) el.disabled = disabled; });
 }
-function initSigninForm({ form, emailEl, passwordEl, rememberEl, errorEl, modal, googleBtn }){
+function initSigninForm({ form, emailEl, passwordEl, rememberEl, errorEl, modal, googleBtn, turnstileKey }){
   if (!form) return;
   form.addEventListener("submit", async e => {
     e.preventDefault();
@@ -2087,7 +2401,7 @@ function initSigninForm({ form, emailEl, passwordEl, rememberEl, errorEl, modal,
     if (!validatePasswordLength(password, errorEl, passwordEl)) return;
     const remember = rememberEl ? rememberEl.checked : authRememberChoice;
     authRememberChoice = remember;
-    const controls = [...form.querySelectorAll("button, input"), googleBtn].filter(Boolean);
+    const controls = [...form.querySelectorAll("button, input"), googleBtn].filter(el => el && !(el.closest && el.closest(".auth-turnstile")));
     const submitBtn = form.querySelector('button[type="submit"]');
     const setBusy = busy => {
       form.__busy = busy;
@@ -2103,10 +2417,21 @@ function initSigninForm({ form, emailEl, passwordEl, rememberEl, errorEl, modal,
         setBusy(false);
         return;
       }
-      await backend.signIn(email, password, false, remember);
+      let turnstileToken = "";
+      if (turnstileActive()){
+        turnstileToken = await prepareTurnstileWidget(turnstileKey, { wait: true });
+        if (!turnstileToken){
+          const detail = turnstileMissingDetail(turnstileKey);
+          showAuthError(errorEl, detail.key, undefined, detail.fallback);
+          setBusy(false);
+          return;
+        }
+      }
+      await backend.signIn(email, password, false, remember, turnstileToken);
       if (modal && pendingPlayIntent) savePendingPlay(pendingPlayIntent);
       location.reload();
     } catch (error) {
+      if (turnstileActive()) resetTurnstileWidget(turnstileKey);
       const detail = authErrorDetail(error);
       showAuthError(errorEl, detail.key, undefined, detail.fallback);
       setBusy(false);
@@ -2132,7 +2457,7 @@ function initSignupForm(){
     }
     if (!validateSigninEmail(email, signupSheetError, signupEmail)) return;
     if (!validatePasswordLength(password, signupSheetError, signupPassword)) return;
-    const controls = [...signupForm.querySelectorAll("button, input"), signupSheetGoogle].filter(Boolean);
+    const controls = [...signupForm.querySelectorAll("button, input"), signupSheetGoogle].filter(el => el && !(el.closest && el.closest(".auth-turnstile")));
     const submitBtn = signupForm.querySelector('button[type="submit"]');
     const setBusy = busy => {
       signupForm.__busy = busy;
@@ -2148,10 +2473,21 @@ function initSignupForm(){
         setBusy(false);
         return;
       }
-      await backend.signUp({ firstName, lastName, email, password, remember: authRememberChoice });
+      let turnstileToken = "";
+      if (turnstileActive()){
+        turnstileToken = await prepareTurnstileWidget("signup", { wait: true });
+        if (!turnstileToken){
+          const detail = turnstileMissingDetail("signup");
+          showAuthError(signupSheetError, detail.key, undefined, detail.fallback);
+          setBusy(false);
+          return;
+        }
+      }
+      await backend.signUp({ firstName, lastName, email, password, remember: authRememberChoice, turnstileToken });
       if (pendingPlayIntent) savePendingPlay(pendingPlayIntent);
       location.reload();
     } catch (error) {
+      if (turnstileActive()) resetTurnstileWidget("signup");
       const detail = authErrorDetail(error);
       showAuthError(signupSheetError, detail.key, undefined, detail.fallback);
       setBusy(false);
@@ -2223,6 +2559,7 @@ function openAuthSheet(opener, intent, opts = {}){
   paintAuthNotes();
   openSheet(authSheet, authModalOpener || (opener instanceof HTMLElement ? opener : null));
   authSwitchGuard = false;
+  if (turnstileActive()) void prepareTurnstileWidget("authSheet", { reset: true });
   requestAnimationFrame(() => { if (authSheetEmail) authSheetEmail.focus({ preventScroll: true }); });
 }
 function openSignupSheet(opener, opts = {}){
@@ -2250,6 +2587,7 @@ function openSignupSheet(opener, opts = {}){
   paintSignupStrength();
   openSheet(signupSheet, authModalOpener || (opener instanceof HTMLElement ? opener : null));
   authSwitchGuard = false;
+  if (turnstileActive()) void prepareTurnstileWidget("signup", { reset: true });
   requestAnimationFrame(() => {
     if (signupFirstName) signupFirstName.focus({ preventScroll: true });
     else if (signupEmail) signupEmail.focus({ preventScroll: true });
@@ -2265,6 +2603,11 @@ function dismissAuthDialog(dialog){
 function closeAuthSheet(){ dismissAuthDialog(authSheet); }
 function onAuthDialogClosed(){
   if (authSwitchGuard || authDialogOpen()) return;
+  for (const key of ["authSheet", "signup"]){
+    const target = turnstileTarget(key);
+    const container = target ? document.getElementById(target.containerId) : null;
+    if (container) container.hidden = true;
+  }
   pendingPlayIntent = null;
   authIntentSlug = null;
   authModalOpener = null;
@@ -2373,7 +2716,7 @@ async function signOutProfile(){
   catch(error){showToast(T("auth.signOutFailed", { message: error.message }, "Could not sign out: " + error.message));libSignOut.disabled=false;}
 }
 if (signinForm){
-  initSigninForm({ form: signinForm, emailEl: signinEmail, passwordEl: signinPassword, rememberEl: signinRemember, errorEl: signinError, modal: false, googleBtn: signinGoogle });
+  initSigninForm({ form: signinForm, emailEl: signinEmail, passwordEl: signinPassword, rememberEl: signinRemember, errorEl: signinError, modal: false, googleBtn: signinGoogle, turnstileKey: "signin" });
   libSignOut?.addEventListener("click", signOutProfile);
   paintProfileGate();
 }
@@ -2386,7 +2729,7 @@ profileRecoveryRetry?.addEventListener("click", async () => {
   syncClientState("session-retry");
 });
 if (authSheetForm){
-  initSigninForm({ form: authSheetForm, emailEl: authSheetEmail, passwordEl: authSheetPassword, rememberEl: authSheetRemember, errorEl: authSheetError, modal: true, googleBtn: authSheetGoogle });
+  initSigninForm({ form: authSheetForm, emailEl: authSheetEmail, passwordEl: authSheetPassword, rememberEl: authSheetRemember, errorEl: authSheetError, modal: true, googleBtn: authSheetGoogle, turnstileKey: "authSheet" });
   authSheetClose?.addEventListener("click", () => dismissAuthDialog(authSheet));
   authSheet.addEventListener("cancel", e => { e.preventDefault(); dismissAuthDialog(authSheet); });
   authSheet.addEventListener("click", e => { if (e.target === authSheet) dismissAuthDialog(authSheet); });
@@ -7516,6 +7859,7 @@ const passSheet=document.getElementById("passSheet");
 const passClose=document.getElementById("passClose");
 const passLiveStatus=document.getElementById("passLiveStatus");
 const passBody=document.getElementById("passBody");
+const passTurnstile=document.getElementById("passTurnstile");
 const passFooter=document.getElementById("passFooter");
 const khqrSheet=document.getElementById("khqrSheet");
 const khqrClose=document.getElementById("khqrClose");
@@ -7526,6 +7870,9 @@ const tocPassBanner=document.getElementById("tocPassBanner");
 let subscriptionData=null,passRequestSeq=0;
 const passState={
   orderBusy:false,
+  verifyBusy:false,
+  checkoutLock:false,
+  resetTurnstile:false,
   error:"",
   lastRenderKey:"",
   openSections:{terms:false,refund:false}
@@ -7901,6 +8248,13 @@ function refreshOpenContentPassUI(){
     renderReader();
   }
 }
+function passCheckoutErrorText(error){
+  const raw=error&&error.message?String(error.message):"";
+  if(/verification service unavailable/i.test(raw))return T("auth.captchaUnavailable",undefined,"Verification is temporarily unavailable. Please try again.");
+  if(/payment verification required|verification required/i.test(raw))return T("auth.captchaRequired",undefined,"Complete the verification check and try again.");
+  if(/payment verification failed|verification failed/i.test(raw))return T("auth.captchaFailed",undefined,"Verification failed. Please try again.");
+  return raw||T("pass.checkoutStartFailed",undefined,"Could not start secure checkout. No payment was taken.");
+}
 function renderPassDialog(opts={}){
   if(!passSheet||!passBody||!passFooter)return;
   const plan=getPassPlan();
@@ -7910,9 +8264,19 @@ function renderPassDialog(opts={}){
   const eligibleBooks=getEligibleBooks();
   const summary=getEligibilitySummary();
   const pendingOrder=getLatestPendingPassOrder();
-  const key=["plan",plan.amountCents,plan.priceUsd,plan.currency,backend.user?backend.user.id:"guest",paymentMode,sub.status,sub.expiresAt||0,eligibleBooks.length,summary?.summaryText||"",pendingOrder?.id||"",passState.orderBusy?1:0,passState.error,getLanguage()].join("|");
+  const key=["plan",plan.amountCents,plan.priceUsd,plan.currency,backend.user?backend.user.id:"guest",paymentMode,sub.status,sub.expiresAt||0,eligibleBooks.length,summary?.summaryText||"",pendingOrder?.id||"",passState.orderBusy?1:0,passState.verifyBusy?1:0,passState.error,getLanguage()].join("|");
   if(key===passState.lastRenderKey&&!opts.force)return;
   passState.lastRenderKey=key;
+  const protectCheckout=!!(backend.user&&paymentsEnabled&&turnstileProtectedCheckout());
+  if(protectCheckout){
+    const shouldReset=passState.resetTurnstile;
+    passState.resetTurnstile=false;
+    void prepareTurnstileWidget("checkout",{reset:shouldReset});
+  }else if(turnstileRuntime.widgets.has("checkout")){
+    clearTurnstileWidget("checkout",{hide:true});
+  }else if(passTurnstile){
+    passTurnstile.hidden=true;
+  }
   const prevScroll=passBody.scrollTop;
   const heading=passHeading(plan);
   const priceShort=passPriceShort(plan);
@@ -8106,10 +8470,12 @@ function renderPassDialog(opts={}){
     actions.append(disabledBtn,muted);
   }else{
     const payBtn=document.createElement("button");payBtn.type="button";payBtn.className="pass-primary-btn pass-cta";
-    payBtn.disabled=passState.orderBusy;
-    if(passState.orderBusy){
+    payBtn.disabled=passState.orderBusy||passState.verifyBusy;
+    if(passState.orderBusy||passState.verifyBusy){
+      payBtn.setAttribute("aria-busy","true");
       const spinner=document.createElement("span");spinner.className="pass-spinner";spinner.setAttribute("aria-hidden","true");
-      const label=document.createElement("span");label.textContent=T("pass.khqr.creating",undefined,"Creating secure QR…");
+      const label=document.createElement("span");
+      label.textContent=passState.orderBusy?T("pass.khqr.creating",undefined,"Creating secure QR…"):T("pass.verifying",undefined,"Verifying…");
       payBtn.append(spinner,label);
     }else{
       payBtn.textContent=(sub.active||sub.status==="expired"||sub.status==="revoked")?T("pass.renewPass",undefined,"Renew pass"):T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
@@ -8169,12 +8535,36 @@ async function startPassCheckout(opts={}){
   const opener=opts&&opts.opener instanceof HTMLElement
     ?opts.opener
     :(document.activeElement instanceof HTMLElement?document.activeElement:null);
-  if(!backend.user||passState.orderBusy)return;
-  passState.orderBusy=true;
-  passState.error="";
-  renderPassDialog({force:true,moveFocus:false});
+  if(!backend.user||passState.orderBusy||passState.verifyBusy||passState.checkoutLock)return;
+  passState.checkoutLock=true;
   try{
-    const res=await backend.createSubscriptionOrder();
+    let turnstileToken="";
+    passState.error="";
+    if(turnstileProtectedCheckout()){
+      turnstileToken=getTurnstileToken("checkout");
+      if(!turnstileToken){
+        passState.verifyBusy=true;
+        renderPassDialog({force:true,moveFocus:false});
+        turnstileToken=await prepareTurnstileWidget("checkout",{wait:true});
+        passState.verifyBusy=false;
+        if(!turnstileToken){
+          const detail=turnstileMissingDetail("checkout");
+          passState.error=T(detail.key,undefined,detail.fallback);
+          renderPassDialog({force:true,moveFocus:true});
+          return;
+        }
+      }
+    }
+    passState.orderBusy=true;
+    renderPassDialog({force:true,moveFocus:false});
+    let res;
+    try{
+      res=await backend.createSubscriptionOrder(turnstileToken?{turnstileToken}:{});
+    }catch(error){
+      if(turnstileProtectedCheckout())resetTurnstileWidget("checkout");
+      throw error;
+    }
+    if(turnstileProtectedCheckout())resetTurnstileWidget("checkout");
     const orderId=res.orderId||res.id;
     if(!orderId)throw new Error(T("pass.orderNotCreated",undefined,"Checkout order was not created."));
     passState.orderBusy=false;
@@ -8196,8 +8586,11 @@ async function startPassCheckout(opts={}){
     openKhqrDialog(order,{opener:liveOpener,phase:"unavailable"});
   }catch(error){
     passState.orderBusy=false;
-    passState.error=error.message||T("pass.checkoutStartFailed",undefined,"Could not start secure checkout. No payment was taken.");
+    passState.verifyBusy=false;
+    passState.error=passCheckoutErrorText(error);
     renderPassDialog({force:true,moveFocus:true});
+  }finally{
+    passState.checkoutLock=false;
   }
 }
 
@@ -8696,13 +9089,33 @@ function closeKhqrDialog({paid=false}={}){
   if(paid&&passSheet?.open)animateClose(passSheet);
 }
 async function regenerateKhqr(){
-  if(!backend.user||khqrState.actionBusy||!khqrActive())return;
+  if(!backend.user||khqrState.actionBusy||!khqrActive()||passState.checkoutLock)return;
+  passState.checkoutLock=true;
   khqrState.actionBusy=true;
   khqrState.error="";
   clearTimeout(khqrState.pollTimer);khqrState.pollTimer=0;
   renderKhqrDialog({force:true});
   try{
-    const res=await backend.createSubscriptionOrder();
+    let turnstileToken="";
+    if(turnstileProtectedCheckout()){
+      turnstileToken=await prepareTurnstileWidget("checkout",{wait:true});
+      if(!turnstileToken){
+        const detail=turnstileMissingDetail("checkout");
+        khqrState.actionBusy=false;
+        passState.resetTurnstile=true;
+        passState.error=T(detail.key,undefined,detail.fallback);
+        closeKhqrDialog();
+        return;
+      }
+    }
+    let res;
+    try{
+      res=await backend.createSubscriptionOrder(turnstileToken?{turnstileToken}:{});
+    }catch(error){
+      if(turnstileProtectedCheckout())resetTurnstileWidget("checkout");
+      throw error;
+    }
+    if(turnstileProtectedCheckout())resetTurnstileWidget("checkout");
     const orderId=res.orderId||res.id;
     if(!orderId)throw new Error(T("pass.orderNotCreated",undefined,"Checkout order was not created."));
     const next={...res,id:res.id||orderId,orderId};
@@ -8729,9 +9142,11 @@ async function regenerateKhqr(){
       announceKhqr(khqrTitleFor("confirming"));
       scheduleKhqrPoll(4000);
     }else{
-      khqrState.error=error.message||T("pass.checkoutStartFailed",undefined,"Could not start secure checkout. No payment was taken.");
+      khqrState.error=passCheckoutErrorText(error);
       renderKhqrDialog({force:true});
     }
+  }finally{
+    passState.checkoutLock=false;
   }
 }
 function loadKhqrImage(src){
@@ -8821,7 +9236,11 @@ function resumePendingCheckout(order,opener){
 }
 
 function openPassDialog({opener}={}){
-  passState.orderBusy=false;
+  if(!passState.checkoutLock){
+    passState.orderBusy=false;
+    passState.verifyBusy=false;
+    passState.resetTurnstile=true;
+  }
   passState.error="";
   passState.lastRenderKey="";
   passState.openSections={terms:false,refund:false};
@@ -9163,6 +9582,10 @@ function syncClientState(source = "event"){
     }
   }
   paintProfileGate();
+  if (turnstileActive()){
+    if (authSheet && authSheet.open) void prepareTurnstileWidget("authSheet");
+    if (signupSheet && signupSheet.open) void prepareTurnstileWidget("signup");
+  }
   paintLibUser();
   paintProfilePass();
   paintAuthNotes();

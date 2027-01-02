@@ -245,6 +245,7 @@
             </label>
             <a class="auth-forgot" id="signinForgot" href="/support" data-auth-forgot data-i18n="auth.forgotPassword">Forgot password?</a>
           </div>
+          <div class="auth-turnstile" id="signinTurnstile" hidden></div>
           <p class="signin-error auth-error" id="signinError" role="alert" hidden></p>
           <button class="signin-submit auth-submit" id="signinSubmit" type="submit" data-i18n="auth.signIn">Sign in</button>
           <p class="auth-switch"><span data-i18n="auth.noAccount">Don't have an account?</span> <button class="auth-switch-link" id="registerSubmit" type="button" data-i18n="auth.createAccount">Create account</button></p>
@@ -382,6 +383,7 @@
       </div>
     </div>
     <div class="pass-body" id="passBody"></div>
+    <div class="pass-turnstile" id="passTurnstile" hidden></div>
     <div class="pass-footer" id="passFooter"></div>
     <p class="pass-live-status sr-only" id="passLiveStatus" role="status" aria-live="polite"></p>
   </div>
@@ -448,6 +450,7 @@
         </label>
         <a class="auth-forgot" id="authSheetForgot" href="/support" data-auth-forgot data-i18n="auth.forgotPassword">Forgot password?</a>
       </div>
+      <div class="auth-turnstile" id="authSheetTurnstile" hidden></div>
       <p class="signin-error auth-error" id="authSheetError" role="alert" hidden></p>
       <button class="signin-submit auth-submit" id="authSheetSubmit" type="submit" data-i18n="auth.signIn">Sign in</button>
       <p class="auth-switch"><span data-i18n="auth.noAccount">Don't have an account?</span> <button class="auth-switch-link" id="authSheetRegister" type="button" data-i18n="auth.createAccount">Create account</button></p>
@@ -511,6 +514,7 @@
           <span class="auth-strength-text" id="signupSheetStrengthText" aria-live="polite" hidden></span>
         </div>
       </div>
+      <div class="auth-turnstile" id="signupTurnstile" hidden></div>
       <p class="signin-error auth-error" id="signupSheetError" role="alert" hidden></p>
       <button class="signin-submit auth-submit" id="signupSheetSubmit" type="submit" data-i18n="auth.createAccount">Create account</button>
       <p class="auth-switch"><span data-i18n="auth.haveAccount">Already have an account?</span> <button class="auth-switch-link" id="signupSheetSignin" type="button" data-i18n="auth.signIn">Sign in</button></p>

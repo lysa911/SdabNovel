@@ -8728,6 +8728,7 @@ body.view-home .home-search:hover{ background: transparent; }
   z-index: 1;
   inline-size: 100%;
   max-inline-size: 400px;
+  min-inline-size: 0;
   margin-inline: auto;
   padding: 24px 22px 22px;
   border-radius: 20px;
@@ -9235,6 +9236,28 @@ body.view-home .home-search:hover{ background: transparent; }
   .auth-name-row{ gap: 8px; }
   .auth-input{ padding-inline: 11px; }
 }
+/* Cloudflare Turnstile containers: hidden unless the server enables verification. */
+.auth-turnstile,
+.pass-turnstile{
+  display: flex;
+  justify-content: center;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.auth-turnstile{ margin: 12px 0 2px; }
+.pass-turnstile{
+  flex: 0 0 auto;
+  padding: 10px 24px 2px;
+  background: var(--pass-bg);
+}
+.auth-turnstile[hidden],
+.pass-turnstile[hidden]{ display: none; }
+.auth-turnstile.is-loading,
+.pass-turnstile.is-loading{ min-block-size: 65px; }
+.auth-turnstile.is-loading.is-compact,
+.pass-turnstile.is-loading.is-compact{ min-block-size: 140px; }
+.auth-turnstile iframe,
+.pass-turnstile iframe{ max-inline-size: 100%; }
 .prof-account{
   display: flex;
   align-items: center;

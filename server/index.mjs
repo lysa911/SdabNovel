@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { createCMS } from './directus.mjs';
 import { createWallet } from './wallet.mjs';
+import { createTurnstile } from './turnstile.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const derive = promisify(scrypt);
@@ -193,7 +194,7 @@ function body(req,limit=1024*1024) {
   });
 }
 
-export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},paymentOptions={},googleOptions={}}={}) {
+export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},paymentOptions={},googleOptions={},turnstileOptions={}}={}) {
   let normalizedOrigin=null;
   if(origin){
     const u=new URL(origin);
@@ -210,6 +211,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
   const googleAuthEndpoint=googleOptions.authEndpoint||GOOGLE_AUTH_URL;
   const googleTokenEndpoint=googleOptions.tokenEndpoint||GOOGLE_TOKEN_URL;
   const googleUserinfoEndpoint=googleOptions.userinfoEndpoint||GOOGLE_USERINFO_URL;
+  const turnstile=createTurnstile({...turnstileOptions,originHostname:normalizedOrigin?new URL(normalizedOrigin).hostname:''});
   const local=loadCatalog(mediaDir);
   const cms=createCMS(cmsOptions);
   if(dbPath!==':memory:')mkdirSync(dirname(resolve(dbPath)),{recursive:true,mode:0o700});
@@ -293,6 +295,14 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     const expected=normalizedOrigin||scheme+'://'+req.headers.host;
     // Browser mutations need same-origin. Non-browser clients must also send Origin.
     assert(provided===expected && req.headers['sec-fetch-site']!=='cross-site',403,'Invalid request origin');
+  };
+  const verifyTurnstile=async(req,token,action,scope='auth')=>{
+    if(!turnstile.enabled)return;
+    const result=await turnstile.verify(token,{action,remoteIp:clientIp(req)});
+    if(result.ok)return;
+    if(result.reason==='unavailable')throw fail(503,'Verification service unavailable. Please try again.');
+    if(result.reason==='missing')throw fail(400,scope==='payment'?'Payment verification required':'Verification required');
+    throw fail(400,scope==='payment'?'Payment verification failed. Please try again.':'Verification failed. Please try again.');
   };
   const comments=(slug)=>slug
     ? db.prepare("SELECT c.id,c.slug,c.text AS t,c.created AS at,COALESCE(NULLIF(s.value,''),'Reader') AS n FROM comments c LEFT JOIN user_state s ON c.user_id=s.user_id AND s.key='sdabnovel-name' WHERE c.slug=? ORDER BY c.created DESC LIMIT 100").all(slug)
@@ -380,7 +390,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     catalogSnapshot={key,raw,etag:'"catalog-'+createHash('sha1').update(raw).digest('hex')+'"',encoded:Object.create(null)};
     return catalogSnapshot;
   };
-  const csp="default-src 'self'; script-src 'self' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
+  const csp="default-src 'self'; script-src 'self' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo=' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
   const server=createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','same-origin');
@@ -538,7 +548,8 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
       }
       if(pathname==='/api/subscription/orders'&&method==='POST'){
         const user=requireUser(req);limiter('sub-order:'+user.id,10,60000);
-        const data=req.headers['content-type']?await body(req,1024):{};
+        const data=req.headers['content-type']?await body(req,4096):{};
+        if(turnstile.enabled&&turnstile.protectPayment)await verifyTurnstile(req,data.turnstileToken,'checkout','payment');
         const result=await wallet.createSubscriptionOrderResult(user.id,{planId:data.planId,orderId:data.orderId});
         return send(res,result.statusCode||201,result.payload);
       }
@@ -635,21 +646,23 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         return res.end(method==='HEAD'?undefined:body);
       }
       if(pathname==='/api/session'&&['GET','POST'].includes(method)){
-        const user=getUser(req);return send(res,200,{user,state:user?state(user.id):{},google:googleConfigured});
+        const user=getUser(req);return send(res,200,{user,state:user?state(user.id):{},google:googleConfigured,turnstile:turnstile.publicConfig()});
       }
       if(['/api/auth/register','/api/auth/login'].includes(pathname)&&method==='POST'){
         const ip=clientIp(req);limiter('auth-ip:'+ip,30,15*60000);
-        const {email:raw,password,remember,firstName:rawFirst,lastName:rawLast}=await body(req,8192);
+        const {email:raw,password,remember,firstName:rawFirst,lastName:rawLast,turnstileToken}=await body(req,8192);
         const email=typeof raw==='string'?raw.trim().toLowerCase():'';
         assert(email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&typeof password==='string'&&password.length<=128&&password.length>=12,400,'Enter an email and a password of 12–128 characters');
         limiter('auth-email:'+email,10,15*60000);
         if(pathname.endsWith('register')){
           const firstName=parsePersonName(rawFirst),lastName=parsePersonName(rawLast);
+          await verifyTurnstile(req,turnstileToken,'signup');
           assert(!db.prepare('SELECT id FROM users WHERE email=?').get(email),409,'Account already exists. Sign in instead.');
           const salt=randomBytes(16).toString('hex'),hash=(await derive(password,salt,64)).toString('hex'),id=randomUUID();
           try{db.prepare('INSERT INTO users(id,email,salt,hash,created,first_name,last_name) VALUES(?,?,?,?,?,?,?)').run(id,email,salt,hash,Date.now(),firstName,lastName)}catch(e){if(String(e.message).includes('UNIQUE'))throw fail(409,'Account already exists. Sign in instead.');throw e}
           signIn(res,id,remember!==false);return send(res,201,{user:{id,email,firstName,lastName}});
         }
+        await verifyTurnstile(req,turnstileToken,'signin');
         const user=db.prepare('SELECT * FROM users WHERE email=?').get(email);
         const hash=await derive(password,user?.salt||defaultSalt,64);
         assert(user&&timingSafeEqual(hash,Buffer.from(user.hash,'hex')),401,'Incorrect email or password');
