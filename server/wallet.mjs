@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import KHQRPay, { KHQRPayError, webhooks } from 'khqrpay';
+import { renderKhqr } from './khqr.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const require = (value, status, message) => {
@@ -602,6 +603,23 @@ export function createWallet(
     return `${normalizedBaseUrl}/api/render/khqr/${encodeURIComponent(qrString)}.svg`;
   }
 
+  // Locally rendered QR data URL (GIF) for the in-app checkout sheet. Never
+  // trusts a provider-hosted image, and stays bounded/memoized per payload.
+  const qrImageCache = new Map();
+  function qrImageDataUrl(qrString) {
+    if (typeof qrString !== 'string' || !qrString) return null;
+    if (qrImageCache.has(qrString)) return qrImageCache.get(qrString);
+    let image = null;
+    try {
+      image = renderKhqr(qrString);
+    } catch {
+      image = null;
+    }
+    if (qrImageCache.size >= 64) qrImageCache.delete(qrImageCache.keys().next().value);
+    qrImageCache.set(qrString, image);
+    return image;
+  }
+
   function formatKhqrOrder(order, attempt, nowMs = clock(), { includeSubscription = true, lang = 'en' } = {}) {
     const pending = order.status === 'pending';
     return {
@@ -624,6 +642,7 @@ export function createWallet(
       checkoutUrl: pending && attempt?.checkout_url ? attempt.checkout_url : null,
       qrString: pending && attempt?.qr_string ? attempt.qr_string : null,
       qrSvgUrl: pending && attempt?.qr_string ? qrSvgUrl(attempt.qr_string) : null,
+      qrImage: pending && attempt?.qr_string ? qrImageDataUrl(attempt.qr_string) : null,
       expiresAt: attempt?.expires_at_ms ?? null,
       expiresAtIso: attempt?.expires_at_iso ?? null,
       monitoringGap: !!attempt?.monitoring_gap,
@@ -665,6 +684,7 @@ export function createWallet(
       checkoutUrl: null,
       qrString: null,
       qrSvgUrl: null,
+      qrImage: null,
       expiresAt: null,
       expiresAtIso: null,
       monitoringGap: false,

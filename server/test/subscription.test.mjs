@@ -382,6 +382,8 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   assert.equal(order.checkoutUrl, 'https://pay.khqrpay.dev/checkout/chk_sub_1');
   assert.equal(order.qrString, 'KHQR_SUB_QR_1');
   assert.equal(order.qrSvgUrl, `https://khqrpay.dev/api/render/khqr/${encodeURIComponent('KHQR_SUB_QR_1')}.svg`);
+  assert.match(order.qrImage, /^data:image\/gif;base64,/);
+  assert.equal(Buffer.from(order.qrImage.split(',')[1], 'base64').subarray(0, 6).toString(), 'GIF87a');
   assert.equal(order.expiresAt, fakeNow + 3 * 60 * 1000);
   assert.equal(order.expiresAtIso, new Date(fakeNow + 3 * 60 * 1000).toISOString());
   assert.equal(order.reused, false);
@@ -406,6 +408,7 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   assert.equal(reused.body.reused, true);
   assert.equal(reused.body.orderId, order.orderId);
   assert.equal(reused.body.paymentId, order.paymentId);
+  assert.equal(reused.body.qrImage, order.qrImage);
   assert.equal(provider.createCalls.length, 1);
 
   // Order lookup is authenticated and isolated per user.
@@ -413,6 +416,7 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   assert.equal(fetched.status, 200);
   assert.equal(fetched.body.orderId, order.orderId);
   assert.equal(fetched.body.status, 'pending');
+  assert.equal(fetched.body.qrImage, order.qrImage);
   assert.equal((await b(`/api/subscription/orders/${order.orderId}`)).status, 404);
   assert.equal((await guest(`/api/subscription/orders/${order.orderId}`)).status, 401);
 
@@ -436,6 +440,7 @@ test('KHQRPay checkout, webhook fulfilment, $2 server price, audio/Range/transcr
   assert.equal(afterPaid.body.paidAt, fakeNow);
   assert.equal(afterPaid.body.checkoutUrl, null);
   assert.equal(afterPaid.body.qrString, null);
+  assert.equal(afterPaid.body.qrImage, null);
   assert.equal(new Date(afterPaid.body.subscription.expiresAt).toISOString(), '2025-02-28T10:00:00.000Z');
   assert.equal(afterPaid.body.subscription.active, true);
 

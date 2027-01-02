@@ -1,6 +1,6 @@
 import { createClient } from "./api-client.mjs";
 import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
-const APP_VERSION = "v313";
+const APP_VERSION = "v314";
 const backend = await createClient();
 const appStorage = backend.storage;
 setStorageAdapter(appStorage);
@@ -6257,7 +6257,7 @@ function bindSheetDismissDrag(dialog){
   box.addEventListener("pointerup", end);
   box.addEventListener("pointercancel", end);
 }
-[toc, settingsSheet, genresSheet, collectionSheet, document.getElementById("passSheet")].forEach(bindSheetDismissDrag);
+[toc, settingsSheet, genresSheet, collectionSheet, document.getElementById("passSheet"), document.getElementById("khqrSheet")].forEach(bindSheetDismissDrag);
 
 /* ---------- long-press context menu (iOS action sheet) ---------- */
 const ctxMenu = document.getElementById("ctxMenu");
@@ -6787,6 +6787,10 @@ const passClose=document.getElementById("passClose");
 const passLiveStatus=document.getElementById("passLiveStatus");
 const passBody=document.getElementById("passBody");
 const passFooter=document.getElementById("passFooter");
+const khqrSheet=document.getElementById("khqrSheet");
+const khqrClose=document.getElementById("khqrClose");
+const khqrBody=document.getElementById("khqrBody");
+const khqrLive=document.getElementById("khqrLive");
 const tocPassBanner=document.getElementById("tocPassBanner");
 
 let subscriptionData=null,passRequestSeq=0;
@@ -6795,6 +6799,19 @@ const passState={
   error:"",
   lastRenderKey:"",
   openSections:{terms:false,refund:false}
+};
+const khqrState={
+  order:null,
+  phase:"creating",
+  pollBusy:false,
+  actionBusy:false,
+  downloading:false,
+  pollSeq:0,
+  pollTimer:0,
+  tickTimer:0,
+  error:"",
+  lastRenderKey:"",
+  renderedPhase:""
 };
 
 function formatPassDate(ms){
@@ -7294,8 +7311,13 @@ function renderPassDialog(opts={}){
     const pending=document.createElement("div");pending.className="pass-pending";
     const p=document.createElement("p");
     p.textContent=T("pass.pending",{id:pendingOrder.id.slice(0,8)},"Checkout waiting for payment (order "+pendingOrder.id.slice(0,8)+"…).");
-    const resume=document.createElement("a");resume.href="/payment/success?order="+encodeURIComponent(pendingOrder.id);resume.textContent=T("pass.viewStatus",undefined,"View status");
-    pending.append(p,resume);
+    const pendingActions=document.createElement("div");pendingActions.className="pass-pending-actions";
+    const resume=document.createElement("button");resume.type="button";resume.className="pass-pending-resume";
+    resume.textContent=T("pass.resumeCheckout",undefined,"Resume checkout");
+    resume.addEventListener("click",()=>resumePendingCheckout(pendingOrder,resume));
+    const status=document.createElement("a");status.href="/payment/success?order="+encodeURIComponent(pendingOrder.id);status.textContent=T("pass.viewStatus",undefined,"View status");
+    pendingActions.append(resume,status);
+    pending.append(p,pendingActions);
     passFooter.append(pending);
   }
   if(passState.error){
@@ -7335,7 +7357,7 @@ function renderPassDialog(opts={}){
     payBtn.disabled=passState.orderBusy;
     if(passState.orderBusy){
       const spinner=document.createElement("span");spinner.className="pass-spinner";spinner.setAttribute("aria-hidden","true");
-      const label=document.createElement("span");label.textContent=T("pass.openingCheckout",undefined,"Opening secure checkout…");
+      const label=document.createElement("span");label.textContent=T("pass.khqr.creating",undefined,"Creating secure QR…");
       payBtn.append(spinner,label);
     }else{
       payBtn.textContent=(sub.active||sub.status==="expired"||sub.status==="revoked")?T("pass.renewPass",undefined,"Renew pass"):T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
@@ -7375,34 +7397,659 @@ async function refreshSubscription({silent=true}={}){
   }
 }
 
-async function startPassCheckout(){
+async function startPassCheckout(opts={}){
+  const opener=opts&&opts.opener instanceof HTMLElement
+    ?opts.opener
+    :(document.activeElement instanceof HTMLElement?document.activeElement:null);
   if(!backend.user||passState.orderBusy)return;
   passState.orderBusy=true;
   passState.error="";
-  // Open the checkout tab during the click so popup blockers allow it, then
-  // point it at KHQRPay once the server has created the payment.
-  let popup=null;
-  try{popup=window.open("about:blank","_blank");}catch{}
-  if(popup){try{popup.opener=null;}catch{}}
   renderPassDialog({force:true,moveFocus:false});
   try{
     const res=await backend.createSubscriptionOrder();
     const orderId=res.orderId||res.id;
     if(!orderId)throw new Error(T("pass.orderNotCreated",undefined,"Checkout order was not created."));
-    const target="/payment/success?order="+encodeURIComponent(orderId);
-    if(popup&&res.checkoutUrl){
-      try{popup.location.href=res.checkoutUrl;}catch{try{popup.close();}catch{}}
-    }else if(popup){
-      try{popup.close();}catch{}
-    }
     passState.orderBusy=false;
-    location.assign(target);
+    const order={...res,id:res.id||orderId,orderId};
+    if(res.qrImage){
+      renderPassDialog({force:true,moveFocus:false});
+      const liveOpener=passSheet?.querySelector(".pass-cta:not(:disabled)")||document.getElementById("passDialogTitle")||opener;
+      openKhqrDialog(order,{opener:liveOpener});
+      return;
+    }
+    if(res.checkoutUrl){
+      renderPassDialog({force:true,moveFocus:false});
+      try{window.open(res.checkoutUrl,"_blank","noopener");}catch{}
+      location.assign("/payment/success?order="+encodeURIComponent(orderId));
+      return;
+    }
+    renderPassDialog({force:true,moveFocus:false});
+    const liveOpener=passSheet?.querySelector(".pass-cta:not(:disabled)")||document.getElementById("passDialogTitle")||opener;
+    openKhqrDialog(order,{opener:liveOpener,phase:"unavailable"});
   }catch(error){
-    if(popup){try{popup.close();}catch{}}
     passState.orderBusy=false;
     passState.error=error.message||T("pass.checkoutStartFailed",undefined,"Could not start secure checkout. No payment was taken.");
     renderPassDialog({force:true,moveFocus:true});
   }
+}
+
+/* ---------- in-app KHQR checkout sheet ---------- */
+const KHQR_ROSETTE_SVG='<svg viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"><rect x="9.5" y="9.5" width="21" height="21" rx="3"/><rect x="9.5" y="9.5" width="21" height="21" rx="3" transform="rotate(45 20 20)"/><rect x="15" y="15" width="10" height="10" rx="2.2"/></g></svg>';
+const KHQR_DOWNLOAD_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+
+function khqrActive(){
+  return !!(khqrSheet&&khqrSheet.open&&!khqrSheet.classList.contains("is-closing"));
+}
+function khqrTitleFor(phase){
+  switch(phase){
+    case "paid":return T("pass.khqr.paidTitle",undefined,"Payment confirmed");
+    case "expired":return T("pass.khqr.expiredTitle",undefined,"QR expired");
+    case "failed":return T("pass.khqr.failedTitle",undefined,"Payment could not be completed");
+    case "confirming":return T("pass.khqr.confirmingTitle",undefined,"Confirming your payment");
+    case "held":return T("pass.khqr.heldTitle",undefined,"Payment under review");
+    case "error":return T("pass.khqr.errorTitle",undefined,"Couldn't check this payment");
+    case "unavailable":return T("pass.khqr.unavailableTitle",undefined,"QR code unavailable");
+    case "creating":return T("pass.khqr.creating",undefined,"Creating secure QR…");
+    case "waiting":
+    case "scanned":
+    default:return T("pass.khqr.scanToPay",undefined,"Scan to Pay");
+  }
+}
+function khqrStateIcon(phase){
+  if(phase==="paid")return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  if(phase==="expired")return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>';
+  if(phase==="confirming")return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>';
+  if(phase==="held")return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
+}
+function khqrAmountParts(order){
+  const cents=Number(order?.amountCents);
+  const amountCents=Number.isFinite(cents)&&cents>=0?cents:200;
+  const currency=String(order?.currency||"USD").toUpperCase();
+  return {
+    value:(amountCents/100).toFixed(2),
+    currency,
+    total:formatCurrency(amountCents,{cents:true,currency,showCode:true})
+  };
+}
+function khqrFormatRemaining(expMs){
+  const secs=Math.max(0,Math.ceil((expMs-Date.now())/1000));
+  const h=Math.floor(secs/3600),m=Math.floor((secs%3600)/60),s=secs%60;
+  const mm=String(m).padStart(2,"0"),ss=String(s).padStart(2,"0");
+  return h>0?`${h}:${mm}:${ss}`:`${mm}:${ss}`;
+}
+function paintKhqrCountdown(){
+  const el=document.getElementById("khqrCountdownValue");
+  if(!el)return;
+  const exp=Number(khqrState.order?.expiresAt);
+  el.textContent=Number.isFinite(exp)&&exp>0?khqrFormatRemaining(exp):"";
+}
+function khqrPhaseFor(order){
+  if(!order)return "creating";
+  if(order.status==="paid")return "paid";
+  if(order.status==="held")return "held";
+  if(order.status==="cancelled"||order.status==="refunded")return "failed";
+  if(order.status!=="pending")return "failed";
+  const attempt=order.attemptStatus||order.qrStatus||null;
+  const provider=order.providerStatus||null;
+  if(order.monitoringGap===true||attempt==="unknown"||provider==="paid")return "confirming";
+  if(attempt==="failed"||provider==="failed")return "failed";
+  if(attempt==="expired"||provider==="expired")return "expired";
+  const exp=Number(order.expiresAt);
+  if(Number.isFinite(exp)&&exp>0&&exp<=Date.now())return "expired";
+  if(!order.qrImage)return "unavailable";
+  return attempt==="scanned"||provider==="scanned"?"scanned":"waiting";
+}
+function announceKhqr(text){
+  if(!khqrLive||!text)return;
+  if(khqrLive.textContent!==text)khqrLive.textContent=text;
+}
+function khqrMetaRow(label,value){
+  const row=document.createElement("div");row.className="khqr-meta-row";
+  const dt=document.createElement("dt");dt.textContent=label;
+  const dd=document.createElement("dd");dd.textContent=value;
+  row.append(dt,dd);
+  return row;
+}
+function khqrButton({id,label,primary=true,busy=false,onClick}={}){
+  const btn=document.createElement("button");
+  btn.type="button";
+  if(id)btn.id=id;
+  btn.className=primary?"khqr-primary":"khqr-secondary";
+  if(busy){
+    btn.disabled=true;
+    const spin=document.createElement("span");spin.className="khqr-spinner";spin.setAttribute("aria-hidden","true");
+    const txt=document.createElement("span");txt.textContent=label;
+    btn.append(spin,txt);
+  }else{
+    btn.textContent=label;
+  }
+  if(typeof onClick==="function")btn.addEventListener("click",onClick);
+  return btn;
+}
+function khqrDetailsLink(order,primary=false){
+  if(!order||!(order.orderId||order.id))return document.createDocumentFragment();
+  const a=document.createElement("a");
+  a.id="khqrPaymentDetails";
+  a.className=primary?"khqr-primary":"khqr-secondary";
+  a.href="/payment/success?order="+encodeURIComponent(order.orderId||order.id);
+  a.target="_blank";
+  a.rel="noopener noreferrer";
+  a.textContent=T("pass.khqr.paymentDetails",undefined,"Payment details");
+  return a;
+}
+function buildKhqrLegal(){
+  const nav=document.createElement("nav");
+  nav.className="khqr-legal";
+  nav.setAttribute("aria-label",T("pass.legalAndSupportAria",undefined,"Legal and support"));
+  [["/terms",T("legal.footer.terms",undefined,"Terms")],["/refund",T("legal.footer.refund",undefined,"Refund")],["/support",T("legal.footer.support",undefined,"Support")]].forEach(([href,label],i)=>{
+    if(i>0){
+      const sep=document.createElement("span");sep.className="khqr-legal-sep";sep.setAttribute("aria-hidden","true");sep.textContent="·";
+      nav.append(sep);
+    }
+    const a=document.createElement("a");
+    a.href=href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=label;
+    nav.append(a);
+  });
+  return nav;
+}
+function buildKhqrStateView(phase){
+  const order=khqrState.order||{};
+  const sub=order.subscription||subscriptionData?.subscription||{};
+  const wrap=document.createElement("div");
+  wrap.className="khqr-state khqr-state--"+phase;
+  const icon=document.createElement("div");
+  icon.className="khqr-state-icon";
+  icon.setAttribute("aria-hidden","true");
+  if(phase==="creating"){
+    const spin=document.createElement("span");spin.className="khqr-spinner";icon.append(spin);
+  }else{
+    icon.innerHTML=khqrStateIcon(phase);
+  }
+  const title=document.createElement("h2");
+  title.className="khqr-title";title.id="khqrTitle";title.tabIndex=-1;
+  title.textContent=khqrTitleFor(phase);
+  wrap.append(icon,title);
+  let copyText="";
+  if(phase==="paid"){
+    const endMs=Number(sub?.active&&Number.isFinite(sub.expiresAt)?sub.expiresAt:(Number.isFinite(order.periodEnd)?order.periodEnd:sub?.expiresAt));
+    const endDate=Number.isFinite(endMs)&&endMs>0?formatPassDateOnly(endMs):"";
+    copyText=endDate
+      ?T("pass.khqr.paidBody",{date:endDate},"Your Monthly Pass is active until "+endDate+".")
+      :T("pass.khqr.paidBodyNoDate",undefined,"Your Monthly Pass is now active.");
+  }else if(phase==="expired"){
+    copyText=T("pass.khqr.expiredBody",undefined,"Create a new QR to continue paying. If you already paid, check payment details first.");
+  }else if(phase==="failed"){
+    copyText=T("pass.khqr.failedBody",undefined,"No payment was taken. Create a new QR to try again.");
+  }else if(phase==="confirming"){
+    copyText=T("pass.khqr.confirmingBody",undefined,"We're verifying this payment with KHQRPay. If you were charged, your pass activates automatically once confirmed.");
+  }else if(phase==="held"){
+    copyText=T("pass.khqr.heldBody",undefined,"This payment needs a quick manual check. Your pass activates automatically if it's approved.");
+  }else if(phase==="unavailable"){
+    copyText=T("pass.khqr.unavailableBody",undefined,"Open payment details to view this order or start a new checkout.");
+  }
+  if(copyText){
+    const copy=document.createElement("p");copy.className="khqr-copy";copy.textContent=copyText;wrap.append(copy);
+  }
+  if(phase==="paid"&&order.id){
+    const meta=document.createElement("dl");meta.className="khqr-meta";
+    meta.append(khqrMetaRow(T("success.row.amount",undefined,"Amount"),khqrAmountParts(order).total));
+    const idRow=khqrMetaRow(T("success.row.orderId",undefined,"Order ID"),String(order.id));
+    idRow.querySelector("dd")?.classList.add("khqr-mono");
+    meta.append(idRow);
+    wrap.append(meta);
+    const note=document.createElement("p");note.className="khqr-note";
+    note.textContent=T("pass.manualRenewalNoAuto",undefined,"Manual renewal · No auto billing");
+    wrap.append(note);
+  }
+  if(khqrState.error){
+    const err=document.createElement("p");err.className="khqr-state-error";err.setAttribute("role","alert");
+    err.textContent=khqrState.error;
+    wrap.append(err);
+  }
+  const actions=document.createElement("div");actions.className="khqr-actions";
+  if(phase==="paid"){
+    actions.append(
+      khqrButton({id:"khqrDone",label:T("pass.khqr.done",undefined,"Done"),onClick:()=>closeKhqrDialog({paid:true})}),
+      khqrDetailsLink(order)
+    );
+  }else if(phase==="expired"||phase==="failed"){
+    const busy=khqrState.actionBusy;
+    actions.append(
+      khqrButton({
+        id:"khqrNewQr",
+        label:busy?T("pass.khqr.newQrBusy",undefined,"Creating new QR…"):T("pass.khqr.newQr",undefined,"Create new QR"),
+        busy,
+        onClick:()=>void regenerateKhqr()
+      }),
+      khqrDetailsLink(order)
+    );
+  }else if(phase==="confirming"||phase==="held"){
+    const busy=khqrState.actionBusy;
+    actions.append(
+      khqrButton({
+        id:"khqrCheckStatus",
+        label:busy?T("pass.checking",undefined,"Checking…"):T("success.checkStatus",undefined,"Check status"),
+        busy,
+        onClick:()=>void pollKhqrOrder({manual:true})
+      }),
+      khqrDetailsLink(order)
+    );
+  }else if(phase==="error"){
+    const busy=khqrState.actionBusy;
+    actions.append(
+      khqrButton({
+        id:"khqrRetry",
+        label:busy?T("pass.checking",undefined,"Checking…"):T("common.retry",undefined,"Try again"),
+        busy,
+        onClick:()=>void pollKhqrOrder({manual:true})
+      }),
+      khqrDetailsLink(order),
+      khqrButton({id:"khqrSecondaryClose",label:T("common.close",undefined,"Close"),primary:false,onClick:()=>closeKhqrDialog()})
+    );
+  }else if(phase==="unavailable"){
+    if(order.id)actions.append(khqrDetailsLink(order,true));
+    actions.append(khqrButton({id:"khqrSecondaryClose",label:T("common.close",undefined,"Close"),primary:false,onClick:()=>closeKhqrDialog()}));
+  }
+  if(actions.childElementCount)wrap.append(actions);
+  return wrap;
+}
+function buildKhqrQrView(order,phase){
+  const parts=khqrAmountParts(order);
+  const wrap=document.createElement("div");
+  wrap.className="khqr-pay";
+  const title=document.createElement("h2");
+  title.className="khqr-title sr-only";title.id="khqrTitle";title.tabIndex=-1;
+  title.textContent=khqrTitleFor(phase);
+  wrap.append(title);
+
+  const head=document.createElement("div");head.className="khqr-main";
+  const merchant=document.createElement("p");merchant.className="khqr-merchant";
+  merchant.textContent=String(order.merchantName||"SdabNovel");
+  const amount=document.createElement("p");amount.className="khqr-amount";
+  const amtVal=document.createElement("span");amtVal.className="khqr-amount-value";amtVal.textContent=parts.value;
+  const amtCur=document.createElement("span");amtCur.className="khqr-amount-cur";amtCur.textContent=parts.currency;
+  amount.append(amtVal,amtCur);
+  head.append(merchant,amount);
+  wrap.append(head);
+
+  const rule=document.createElement("div");rule.className="khqr-rule";rule.setAttribute("aria-hidden","true");
+  wrap.append(rule);
+
+  const main=document.createElement("div");main.className="khqr-main khqr-main-qr";
+  const qrBox=document.createElement("div");qrBox.className="khqr-qr";
+  const img=document.createElement("img");
+  img.className="khqr-qr-img";
+  img.src=order.qrImage;
+  img.alt=T("pass.khqr.qrAlt",{amount:parts.total},"KHQR payment code for "+parts.total);
+  img.draggable=false;img.decoding="async";
+  const badge=document.createElement("span");badge.className="khqr-badge";badge.setAttribute("aria-hidden","true");
+  const badgeInner=document.createElement("span");badgeInner.className="khqr-badge-inner";badgeInner.innerHTML=KHQR_ROSETTE_SVG;
+  badge.append(badgeInner);
+  qrBox.append(img,badge);
+
+  const scan=document.createElement("p");scan.className="khqr-scan";
+  scan.textContent=T("pass.khqr.scanToPay",undefined,"Scan to Pay");
+  const or=document.createElement("p");or.className="khqr-or";
+  or.textContent=T("pass.khqr.or",undefined,"or");
+  const dl=document.createElement("button");
+  dl.type="button";dl.id="khqrDownload";dl.className="khqr-download";dl.disabled=!!khqrState.downloading;
+  const dlIcon=document.createElement("span");dlIcon.setAttribute("aria-hidden","true");dlIcon.innerHTML=KHQR_DOWNLOAD_SVG;
+  const dlLabel=document.createElement("span");
+  dlLabel.textContent=khqrState.downloading
+    ?T("pass.khqr.downloading",undefined,"Preparing QR…")
+    :T("pass.khqr.download",undefined,"Download QR");
+  dl.append(dlIcon,dlLabel);
+  dl.addEventListener("click",()=>void downloadKhqrImage());
+  const helper=document.createElement("p");helper.className="khqr-helper";
+  helper.textContent=T("pass.khqr.helper",undefined,"and upload to Mobile Banking app supporting KHQR");
+  main.append(qrBox,scan,or,dl,helper);
+  wrap.append(main);
+
+  const status=document.createElement("div");status.className="khqr-status";
+  const line=document.createElement("p");line.className="khqr-status-line";
+  const spin=document.createElement("span");spin.className="khqr-spinner";spin.setAttribute("aria-hidden","true");
+  const statusText=document.createElement("span");
+  statusText.textContent=phase==="scanned"
+    ?T("pass.khqr.scanned",undefined,"Payment detected. Confirming…")
+    :T("pass.khqr.waiting",undefined,"Waiting for payment…");
+  line.append(spin,statusText);
+  status.append(line);
+  const exp=Number(order.expiresAt);
+  if(Number.isFinite(exp)&&exp>0){
+    const count=document.createElement("p");count.className="khqr-countdown";
+    const lbl=document.createElement("span");lbl.textContent=T("success.waiting.qrExpiresIn",undefined,"QR expires in");
+    const val=document.createElement("strong");val.id="khqrCountdownValue";val.textContent=khqrFormatRemaining(exp);
+    count.append(lbl,val);
+    const dateStr=formatPassDate(exp);
+    if(dateStr){
+      const exact=document.createElement("p");exact.className="khqr-expiry";exact.id="khqrExpiryText";
+      exact.textContent=T("pass.khqr.expiredAt",{date:dateStr},"Expires "+dateStr);
+      status.append(count,exact);
+    }else{
+      status.append(count);
+    }
+  }
+  if(khqrState.error){
+    const err=document.createElement("p");err.className="khqr-error-line";err.setAttribute("role","alert");
+    err.textContent=khqrState.error;
+    status.append(err);
+  }
+  wrap.append(status);
+  return wrap;
+}
+function renderKhqrDialog(opts={}){
+  if(!khqrSheet||!khqrBody)return;
+  const order=khqrState.order;
+  const phase=khqrState.phase;
+  if(!order&&phase!=="creating")return;
+  const key=[
+    phase,
+    order?.id||"",
+    order?.attemptNo||"",
+    order?.status||"",
+    order?.attemptStatus||"",
+    order?.providerStatus||"",
+    order?.monitoringGap?1:0,
+    order?.expiresAt||0,
+    order?.amountCents||0,
+    order?.currency||"",
+    order?.qrImage?(order.qrImage.length+":"+order.qrImage.slice(-32)):"",
+    getLanguage(),
+    khqrState.error,
+    khqrState.downloading?1:0,
+    khqrState.actionBusy?1:0
+  ].join("|");
+  if(!opts.force&&key===khqrState.lastRenderKey)return;
+  khqrState.lastRenderKey=key;
+  const active=document.activeElement;
+  const activeId=!opts.moveFocus&&active&&khqrBody.contains(active)?active.id:"";
+  const prevScroll=khqrBody.scrollTop;
+  const phaseChanged=khqrState.renderedPhase!==phase;
+  khqrState.renderedPhase=phase;
+  khqrBody.replaceChildren();
+  if(phase==="creating"){
+    khqrBody.append(buildKhqrStateView("creating"));
+  }else if(phase==="waiting"||phase==="scanned"){
+    khqrBody.append(buildKhqrQrView(order,phase));
+  }else{
+    khqrBody.append(buildKhqrStateView(phase));
+  }
+  khqrBody.append(buildKhqrLegal());
+  khqrBody.scrollTop=phaseChanged?0:prevScroll;
+  if(opts.moveFocus){
+    const target=document.getElementById("khqrTitle");
+    if(target)requestAnimationFrame(()=>{if(target.isConnected)target.focus({preventScroll:true});});
+  }else if(activeId){
+    const next=document.getElementById(activeId);
+    if(next&&khqrBody.contains(next))next.focus({preventScroll:true});
+  }
+}
+function stopKhqrTimers(){
+  clearTimeout(khqrState.pollTimer);khqrState.pollTimer=0;
+  clearInterval(khqrState.tickTimer);khqrState.tickTimer=0;
+}
+function scheduleKhqrPoll(ms){
+  clearTimeout(khqrState.pollTimer);khqrState.pollTimer=0;
+  if(!khqrActive())return;
+  const p=khqrState.phase;
+  if(p!=="waiting"&&p!=="scanned"&&p!=="confirming"&&p!=="held"&&p!=="expired"&&p!=="failed")return;
+  const delay=ms==null
+    ?(p==="confirming"?4000:p==="held"?15000:(p==="expired"||p==="failed")?10000:2500)
+    :ms;
+  khqrState.pollTimer=setTimeout(()=>{
+    if(!khqrActive())return;
+    if(document.hidden){scheduleKhqrPoll(2500);return;}
+    void pollKhqrOrder();
+  },delay);
+}
+function startKhqrTimers(){
+  stopKhqrTimers();
+  const p=khqrState.phase;
+  if(p==="waiting"||p==="scanned"){
+    khqrState.tickTimer=setInterval(()=>{
+      if(!khqrActive()||document.hidden)return;
+      if(khqrState.phase!=="waiting"&&khqrState.phase!=="scanned")return;
+      const exp=Number(khqrState.order?.expiresAt);
+      if(Number.isFinite(exp)&&exp>0&&exp<=Date.now()){
+        clearInterval(khqrState.tickTimer);khqrState.tickTimer=0;
+        khqrState.phase="expired";
+        renderKhqrDialog({force:true,moveFocus:true});
+        announceKhqr(khqrTitleFor("expired"));
+        scheduleKhqrPoll(10000);
+        return;
+      }
+      paintKhqrCountdown();
+    },500);
+    paintKhqrCountdown();
+  }
+  if(p==="waiting"||p==="scanned"||p==="confirming"||p==="held"||p==="expired"||p==="failed")scheduleKhqrPoll();
+}
+async function pollKhqrOrder({manual=false}={}){
+  const order=khqrState.order;
+  if(!order||khqrState.pollBusy||!khqrActive())return;
+  if(khqrState.phase==="paid"&&!manual)return;
+  const orderId=order.orderId||order.id;
+  if(!orderId)return;
+  khqrState.pollBusy=true;
+  const seq=++khqrState.pollSeq;
+  clearTimeout(khqrState.pollTimer);khqrState.pollTimer=0;
+  if(manual){
+    khqrState.actionBusy=true;
+    khqrState.error="";
+    renderKhqrDialog({force:false});
+  }
+  const hadError=!!khqrState.error;
+  try{
+    const fresh=await backend.getSubscriptionOrder(orderId);
+    if(seq!==khqrState.pollSeq||!khqrActive())return;
+    if(khqrState.phase==="paid"&&fresh.status!=="paid")return;
+    khqrState.order={...order,...fresh,id:fresh.id||orderId,orderId:fresh.orderId||orderId};
+    khqrState.error="";
+    const prevPhase=khqrState.phase;
+    const nextPhase=khqrPhaseFor(khqrState.order);
+    khqrState.phase=nextPhase;
+    khqrState.actionBusy=false;
+    if(fresh.subscription&&subscriptionData){
+      subscriptionData={...subscriptionData,subscription:fresh.subscription};
+      paintProfilePass();
+      if(passSheet?.open)renderPassDialog({force:false});
+    }
+    if(nextPhase!==prevPhase){
+      if(nextPhase==="paid"){
+        renderKhqrDialog({force:true,moveFocus:true});
+        announceKhqr(khqrTitleFor("paid"));
+        stopKhqrTimers();
+        void refreshSubscription({silent:true}).catch(()=>{});
+        refreshOpenContentPassUI();
+      }else{
+        if(nextPhase!=="waiting"&&nextPhase!=="scanned"){clearInterval(khqrState.tickTimer);khqrState.tickTimer=0;}
+        renderKhqrDialog({force:true,moveFocus:nextPhase==="paid"});
+        announceKhqr(nextPhase==="scanned"
+          ?T("pass.khqr.scanned",undefined,"Payment detected. Confirming…")
+          :khqrTitleFor(nextPhase));
+        if(nextPhase==="waiting"||nextPhase==="scanned")startKhqrTimers();
+        else scheduleKhqrPoll();
+      }
+    }else if(nextPhase==="waiting"||nextPhase==="scanned"){
+      if(manual||hadError)renderKhqrDialog({force:false});
+      else paintKhqrCountdown();
+      scheduleKhqrPoll();
+    }else if(nextPhase==="confirming"||nextPhase==="held"||nextPhase==="expired"||nextPhase==="failed"){
+      if(manual||hadError)renderKhqrDialog({force:false});
+      scheduleKhqrPoll();
+    }else if(nextPhase==="unavailable"){
+      if(manual||hadError)renderKhqrDialog({force:false});
+    }
+  }catch(error){
+    if(seq!==khqrState.pollSeq||!khqrActive())return;
+    khqrState.actionBusy=false;
+    if(error&&(error.status===401||error.status===403||error.status===404)){
+      khqrState.phase="error";
+      khqrState.error=(error.status===401||error.status===403)
+        ?T("pass.khqr.errorSignedOut",undefined,"Your session expired. Sign in again to check this payment.")
+        :T("pass.khqr.errorNotFound",undefined,"Payment details could not be found.");
+      renderKhqrDialog({force:true,moveFocus:true});
+      announceKhqr(khqrState.error);
+      return;
+    }
+    khqrState.error=T("pass.khqr.connectionLost",undefined,"Connection lost. Retrying…");
+    renderKhqrDialog({force:false});
+    scheduleKhqrPoll(manual?2500:5000);
+  }finally{
+    if(seq===khqrState.pollSeq)khqrState.pollBusy=false;
+  }
+}
+function openKhqrDialog(order,{opener,phase}={}){
+  if(!khqrSheet||!khqrBody)return;
+  stopKhqrTimers();
+  khqrState.pollSeq++;
+  khqrState.pollBusy=false;
+  khqrState.actionBusy=false;
+  khqrState.downloading=false;
+  khqrState.error="";
+  khqrState.order=order;
+  khqrState.phase=phase||khqrPhaseFor(order);
+  khqrState.lastRenderKey="";
+  khqrState.renderedPhase="";
+  if(khqrLive)khqrLive.textContent="";
+  openSheet(khqrSheet,opener||document.activeElement);
+  renderKhqrDialog({force:true,moveFocus:true});
+  announceKhqr(khqrTitleFor(khqrState.phase));
+  startKhqrTimers();
+}
+function closeKhqrDialog({paid=false}={}){
+  if(!khqrSheet?.open)return;
+  stopKhqrTimers();
+  khqrState.pollSeq++;
+  khqrState.pollBusy=false;
+  if(paid)khqrSheet.__opener=null;
+  animateClose(khqrSheet);
+  if(paid&&passSheet?.open)animateClose(passSheet);
+}
+async function regenerateKhqr(){
+  if(!backend.user||khqrState.actionBusy||!khqrActive())return;
+  khqrState.actionBusy=true;
+  khqrState.error="";
+  clearTimeout(khqrState.pollTimer);khqrState.pollTimer=0;
+  renderKhqrDialog({force:true});
+  try{
+    const res=await backend.createSubscriptionOrder();
+    const orderId=res.orderId||res.id;
+    if(!orderId)throw new Error(T("pass.orderNotCreated",undefined,"Checkout order was not created."));
+    const next={...res,id:res.id||orderId,orderId};
+    if(!res.qrImage&&res.checkoutUrl){
+      khqrState.actionBusy=false;
+      try{window.open(res.checkoutUrl,"_blank","noopener");}catch{}
+      location.assign("/payment/success?order="+encodeURIComponent(orderId));
+      return;
+    }
+    khqrState.order=next;
+    khqrState.phase=khqrPhaseFor(next);
+    khqrState.actionBusy=false;
+    khqrState.lastRenderKey="";
+    renderKhqrDialog({force:true,moveFocus:true});
+    announceKhqr(khqrTitleFor(khqrState.phase));
+    startKhqrTimers();
+    void refreshSubscription({silent:true}).catch(()=>{});
+  }catch(error){
+    khqrState.actionBusy=false;
+    if(error&&error.status===409){
+      khqrState.phase="confirming";
+      khqrState.error=error.message||T("pass.khqr.errorRetry",undefined,"Couldn't refresh status. Try again.");
+      renderKhqrDialog({force:true});
+      announceKhqr(khqrTitleFor("confirming"));
+      scheduleKhqrPoll(4000);
+    }else{
+      khqrState.error=error.message||T("pass.checkoutStartFailed",undefined,"Could not start secure checkout. No payment was taken.");
+      renderKhqrDialog({force:true});
+    }
+  }
+}
+function loadKhqrImage(src){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.onload=()=>resolve(img);
+    img.onerror=()=>reject(new Error("QR image could not be loaded"));
+    img.src=src;
+  });
+}
+async function buildKhqrPngBlob(src){
+  const img=await loadKhqrImage(src);
+  const size=1024;
+  const canvas=document.createElement("canvas");
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext("2d");
+  if(!ctx)throw new Error("Canvas unavailable");
+  ctx.fillStyle="#FFFFFF";
+  ctx.fillRect(0,0,size,size);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(img,0,0,size,size);
+  const cx=size/2,cy=size/2;
+  const outerR=size*0.12,innerR=outerR*0.63;
+  ctx.fillStyle="#FFFFFF";
+  ctx.beginPath();ctx.arc(cx,cy,outerR,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#E21A1A";
+  ctx.beginPath();ctx.arc(cx,cy,innerR,0,Math.PI*2);ctx.fill();
+  const svgSize=innerR*2*0.93; // rosette SVG is 93% of the red inner disc
+  const unit=svgSize/40;
+  const half=10.5*unit;
+  const roundRect=(x,y,w,h,r)=>{
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);
+    ctx.arcTo(x,y,x+w,y,r);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.strokeStyle="#FFFFFF";
+  ctx.lineWidth=2.4*unit;
+  ctx.lineJoin="round";
+  for(const angle of [0,Math.PI/4]){
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);
+    roundRect(-half,-half,half*2,half*2,3*unit);ctx.stroke();
+    ctx.restore();
+  }
+  const innerHalf=5*unit;
+  roundRect(cx-innerHalf,cy-innerHalf,innerHalf*2,innerHalf*2,2.2*unit);ctx.stroke();
+  ctx.restore();
+  return await new Promise((resolve,reject)=>{
+    try{
+      canvas.toBlob(blob=>blob?resolve(blob):reject(new Error("PNG encoding failed")),"image/png");
+    }catch(err){reject(err);}
+  });
+}
+async function downloadKhqrImage(){
+  const order=khqrState.order;
+  const src=order?.qrImage;
+  if(!src||khqrState.downloading)return;
+  khqrState.downloading=true;
+  renderKhqrDialog({force:false});
+  const stem="sdabnovel-khqr-"+String(order.orderId||order.id||"pass").slice(0,8);
+  try{
+    const blob=await buildKhqrPngBlob(src);
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");
+    a.href=url;a.download=stem+".png";
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+  }catch{
+    try{
+      const a=document.createElement("a");
+      a.href=src;a.download=stem+".gif";
+      document.body.appendChild(a);a.click();a.remove();
+    }catch{}
+  }finally{
+    khqrState.downloading=false;
+    if(khqrActive())renderKhqrDialog({force:false});
+  }
+}
+function resumePendingCheckout(order,opener){
+  if(!order)return;
+  if(order.qrImage||order.legacy)openKhqrDialog(order,{opener});
+  else void startPassCheckout({opener});
 }
 
 function openPassDialog({opener}={}){
@@ -7435,6 +8082,58 @@ passSheet?.addEventListener("keydown",e=>{
   }else if(!e.shiftKey&&document.activeElement===last){
     e.preventDefault();first.focus();
   }
+});
+
+khqrClose?.addEventListener("click",()=>closeKhqrDialog());
+khqrSheet?.addEventListener("cancel",e=>{e.preventDefault();closeKhqrDialog();});
+khqrSheet?.addEventListener("click",e=>{if(e.target===khqrSheet)closeKhqrDialog();});
+khqrSheet?.addEventListener("close",()=>{
+  stopKhqrTimers();
+  khqrState.pollSeq++;
+  khqrState.pollBusy=false;
+  khqrState.actionBusy=false;
+  khqrState.downloading=false;
+  khqrState.order=null;
+  khqrState.lastRenderKey="";
+  khqrState.renderedPhase="";
+  khqrState.error="";
+  if(passSheet?.open&&!passSheet.classList.contains("is-closing")){
+    renderPassDialog({force:true});
+    requestAnimationFrame(()=>{
+      if(passSheet?.open&&!passSheet.classList.contains("is-closing")&&!passSheet.contains(document.activeElement)){
+        const cta=passSheet.querySelector(".pass-cta:not(:disabled)")||passSheet.querySelector(".pass-close")||document.getElementById("passDialogTitle");
+        try{cta?.focus({preventScroll:true});}catch{}
+      }
+    });
+  }
+  if(backend.user)void refreshSubscription({silent:true}).then(()=>{
+    if(khqrState.order)return;
+    if(passSheet?.open&&!passSheet.classList.contains("is-closing")&&!passSheet.contains(document.activeElement)){
+      const cta=passSheet.querySelector(".pass-cta:not(:disabled)")||passSheet.querySelector(".pass-close")||document.getElementById("passDialogTitle");
+      try{cta?.focus({preventScroll:true});}catch{}
+    }
+  }).catch(()=>{});
+});
+khqrSheet?.addEventListener("keydown",e=>{
+  if(e.key!=="Tab")return;
+  const focusables=[...khqrSheet.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(el=>el.offsetParent!==null&&!el.closest("[hidden]")&&!el.closest("[inert]"));
+  if(!focusables.length)return;
+  const first=focusables[0],last=focusables[focusables.length-1];
+  if(e.shiftKey&&(document.activeElement===first||!khqrSheet.contains(document.activeElement))){
+    e.preventDefault();last.focus();
+  }else if(!e.shiftKey&&document.activeElement===last){
+    e.preventDefault();first.focus();
+  }
+});
+window.addEventListener("focus",()=>{
+  if(khqrActive()&&khqrState.phase!=="paid"&&khqrState.phase!=="error"&&khqrState.phase!=="unavailable"&&khqrState.phase!=="creating")void pollKhqrOrder();
+});
+document.addEventListener("visibilitychange",()=>{
+  if(!khqrSheet?.open)return;
+  if(document.hidden){clearTimeout(khqrState.pollTimer);khqrState.pollTimer=0;return;}
+  if(!khqrActive())return;
+  if(khqrState.phase==="paid"||khqrState.phase==="error"||khqrState.phase==="unavailable"||khqrState.phase==="creating")return;
+  void pollKhqrOrder();
 });
 
 void refreshSubscription({silent:true}).catch(()=>{});
@@ -7508,6 +8207,7 @@ function applyLanguageChange(){
     }
     paintProfilePass();
     if(passSheet&&passSheet.open)renderPassDialog({force:true});
+    if(khqrSheet&&khqrSheet.open)renderKhqrDialog({force:true});
     paintAuthNotes();
     if(lastToast&&toastEl&&toastEl.classList.contains("show"))toastEl.textContent=T(lastToast.key,lastToast.params,lastToast.fallback);
   }finally{

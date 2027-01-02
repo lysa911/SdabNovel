@@ -25,9 +25,11 @@ export function validKhqr(raw,cents){
 }
 // Generate the image locally from the exact UTF-8 payload, not a second
 // independent image supplied by a provider. Four-module quiet zone.
+// Error correction level H (30%) keeps the code scannable behind the small
+// centre KHQR badge drawn by the in-app checkout sheet.
 qrcode.stringToBytes=s=>Array.from(Buffer.from(s,'utf8'));
 export function renderKhqr(raw){
-  const qr=qrcode(0,'M');
+  const qr=qrcode(0,'H');
   qr.addData(raw,'Byte');qr.make();
   return qr.createDataURL(4,16);
 }

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../index.mjs';
+import { renderKhqr, crc16 } from '../khqr.mjs';
 const server=createApp({dbPath:':memory:'});
 let browser;
 try{
@@ -1061,22 +1062,41 @@ try{
       await p.locator('#passSheet').waitFor({state:'hidden'});
     }
     await p.unroute('**/api/subscription');
-    // Mocked KHQRPay checkout: modal CTA -> mocked POST order -> /payment/success mocked pending order.
-    const checkoutOrder={id:'qa-order-checkout-1',orderId:'qa-order-checkout-1',planId:'monthly-pass',planName:'SdabNovel Monthly Pass',amountCents:200,currency:'USD',priceUsd:'2.00',merchantName:'SdabNovel',status:'pending',channel:'khqrpay',legacy:false,paymentId:'qa_pay_checkout',attemptNo:1,attemptStatus:'pending',qrStatus:'pending',providerStatus:'pending',checkoutUrl:'https://checkout.example.test/qa-checkout',qrString:null,qrSvgUrl:null,expiresAt:Date.now()+600000,expiresAtIso:new Date(Date.now()+600000).toISOString(),monitoringGap:false,late:false,periodStart:null,periodEnd:null,created:Date.now(),paidAt:null,refundedAt:null,updatedAt:Date.now(),subscription:{planId:'monthly-pass',active:false,status:'none',startsAt:null,expiresAt:null,revokedAt:null,manualRenewal:true}};
+    // Mocked in-app KHQR checkout: Monthly Pass CTA -> mocked POST order -> in-app KHQR sheet
+    // (no popup, no redirect) -> scan/paid polling -> Done closes both sheets -> expired -> new QR.
+    const qaTlv=(tag,value)=>tag+String(Buffer.byteLength(value)).padStart(2,'0')+value;
+    const qaSynthQr=ref=>{
+      const raw=qaTlv('00','01')+qaTlv('01','12')+qaTlv('30','sdabnovel.test')+qaTlv('53','840')+qaTlv('54','2.00')+qaTlv('58','KH')+qaTlv('59','SDABNOVEL')+qaTlv('62',ref)+'6304';
+      return raw+crc16(Buffer.from(raw));
+    };
+    const pendingPassSub={planId:'monthly-pass',active:false,status:'none',startsAt:null,expiresAt:null,revokedAt:null,manualRenewal:true};
+    const makePendingOrder=(id,{expiresAt=Date.now()+600000,attemptNo=1}={})=>{
+      const qrString=qaSynthQr(id);
+      return {id,orderId:id,planId:'monthly-pass',planName:'SdabNovel Monthly Pass',amountCents:200,currency:'USD',priceUsd:'2.00',merchantName:'SdabNovel',status:'pending',channel:'khqrpay',legacy:false,paymentId:'qa_pay_'+attemptNo,attemptNo,attemptStatus:'pending',qrStatus:'pending',providerStatus:'pending',checkoutUrl:'https://checkout.example.test/qa-checkout',qrString,qrSvgUrl:'https://khqrpay.dev/api/render/khqr/'+encodeURIComponent(qrString)+'.svg',qrImage:renderKhqr(qrString),expiresAt,expiresAtIso:new Date(expiresAt).toISOString(),monitoringGap:false,late:false,periodStart:null,periodEnd:null,created:Date.now(),paidAt:null,refundedAt:null,updatedAt:Date.now(),subscription:pendingPassSub};
+    };
+    let currentOrder=null;
+    let createCalls=0;
+    let popupCount=0;
+    p.on('popup',()=>{popupCount++;});
     const eligible=[{slug:'lantern-at-dawn',title:'The Lantern at Dawn',author:'SdabNovel original sample',chapterCount:2,freeChapterCount:2,paidChapterCount:0,includedInPass:true}];
     const summary={playableBookCount:1,totalChapterCount:2,freeChapterCount:2,paidChapterCount:0,summaryText:'1 playable book (2 chapters, 0 paid, 2 free)'};
     const baseSnap=snapshotSubscription();
-    const enabledSnapshot={...baseSnap,paymentsEnabled:true,paymentMode:'khqrpay',eligibleBooks:eligible,eligibilitySummary:summary,subscriptionPlan:{...baseSnap.subscriptionPlan,eligibleBooks:eligible,eligibilitySummary:summary}};
+    const enabledBase={...baseSnap,paymentsEnabled:true,paymentMode:'khqrpay',eligibleBooks:eligible,eligibilitySummary:summary,subscriptionPlan:{...baseSnap.subscriptionPlan,eligibleBooks:eligible,eligibilitySummary:summary}};
+    let enabledSnapshot=enabledBase;
     await p.route('**/api/subscription',route=>{
       if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(enabledSnapshot)});
       return route.continue();
     });
     await p.route('**/api/subscription/orders',route=>{
-      if(route.request().method()==='POST')return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify(checkoutOrder)});
-      return route.continue();
+      if(route.request().method()!=='POST')return route.continue();
+      createCalls++;
+      const expiresAt=createCalls===2?Date.now()+1400:Date.now()+600000;
+      currentOrder=makePendingOrder('qa-order-checkout-'+createCalls,{expiresAt,attemptNo:createCalls});
+      enabledSnapshot={...enabledSnapshot,orders:[currentOrder]};
+      return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify(currentOrder)});
     });
     await p.route('**/api/subscription/orders/**',route=>{
-      if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(checkoutOrder)});
+      if(route.request().method()==='GET'&&currentOrder)return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(currentOrder)});
       return route.continue();
     });
     await p.reload();
@@ -1087,20 +1107,134 @@ try{
     await p.locator('#passFooter .pass-cta').waitFor({state:'visible'});
     assert.equal(await p.locator('#passFooter .pass-cta').isDisabled(),false,'checkout CTA enabled when payments configured');
     assert.match(await p.locator('.pass-method').innerText(),/KHQRPay/,'payment method names KHQRPay');
+    const profileUrl=p.url();
     await p.locator('#passFooter .pass-cta').click();
-    await p.waitForURL(/\/payment\/success\?order=qa-order-checkout-1/,{timeout:10000});
-    await p.locator('#sxTitle').waitFor({state:'visible'});
-    const sxKm=await p.locator('#sxCard').innerText();
-    assert.match(sxKm,KHMER,'payment pending state localized in Khmer');
-    assert.match(sxKm,/\$2\.00/,'pending order USD amount unchanged in Khmer');
-    assert.ok(sxKm.includes('qa-order-checkout-1'),'order ID kept verbatim');
-    await assertNoRawKeys(p,'Khmer payment pending page');
-    assert.equal(await p.locator('a[href="https://checkout.example.test/qa-checkout"]').count(),1,'secure checkout link preserved');
-    await p.evaluate(()=>localStorage.setItem('sdabnovel-lang','en'));
-    await p.reload();
-    await p.locator('#sxTitle').waitFor({state:'visible'});
-    assert.equal(await p.locator('#sxTitle').innerText(),'Complete your payment');
-    assert.match(await p.locator('#sxCard').innerText(),/\$2\.00/);
+    await p.locator('#khqrSheet').waitFor({state:'visible'});
+    await p.locator('.khqr-qr-img').waitFor({state:'visible'});
+    assert.equal(p.url(),profileUrl,'checkout stays in-app (no redirect to hosted checkout)');
+    assert.equal(await p.locator('#passSheet').isVisible(),true,'Monthly Pass modal stays behind the KHQR sheet');
+    assert.equal(popupCount,0,'checkout does not open a popup');
+    assert.equal(createCalls,1);
+    // Khmer default sheet: reference layout, fully localized, values dynamic.
+    const qrSrc1=await p.locator('.khqr-qr-img').getAttribute('src');
+    assert.match(qrSrc1,/^data:image\/gif;base64,/,'KHQR sheet renders the locally generated QR image');
+    assert.equal(await p.locator('.khqr-merchant').innerText(),'SdabNovel');
+    assert.equal(await p.locator('.khqr-amount-value').innerText(),'2.00');
+    assert.equal(await p.locator('.khqr-amount-cur').innerText(),'USD');
+    assert.equal(await p.locator('.khqr-badge').isVisible(),true,'centre KHQR badge shown');
+    assert.match(await p.locator('#khqrSheet').innerText(),KHMER,'KHQR sheet localized in Khmer');
+    assert.match(await p.locator('#khqrTitle').textContent(),KHMER,'Khmer QR heading localized');
+    assert.match(await p.locator('.khqr-scan').innerText(),KHMER);
+    assert.match(await p.locator('#khqrDownload').innerText(),KHMER);
+    assert.match(await p.locator('.khqr-helper').innerText(),KHMER);
+    assert.match(await p.locator('.khqr-status-line').innerText(),KHMER);
+    assert.match(await p.locator('.khqr-countdown').innerText(),KHMER);
+    assert.match(await p.locator('.khqr-expiry').innerText(),KHMER);
+    assert.match(await p.locator('#khqrCountdownValue').innerText(),/^\d{2}:\d{2}$/,'countdown renders mm:ss');
+    assert.match(await p.locator('#khqrClose').getAttribute('aria-label'),KHMER,'close button aria-label localized');
+    assert.equal(await p.locator('.khqr-legal a').count(),3,'legal links available in KHQR sheet');
+    for(const href of ['/terms','/refund','/support']){
+      const link=p.locator(`.khqr-legal a[href="${href}"]`);
+      assert.equal(await link.count(),1,`${href} link in KHQR sheet`);
+      assert.equal(await link.getAttribute('target'),'_blank');
+    }
+    const sheetBox=await p.locator('#khqrSheet .khqr-inner').boundingBox();
+    assert.ok(sheetBox&&sheetBox.width>=388&&sheetBox.height>300,`bottom sheet spans viewport ${JSON.stringify(sheetBox)}`);
+    await assertNoRawKeys(p,'Khmer in-app KHQR sheet');
+    // Download QR saves a local PNG that includes the centre badge.
+    {
+      const [download]=await Promise.all([p.waitForEvent('download',{timeout:15000}),p.locator('#khqrDownload').click()]);
+      assert.equal(download.suggestedFilename(),'sdabnovel-khqr-qa-order.png','downloaded QR PNG name');
+      const dlPath=await download.path();
+      assert.ok(dlPath,'download path available');
+      const bytes=readFileSync(dlPath);
+      assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a','download is a PNG');
+      assert.ok(bytes.length>5000,`downloaded PNG has image data (${bytes.length} bytes)`);
+    }
+    await p.waitForFunction(()=>{const b=document.getElementById('khqrDownload');return b&&!b.disabled;},{},{timeout:8000});
+    // Live language switch while the KHQR sheet is open keeps the sheet, QR and countdown.
+    await setLangWhileOpen(p,'en');
+    await p.waitForFunction(()=>document.querySelector('.khqr-scan')?.textContent==='Scan to Pay',{},{timeout:5000});
+    assert.equal(await p.locator('#khqrSheet').isVisible(),true,'KHQR sheet stays open across language switch');
+    assert.equal(await p.locator('.khqr-amount-value').innerText(),'2.00','amount stays USD 2.00');
+    assert.equal(await p.locator('.khqr-qr-img').getAttribute('src'),qrSrc1,'QR payload unchanged across language switch');
+    assert.equal(await p.locator('.khqr-qr-img').getAttribute('alt'),'KHQR payment code for $2.00 USD','English QR alt text');
+    assert.equal(await p.locator('#khqrDownload').innerText(),'Download QR');
+    assert.equal(await p.locator('.khqr-helper').innerText(),'and upload to Mobile Banking app supporting KHQR');
+    assert.equal(await p.locator('#khqrClose').getAttribute('aria-label'),'Close payment');
+    assert.equal(await p.locator('#khqrTitle').textContent(),'Scan to Pay');
+    assert.match(await p.locator('#khqrCountdownValue').innerText(),/^\d{2}:\d{2}$/,'countdown still visible after language switch');
+    await assertNoRawKeys(p,'English in-app KHQR sheet');
+    // Scanned phase: poll detects the scan without leaving the sheet.
+    currentOrder={...currentOrder,attemptStatus:'scanned',qrStatus:'scanned',providerStatus:'scanned',updatedAt:Date.now()};
+    await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await p.waitForFunction(()=>/Payment detected/.test(document.querySelector('.khqr-status-line')?.textContent||''),{},{timeout:8000});
+    assert.equal(await p.locator('.khqr-qr-img').isVisible(),true,'QR stays visible after scan');
+    assert.match(await p.evaluate(()=>document.getElementById('khqrLive')?.textContent||''),/Payment detected/,'scan status announced to assistive tech');
+    // Paid phase: verified webhook state arrives via polling -> confirmation view -> Done closes both sheets.
+    const paidNow=Date.now(),paidExpiry=paidNow+30*86400000;
+    currentOrder={...currentOrder,status:'paid',attemptStatus:'paid',qrStatus:'paid',providerStatus:'paid',checkoutUrl:null,qrString:null,qrSvgUrl:null,qrImage:null,paidAt:paidNow,periodStart:paidNow,periodEnd:paidExpiry,expiresAt:paidExpiry,expiresAtIso:new Date(paidExpiry).toISOString(),updatedAt:paidNow,subscription:{planId:'monthly-pass',active:true,status:'active',startsAt:paidNow,expiresAt:paidExpiry,revokedAt:null,manualRenewal:true}};
+    enabledSnapshot={...enabledSnapshot,subscription:currentOrder.subscription,orders:[currentOrder]};
+    await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await p.locator('#khqrDone').waitFor({state:'visible',timeout:8000});
+    assert.equal(await p.locator('#khqrTitle').textContent(),'Payment confirmed');
+    assert.equal(await p.locator('#khqrSheet .khqr-state--paid').isVisible(),true);
+    assert.match(await p.locator('#khqrSheet .khqr-copy').innerText(),/active until/,'paid confirmation shows access expiry');
+    assert.match(await p.locator('#khqrSheet .khqr-meta').innerText(),/\$2\.00 USD/,'paid receipt shows USD total');
+    assert.match(await p.locator('#khqrSheet .khqr-meta').innerText(),/qa-order-checkout-1/,'paid receipt shows order id');
+    assert.match(await p.locator('#khqrSheet .khqr-note').innerText(),/Manual renewal/);
+    assert.equal(await p.locator('#khqrPaymentDetails').getAttribute('href'),'/payment/success?order=qa-order-checkout-1');
+    assert.equal(await p.locator('#khqrDone').getAttribute('href'),null,'Done is a button');
+    await assertNoRawKeys(p,'English KHQR paid confirmation');
+    await p.locator('#khqrDone').click();
+    await p.locator('#khqrSheet').waitFor({state:'hidden'});
+    await p.locator('#passSheet').waitFor({state:'hidden'});
+    await p.waitForFunction(()=>document.getElementById('profilePassBadge')?.textContent?.trim()==='Active',{},{timeout:8000});
+    assert.equal(await p.locator('#profilePassAmount').innerText(),'$2.00');
+    // Expired phase: local countdown flips to "QR expired"; "Create new QR" starts a fresh attempt.
+    enabledSnapshot=enabledBase;
+    currentOrder=null;
+    await p.locator('#profilePassBtn').click();
+    await p.locator('#passSheet').waitFor({state:'visible'});
+    await p.waitForFunction(()=>{const b=document.querySelector('#passFooter .pass-cta');return b&&!b.disabled;},{},{timeout:6000});
+    await p.locator('#passFooter .pass-cta').click();
+    await p.locator('#khqrSheet').waitFor({state:'visible'});
+    await p.locator('.khqr-qr-img').waitFor({state:'visible'});
+    assert.equal(createCalls,2);
+    const qrSrc2=await p.locator('.khqr-qr-img').getAttribute('src');
+    assert.notEqual(qrSrc2,qrSrc1,'new attempt uses a distinct QR payload');
+    await p.locator('#khqrNewQr').waitFor({state:'visible',timeout:8000});
+    assert.equal(await p.locator('#khqrTitle').textContent(),'QR expired');
+    assert.match(await p.locator('#khqrSheet .khqr-state--expired').innerText(),/QR expired/);
+    await assertNoRawKeys(p,'English KHQR expired state');
+    await p.locator('#khqrNewQr').click();
+    await p.locator('.khqr-qr-img').waitFor({state:'visible',timeout:8000});
+    assert.equal(createCalls,3,'Create new QR requests a fresh order');
+    const qrSrc3=await p.locator('.khqr-qr-img').getAttribute('src');
+    assert.notEqual(qrSrc3,qrSrc2,'regenerated QR differs from the expired one');
+    assert.equal(await p.locator('#khqrTitle').textContent(),'Scan to Pay');
+    assert.match(await p.locator('.khqr-status-line').innerText(),/Waiting for payment/);
+    // Responsive layout while the KHQR sheet is open (no horizontal overflow, desktop dialog centred).
+    for(const width of [320,375,390,430,768,1280]){
+      await p.setViewportSize({width,height:844});
+      const over=await p.evaluate(()=>({doc:document.documentElement.scrollWidth,win:window.innerWidth}));
+      assert.ok(over.doc<=over.win+1,`KHQR sheet has no horizontal overflow at ${width}px (${over.doc}>${over.win})`);
+      const box=await p.locator('#khqrSheet .khqr-inner').boundingBox();
+      assert.ok(box&&box.x>=-1&&box.x+box.width<=width+1,`KHQR sheet fits viewport at ${width}px ${JSON.stringify(box)}`);
+      if(width>=768){
+        assert.ok(box.width<=422,`desktop KHQR dialog stays compact at ${width}px (${box.width})`);
+        assert.ok(Math.abs((box.x+box.width/2)-width/2)<=2,`desktop KHQR dialog centred at ${width}px`);
+      }
+      assert.equal(await p.locator('.khqr-qr-img').isVisible(),true,`QR visible at ${width}px`);
+    }
+    await p.setViewportSize({width:390,height:844});
+    // Closing the KHQR sheet keeps the pass modal open and returns focus to it.
+    await p.locator('#khqrClose').click();
+    await p.locator('#khqrSheet').waitFor({state:'hidden'});
+    assert.equal(await p.locator('#passSheet').isVisible(),true,'pass modal remains open after closing KHQR sheet');
+    await p.waitForFunction(()=>document.getElementById('passSheet')?.contains(document.activeElement),{},{timeout:5000});
+    await p.locator('#passClose').click();
+    await p.locator('#passSheet').waitFor({state:'hidden'});
     await p.unroute('**/api/subscription/orders/**');
     await p.unroute('**/api/subscription/orders');
     await p.unroute('**/api/subscription');

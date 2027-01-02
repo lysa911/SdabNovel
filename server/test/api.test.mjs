@@ -310,7 +310,7 @@ test('coin wallet UI is removed while the original logo asset and sign-in brandi
   assert.equal(/coin/i.test(js),false);
   const sw=(await c.call('/sw.js')).data.toString();
   assert.match(sw,/assets\/icons\/sdab-mark\.svg/);
-  assert.match(sw,/sdabnovel-v313/);
+  assert.match(sw,/sdabnovel-v314/);
   assert.ok(html.includes('id="authSheet"')&&html.includes('id="signupSheet"'),'distinct sign-in and sign-up dialogs exist');
   for(const id of ['authSheetGoogle','signupSheetGoogle','signinGoogle'])assert.ok(html.includes('id="'+id+'"'),id+' Google option exists');
 });
