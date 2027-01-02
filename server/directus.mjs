@@ -36,7 +36,7 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
       throw err;
     }
   }
-  let cache=null,expires=0,flight=null,lastSuccessAt=0,lastError=null;
+  let cache=null,expires=0,flight=null,lastSuccessAt=0,lastError=null,generation=0;
   async function load(){
     const [novels,chapters]=await Promise.all([
       list('sdab_novels','id,slug,title,author,description,tags,color,cover,status','title_km,description_km,synopsis_km,tags_km'),
@@ -82,13 +82,22 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
   }
   async function refresh(){
     if(cache&&Date.now()<expires)return cache;
-    if(!flight)flight=load().then(x=>{
-      cache=x;expires=Date.now()+ttl;lastSuccessAt=Date.now();lastError=null;return x;
-    }).catch(err=>{
-      cache=null;expires=0;lastError=err?.message||'Content service unavailable';
-      throw fail('Content service unavailable. Try again shortly.');
-    }).finally(()=>flight=null);
+    if(!flight){
+      const gen=generation;
+      const pending=load().then(x=>{
+        if(gen===generation){cache=x;expires=Date.now()+ttl;lastSuccessAt=Date.now();lastError=null;}
+        return x;
+      }).catch(err=>{
+        if(gen===generation){cache=null;expires=0;lastError=err?.message||'Content service unavailable';}
+        throw fail('Content service unavailable. Try again shortly.');
+      }).finally(()=>{if(flight===pending)flight=null;});
+      flight=pending;
+    }
     return flight;
+  }
+  function invalidate(){
+    generation++;
+    cache=null;expires=0;flight=null;
   }
   function status(){
     const now=Date.now();
@@ -122,5 +131,5 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
     if(!r.ok)throw fail('Content service unavailable');
     const {data}=await r.json();return data?.status==='published'?clean(data.transcript,1024*1024):null;
   }
-  return {refresh,stream,transcript,status};
+  return {refresh,invalidate,stream,transcript,status};
 }

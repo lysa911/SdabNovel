@@ -7,6 +7,7 @@ import { dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { createCMS } from './directus.mjs';
+import { createIngest } from './ingest.mjs';
 import { createWallet } from './wallet.mjs';
 import { createTurnstile } from './turnstile.mjs';
 
@@ -20,7 +21,7 @@ const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const PERSON_NAME_MAX = 80;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.xml':'application/xml; charset=utf-8','.ico':'image/x-icon','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
+const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.xml':'application/xml; charset=utf-8','.ico':'image/x-icon','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.avif':'image/avif','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
 const COMPRESSIBLE = new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.svg','.txt']);
 const COMPRESS_MIN_BYTES = 1024;
 const COMPRESS_CACHE_MAX = 96;
@@ -141,7 +142,7 @@ function loadCatalog(mediaDir) {
   }
   addManifest(resolve(ROOT,'server/demo-media'),true);
   if (mediaDir) addManifest(resolve(mediaDir));
-  return {catalog,media};
+  return {catalog,media,covers:new Map()};
 }
 
 function validateState(key,value,catalog) {
@@ -194,7 +195,7 @@ function body(req,limit=1024*1024) {
   });
 }
 
-export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},paymentOptions={},googleOptions={},turnstileOptions={}}={}) {
+export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabnovel.sqlite'),mediaDir=process.env.MEDIA_DIR||resolve(ROOT,'media'),origin=process.env.APP_ORIGIN||null,production=process.env.NODE_ENV==='production',trustProxy=process.env.TRUST_PROXY==='true',cmsOptions={},ingestOptions={},paymentOptions={},googleOptions={},turnstileOptions={}}={}) {
   let normalizedOrigin=null;
   if(origin){
     const u=new URL(origin);
@@ -212,8 +213,33 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
   const googleTokenEndpoint=googleOptions.tokenEndpoint||GOOGLE_TOKEN_URL;
   const googleUserinfoEndpoint=googleOptions.userinfoEndpoint||GOOGLE_USERINFO_URL;
   const turnstile=createTurnstile({...turnstileOptions,originHostname:normalizedOrigin?new URL(normalizedOrigin).hostname:''});
-  const local=loadCatalog(mediaDir);
+  const baseLocal=loadCatalog(mediaDir);
   const cms=createCMS(cmsOptions);
+  let local=baseLocal;
+  let ingestedSlugs=new Set();
+  let ingest=null;
+  const reloadIngested=()=>{
+    const overlay=ingest?ingest.localCatalog():{catalog:new Map(),media:new Map(),covers:new Map()};
+    const catalog=new Map(baseLocal.catalog);
+    const media=new Map(baseLocal.media);
+    const covers=new Map(baseLocal.covers);
+    for(const [slug,book] of overlay.catalog)catalog.set(slug,book);
+    for(const [key,item] of overlay.media)media.set(key,item);
+    for(const [slug,file] of overlay.covers)covers.set(slug,file);
+    local={catalog,media,covers};
+    ingestedSlugs=new Set(overlay.catalog.keys());
+  };
+  ingest=createIngest({
+    ...ingestOptions,
+    mediaDir: ingestOptions.mediaDir ?? mediaDir,
+    onChanged:()=>{
+      cms?.invalidate();
+      catalogEpoch++;
+      catalogSnapshot=null;
+      reloadIngested();
+    }
+  });
+  reloadIngested();
   if(dbPath!==':memory:')mkdirSync(dirname(resolve(dbPath)),{recursive:true,mode:0o700});
   const db=new DatabaseSync(dbPath);
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -473,6 +499,11 @@ Sitemap: ${siteOrigin}/sitemap.xml
         const raw=await rawBody(req,32768);
         return send(res,200,wallet.handleWebhook(raw,req.headers));
       }
+      // Sastra/automation ingest: authenticated with a bearer token instead of
+      // a browser Origin header, and handled before the Origin check.
+      if(pathname==='/api/ingest'||pathname.startsWith('/api/ingest/')){
+        if(await ingest.handle(req,res,pathname,method,send))return;
+      }
       if(!['GET','HEAD'].includes(method))verifyOrigin(req);
       if(pathname==='/api/auth/google/start'&&method==='GET'){
         limiter('oauth-start:'+clientIp(req),30,15*60000);
@@ -617,13 +648,16 @@ Sitemap: ${siteOrigin}/sitemap.xml
       }
       // Resolve live published catalogue for CMS-dependent catalog/media operations.
       // Keep local state, comments, ratings, subscriptions, and bundled demo playback decoupled from CMS outages.
-      let catalog=local.catalog,media=local.media,covers=new Map();
+      let catalog=local.catalog,media=local.media,covers=local.covers;
       const applyRemote=remote=>{
-        const merged=new Map([...local.catalog].map(([slug,b])=>[slug,slug==='lantern-at-dawn'?b:{...b,chapters:[]}]));
-        const mergedMedia=new Map([...local.media].filter(([key])=>key.startsWith('lantern-at-dawn/')));
+        const keepLocal=slug=>slug==='lantern-at-dawn'||ingestedSlugs.has(slug);
+        const merged=new Map([...local.catalog].map(([slug,b])=>[slug,keepLocal(slug)?b:{...b,chapters:[]}]));
+        const mergedMedia=new Map([...local.media].filter(([key])=>keepLocal(key.split('/')[0])));
+        const mergedCovers=new Map(local.covers);
         for(const [slug,b] of remote.books)merged.set(slug,b);
         for(const [key,item] of remote.media)mergedMedia.set(key,item);
-        return {catalog:merged,media:mergedMedia,covers:remote.covers};
+        for(const [slug,asset] of remote.covers)mergedCovers.set(slug,asset);
+        return {catalog:merged,media:mergedMedia,covers:mergedCovers};
       };
       const match=pathname.startsWith('/api/')?/^\/api\/(media|text|books)\/([a-z0-9-]+)(?:\/(\d+|comments|listens|rating|access))?$/.exec(pathname):null;
       const isLocalDemoSlug=match&&match[2]==='lantern-at-dawn';
@@ -672,7 +706,13 @@ Sitemap: ${siteOrigin}/sitemap.xml
       const coverMatch=/^\/api\/covers\/([a-z0-9-]+)$/.exec(pathname);
       if(coverMatch&&['GET','HEAD'].includes(method)){
         const asset=covers.get(coverMatch[1]);assert(asset,404,'Cover not found');
-        return await cms.stream(req,res,asset,'cover');
+        if(cms&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(String(asset))){
+          return await cms.stream(req,res,asset,'cover');
+        }
+        const root=resolve(mediaDir);
+        const target=resolve(String(asset));
+        assert(target.startsWith(root+sep)&&existsSync(target)&&statSync(target).isFile(),404,'Cover not found');
+        return stream(req,res,target,'public, max-age=86400, stale-while-revalidate=604800');
       }
       if(pathname==='/api/health'&&method==='GET')return send(res,200,{ok:true});
       if(pathname==='/api/ready'&&method==='GET'){
@@ -680,7 +720,7 @@ Sitemap: ${siteOrigin}/sitemap.xml
         const cmsStatus=cms?cms.status():{configured:false};
         const cmsOk=!cms||cmsStatus.warm||!cmsStatus.lastError;
         const ready=dbOk&&cmsOk;
-        return send(res,ready?200:503,{ok:ready,ready,checks:{db:dbOk?'ok':'error',wallet:wallet.enabled?'enabled':'disabled',cms:cmsStatus}});
+        return send(res,ready?200:503,{ok:ready,ready,checks:{db:dbOk?'ok':'error',wallet:wallet.enabled?'enabled':'disabled',cms:cmsStatus,ingest:{configured:ingest.configured,mode:ingest.mode}}});
       }
       if(pathname==='/api/catalog'&&['GET','HEAD'].includes(method)){
         const snapshot=catalogResponse(catalog);
@@ -795,7 +835,7 @@ Sitemap: ${siteOrigin}/sitemap.xml
       send(res,e.status||500,{error:e.status?e.message:'Internal server error'});
     }
   });
-  server.requestTimeout=30000;server.headersTimeout=10000;
+  server.requestTimeout=600000;server.headersTimeout=60000;
   const expiryTimer=wallet.enabled?setInterval(()=>void wallet.processDueExpiryChecks().catch(err=>console.error('[khqrpay-expiry]',err?.message||err)),60000):null;
   expiryTimer?.unref();
   server.on('close',()=>{clearInterval(expiryTimer);wallet.close();db.close();});

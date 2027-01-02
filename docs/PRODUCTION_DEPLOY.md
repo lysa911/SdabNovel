@@ -58,6 +58,72 @@ Notes:
 - Turnstile stays disabled and no widget script is downloaded when either key is blank. Only `TURNSTILE_SITE_KEY` is exposed to the browser (via `GET /api/session`) when both keys are configured; `TURNSTILE_SECRET_KEY` is server-only. Use Cloudflare's test keys only for local/staging testing.
 - Pricing is server-enforced at `$2.00 USD` per Monthly Pass. No coin or legacy payment env vars exist.
 
+## 2.1 Ingest API for Sastra auto-publish
+
+`server/ingest.mjs` exposes a server-to-server upload API so a Sastra instance (desktop or headless VPS server) can push finished novels, Khmer chapter text, KiriTTS WAV voiceover and covers directly into SdabNovel. It uses bearer-token auth instead of browser Origin checks, is idempotent per novel slug/chapter number, and invalidates the CMS cache so newly published chapters appear in `/api/catalog` immediately.
+
+Add to `/opt/sdabnovel/.env` (never commit real values):
+
+```dotenv
+# Required to enable the ingest API. Generate with: openssl rand -hex 32
+# Use the exact same value as SASTRA_SDABNOVEL_TOKEN on the Sastra host.
+INGEST_API_TOKEN=<long-random-secret>
+
+# Directus write access (recommended: a scoped token/role allowed to create/update
+# sdab_novels and sdab_chapters and upload files). If DIRECTUS_INGEST_TOKEN is
+# empty, DIRECTUS_SETUP_TOKEN is tried, then DIRECTUS_ADMIN_EMAIL +
+# DIRECTUS_ADMIN_PASSWORD (lazy login with cached session token).
+# DIRECTUS_INGEST_TOKEN=
+# DIRECTUS_INGEST_URL=http://directus:8055
+
+# Optional ingest defaults:
+# INGEST_DEFAULT_STATUS=published   # published | draft | archived
+# INGEST_DEFAULT_PRICE=0            # whole number, 0 = free
+# INGEST_MAX_AUDIO_BYTES=104857600  # 100 MB default; max 524288000 (500 MB)
+```
+
+Behavior:
+
+- **Modes:** when a Directus write URL and credentials are available the ingest writes Directus directly (`sdab_novels`, `sdab_chapters`, `/files`) and invalidates the in-process CMS cache. Without Directus write credentials it falls back to a local store under `MEDIA_DIR/ingest` (`manifest.json`, `audio/`, `text/`, `covers/`), merged into the catalog alongside Directus novels. `GET /api/ingest/status` reports `mode: "directus" | "local"`. `GET /api/ready` includes `checks.ingest: { configured, mode }`.
+- **Auth:** `Authorization: Bearer <INGEST_API_TOKEN>` (or `X-Ingest-Token`). Missing/unset `INGEST_API_TOKEN` returns `503`; wrong token returns `401`. Tokens are never echoed in responses or logs.
+- **Validation:** slug `^[a-z0-9]+(?:-[a-z0-9]+)*$` (max 140 chars; `lantern-at-dawn` is reserved), title/author required (≤200 chars), description ≤10,000 chars, tags ≤12 items, color `#rrggbb`, cover JPEG/PNG/WebP/AVIF ≤8 MB with magic-byte check, chapter number 1–10000, title ≤200 chars, price integer 0–100000000, transcript ≤1 MB (line endings normalized to LF), WAV duration computed from the header, audio upload capped by `INGEST_MAX_AUDIO_BYTES`.
+- **Optional Khmer columns:** `titleKm`/`title_km`, `descriptionKm`/`description_km`, `synopsisKm`/`synopsis_km`, `tagsKm`/`tags_km` are sent when supplied; Directus writes automatically retry once without them if the schema does not have those columns yet.
+- **Publishing:** uploads default to draft unless `status` is supplied. `POST /api/ingest/novels/:slug/publish` marks the novel published and publishes the contiguous chapter prefix from 1 (chapters after a gap stay draft). Re-uploading an existing chapter updates it in place and deletes the replaced media best-effort.
+
+Endpoints (all require the ingest token):
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/ingest/status` | Mode, defaults, size limits and slug pattern |
+| `PUT` | `/api/ingest/novels/:slug` | Create/update novel metadata + optional cover (JSON or multipart `cover`) |
+| `POST` | `/api/ingest/novels` | Same as `PUT`, slug in the JSON/multipart body |
+| `GET` | `/api/ingest/novels/:slug` | Novel metadata and chapter summaries |
+| `POST` | `/api/ingest/novels/:slug/chapters` | Create/update a chapter: multipart fields `number`, `title`, `price`, `status`, `duration`, `transcript`, `titleKm` + `audio` file (WAV/MP3/M4A/OGG), or JSON with `audioBase64` + `audioMime` |
+| `POST` | `/api/ingest/novels/:slug/publish` | Publish novel + contiguous chapters; optional body/query `status` (default `published`) |
+
+Matching Sastra environment (on the Sastra host/VPS):
+
+```dotenv
+SASTRA_SDABNOVEL_URL=http://127.0.0.1:4176
+SASTRA_SDABNOVEL_TOKEN=<same value as INGEST_API_TOKEN>
+SASTRA_SDABNOVEL_STATUS=published
+SASTRA_SDABNOVEL_PRICE=0
+SASTRA_SDABNOVEL_AUTO_PUBLISH=true
+```
+
+When Sastra and SdabNovel run on the same VPS, use `http://127.0.0.1:4176` (the `app` container is already published on host loopback): it avoids Nginx and the Cloudflare Free/Pro 100 MB request-body cap on large chapter WAV uploads. If Sastra calls the public URL (`https://sdabnovel.com`), keep the Nginx `location ^~ /api/ingest/` block from `docs/nginx-sdabnovel.conf.example` (`client_max_body_size 110M`, buffering off, 600 s timeouts) and keep individual WAV uploads below Cloudflare's body limit.
+
+Verify after deploy (token read from the server `.env`, never printed):
+
+```bash
+cd /opt/sdabnovel
+set -a; . ./.env; set +a
+curl -fsS -H "Authorization: Bearer $INGEST_API_TOKEN" http://127.0.0.1:4176/api/ingest/status
+curl -fsS http://127.0.0.1:4176/api/ready
+```
+
+A `401` means the token does not match; `503` means `INGEST_API_TOKEN` is empty in the running container (rebuild/recreate `app` after editing `.env`).
+
 ## 3. Deploy steps (after merge to `main` and push)
 
 ```bash
