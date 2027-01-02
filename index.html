@@ -73,14 +73,35 @@
 <main class="workspace" id="mainContent" tabindex="-1">
   <div class="view is-active" id="viewHome" data-view="home">
     <div class="ptr" id="ptr" aria-hidden="true"><span></span><em class="ptr-label" id="ptrLabel" data-i18n="home.pullToRefresh">Pull to refresh</em></div>
+    <div class="recovery-inline home-recovery" id="homeRecovery" role="status" hidden>
+      <span id="homeRecoveryText"></span>
+      <button type="button" class="recovery-btn" id="homeRecoveryRetry"></button>
+    </div>
     <section class="sec trend-sec" id="trendSec" aria-label="Trending novels" data-i18n-attr="aria-label:home.trendingAria">
-      <div class="trend-deck" id="trendRail"></div>
+      <div class="trend-deck" id="trendRail" aria-hidden="true">
+        <div class="sk sk-trend sk-reveal">
+          <span class="sk-trend-stage"></span>
+          <span class="sk-trend-copy">
+            <span class="sk-bar" style="--w:32%;--h:9px"></span>
+            <span class="sk-bar" style="--w:76%;--h:24px"></span>
+            <span class="sk-bar" style="--w:40%;--h:12px"></span>
+            <span class="sk-bar" style="--w:56%;--h:10px"></span>
+            <span class="sk-bar sk-bar-pill" style="--w:146px"></span>
+          </span>
+        </div>
+      </div>
       <div class="trend-dots" id="trendDots" aria-hidden="true"></div>
     </section>
 
     <section class="sec" id="topSec" aria-labelledby="topTitle">
       <div class="sec-head"><h2 id="topTitle" data-i18n="home.topToday">Top today</h2></div>
-      <ol class="chart-list" id="topList"></ol>
+      <ol class="chart-list" id="topList" aria-hidden="true">
+        <li class="sk-chart-row sk-reveal" aria-hidden="true"><span class="sk sk-rank"></span><span class="sk sk-chart-thumb"></span><span class="sk-chart-main"><span class="sk sk-line" style="--sk-line-w:72%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:42%"></span></span><span class="sk sk-line sk-line--sm sk-chart-count"></span></li>
+        <li class="sk-chart-row sk-reveal" aria-hidden="true"><span class="sk sk-rank"></span><span class="sk sk-chart-thumb"></span><span class="sk-chart-main"><span class="sk sk-line" style="--sk-line-w:64%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:38%"></span></span><span class="sk sk-line sk-line--sm sk-chart-count"></span></li>
+        <li class="sk-chart-row sk-reveal" aria-hidden="true"><span class="sk sk-rank"></span><span class="sk sk-chart-thumb"></span><span class="sk-chart-main"><span class="sk sk-line" style="--sk-line-w:80%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:48%"></span></span><span class="sk sk-line sk-line--sm sk-chart-count"></span></li>
+        <li class="sk-chart-row sk-reveal" aria-hidden="true"><span class="sk sk-rank"></span><span class="sk sk-chart-thumb"></span><span class="sk-chart-main"><span class="sk sk-line" style="--sk-line-w:58%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:36%"></span></span><span class="sk sk-line sk-line--sm sk-chart-count"></span></li>
+        <li class="sk-chart-row sk-reveal" aria-hidden="true"><span class="sk sk-rank"></span><span class="sk sk-chart-thumb"></span><span class="sk-chart-main"><span class="sk sk-line" style="--sk-line-w:68%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:40%"></span></span><span class="sk sk-line sk-line--sm sk-chart-count"></span></li>
+      </ol>
       <button class="more-btn" id="topMore" type="button" aria-expanded="false" data-i18n="home.showAll">Show all 10</button>
     </section>
 
@@ -89,8 +110,15 @@
         <h2 id="genreTitle" data-i18n="home.browse">Browse</h2>
       </div>
       <div class="genre-panel" id="genrePanel">
-        <div class="genre-tabs" id="genreTabs" role="group" aria-label="Genres" data-i18n-attr="aria-label:home.genresAria"></div>
-        <div class="grid" id="bookGrid"></div>
+        <div class="genre-tabs" id="genreTabs" role="group" aria-label="Genres" data-i18n-attr="aria-label:home.genresAria" aria-hidden="true"><span class="sk sk-tab sk-reveal" style="--sk-w:64px" aria-hidden="true"></span><span class="sk sk-tab sk-reveal" style="--sk-w:88px" aria-hidden="true"></span><span class="sk sk-tab sk-reveal" style="--sk-w:76px" aria-hidden="true"></span><span class="sk sk-tab sk-reveal" style="--sk-w:96px" aria-hidden="true"></span><span class="sk sk-tab sk-reveal" style="--sk-w:70px" aria-hidden="true"></span><span class="sk sk-tab sk-reveal" style="--sk-w:82px" aria-hidden="true"></span></div>
+        <div class="grid" id="bookGrid" aria-hidden="true">
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:78%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:48%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:64%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:42%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:86%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:52%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:58%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:38%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:72%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:46%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:66%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:44%"></span></div>
+        </div>
       </div>
     </section>
   </div>
@@ -111,7 +139,14 @@
       <button type="button" data-lib="saved" aria-pressed="true" data-i18n="library.saved">Saved</button>
       <button type="button" data-lib="history" aria-pressed="false" data-i18n="library.history">History</button>
     </div>
-    <div class="grid" id="libraryGrid"></div>
+    <div class="grid" id="libraryGrid" aria-hidden="true">
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:76%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:46%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:62%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:40%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:84%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:50%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:56%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:36%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:70%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:44%"></span></div>
+          <div class="sk-card sk-reveal" aria-hidden="true"><span class="sk sk-cover"></span><span class="sk sk-line" style="--sk-line-w:64%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:42%"></span></div>
+    </div>
   </div>
 
   <div class="view view-page" id="viewCommunity" data-view="community">
@@ -119,15 +154,59 @@
     <aside class="comm-aside" aria-label="Community highlights" data-i18n-attr="aria-label:community.highlightsAria">
       <section class="comm-trending" aria-labelledby="commTrendTitle">
         <h2 class="comm-trending-title" id="commTrendTitle" data-i18n="community.trendingBooks">Trending books</h2>
-        <ol class="comm-trends" id="commTrends"></ol>
+        <ol class="comm-trends" id="commTrends" aria-hidden="true">
+        <li class="sk-trendrow sk-reveal" aria-hidden="true"><span class="sk sk-line sk-line--sm sk-trendrank" style="--sk-line-w:100%"></span><span class="sk sk-trend-thumb"></span><span class="sk-trend-copy"><span class="sk sk-line" style="--sk-line-w:58%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:36%"></span></span></li>
+        <li class="sk-trendrow sk-reveal" aria-hidden="true"><span class="sk sk-line sk-line--sm sk-trendrank" style="--sk-line-w:100%"></span><span class="sk sk-trend-thumb"></span><span class="sk-trend-copy"><span class="sk sk-line" style="--sk-line-w:70%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:42%"></span></span></li>
+        <li class="sk-trendrow sk-reveal" aria-hidden="true"><span class="sk sk-line sk-line--sm sk-trendrank" style="--sk-line-w:100%"></span><span class="sk sk-trend-thumb"></span><span class="sk-trend-copy"><span class="sk sk-line" style="--sk-line-w:48%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:32%"></span></span></li>
+        <li class="sk-trendrow sk-reveal" aria-hidden="true"><span class="sk sk-line sk-line--sm sk-trendrank" style="--sk-line-w:100%"></span><span class="sk sk-trend-thumb"></span><span class="sk-trend-copy"><span class="sk sk-line" style="--sk-line-w:66%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:38%"></span></span></li>
+        <li class="sk-trendrow sk-reveal" aria-hidden="true"><span class="sk sk-line sk-line--sm sk-trendrank" style="--sk-line-w:100%"></span><span class="sk sk-trend-thumb"></span><span class="sk-trend-copy"><span class="sk sk-line" style="--sk-line-w:60%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:34%"></span></span></li>
+        </ol>
       </section>
     </aside>
     <section class="sec" aria-label="Community notes" data-i18n-attr="aria-label:community.notesAria">
-      <ol class="comm-feed" id="commFeed"></ol>
+      <ol class="comm-feed" id="commFeed" aria-hidden="true">
+        <li class="sk-post sk-reveal" aria-hidden="true"><span class="sk sk-line" style="--sk-line-w:30%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:96%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:74%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:48%"></span></li>
+        <li class="sk-post sk-reveal" aria-hidden="true"><span class="sk sk-line" style="--sk-line-w:38%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:88%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:82%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:42%"></span></li>
+        <li class="sk-post sk-reveal" aria-hidden="true"><span class="sk sk-line" style="--sk-line-w:26%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:94%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:66%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:52%"></span></li>
+        <li class="sk-post sk-reveal" aria-hidden="true"><span class="sk sk-line" style="--sk-line-w:34%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:90%"></span><span class="sk sk-line sk-post-quote" style="--sk-line-w:78%"></span><span class="sk sk-line sk-line--sm" style="--sk-line-w:44%"></span></li>
+      </ol>
     </section>
   </div>
 
   <div class="view view-page view-me" id="viewProfile" data-view="profile">
+    <section class="profile-loading" id="profileLoading" aria-busy="true" aria-label="Profile" data-i18n-attr="aria-label:nav.profile">
+      <div class="me-skeleton sk-reveal" aria-hidden="true">
+        <div class="sk me-sk-hero"></div>
+        <div class="me-sk-id">
+          <span class="sk sk-avatar me-sk-avatar"></span>
+          <div class="me-sk-copy">
+            <span class="sk sk-line sk-line--lg" style="--sk-line-w:46%"></span>
+            <span class="sk sk-line sk-line--sm" style="--sk-line-w:58%"></span>
+          </div>
+        </div>
+        <div class="me-sk-stats">
+          <span class="sk me-sk-stat"></span>
+          <span class="sk me-sk-stat"></span>
+          <span class="sk me-sk-stat"></span>
+          <span class="sk me-sk-stat"></span>
+        </div>
+        <div class="sk me-sk-pass"></div>
+        <div class="me-sk-top4">
+          <span class="sk sk-line sk-line--lg" style="--sk-line-w:22%"></span>
+          <div class="me-sk-top4-grid">
+            <span class="sk sk-cover"></span>
+            <span class="sk sk-cover"></span>
+            <span class="sk sk-cover"></span>
+            <span class="sk sk-cover"></span>
+          </div>
+        </div>
+      </div>
+      <div class="me-recovery" role="status">
+        <p id="profileRecoveryText"></p>
+        <button type="button" class="recovery-btn" id="profileRecoveryRetry"></button>
+      </div>
+    </section>
+
     <section class="signin" id="profileSignin" aria-labelledby="signinTitle" hidden>
       <div class="signin-inner auth-card">
         <header class="auth-head">
@@ -225,6 +304,9 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </span>
       </button>
+      <div class="pass-profile-recovery" id="profilePassRecovery" hidden>
+        <button type="button" class="pass-profile-retry" id="profilePassRetry"></button>
+      </div>
     </section>
 
     <section class="prof-top4" id="profTop4" aria-label="Top 4 books" data-i18n-attr="aria-label:profile.top4Aria">
@@ -256,6 +338,7 @@
     <button class="player-btn" id="pPlay" aria-label="Play" data-i18n-attr="aria-label:player.play">
       <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
       <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h2.5v14H8.5zM13 5h2.5v14H13z" fill="currentColor" stroke="none"/></svg>
+      <span class="btn-spin" aria-hidden="true"></span>
     </button>
   </div>
 </div>
@@ -574,6 +657,7 @@
       <button class="np-main" id="npPlay" aria-label="Play" data-i18n-attr="aria-label:player.play">
         <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z" fill="currentColor" stroke="none"/></svg>
         <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5h2.5v14H8.5zM13 5h2.5v14H13z" fill="currentColor" stroke="none"/></svg>
+        <span class="btn-spin" aria-hidden="true"></span>
       </button>
       <button class="np-skip" id="npNextCh" aria-label="Next chapter" data-i18n-attr="aria-label:chapters.next">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 5.5 14.5 12 5 18.5Z" fill="currentColor"/></svg>

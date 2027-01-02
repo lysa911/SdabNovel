@@ -518,13 +518,17 @@ export function createWallet(
   const access = (id, book) => {
     const pass = getSubscription(id);
     const passActive = pass.active;
+    // Batch legacy entitlement lookup once per book instead of one query per chapter.
+    const legacyChapters = id
+      ? new Set(db.prepare('SELECT chapter FROM entitlements WHERE user_id=? AND slug=?').all(id, book.slug).map(row => row.chapter))
+      : null;
     return {
       passEligible: true,
       passActive,
       passExpiresAt: passActive ? pass.expiresAt : null,
       chapters: book.chapters.map(c => {
         const paid = isPaidChapter(c);
-        const legacy = legacyOwned(id, book.slug, c.no);
+        const legacy = !!(legacyChapters && (legacyChapters.has(0) || legacyChapters.has(c.no)));
         const viaPass = paid && !legacy && passActive;
         return {
           no: c.no,

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createApp } from '../index.mjs';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -310,7 +310,47 @@ test('coin wallet UI is removed while the original logo asset and sign-in brandi
   assert.equal(/coin/i.test(js),false);
   const sw=(await c.call('/sw.js')).data.toString();
   assert.match(sw,/assets\/icons\/sdab-mark\.svg/);
-  assert.match(sw,/sdabnovel-v314/);
+  assert.match(sw,/sdabnovel-v315/);
   assert.ok(html.includes('id="authSheet"')&&html.includes('id="signupSheet"'),'distinct sign-in and sign-up dialogs exist');
   for(const id of ['authSheetGoogle','signupSheetGoogle','signinGoogle'])assert.ok(html.includes('id="'+id+'"'),id+' Google option exists');
+});
+test('loading performance: readiness, compression, ETag/304 and cache policies',async t=>{
+  const app=await listen({dbPath:':memory:'});t.after(()=>app.close());
+  const c=client(app.origin);
+  const ready=await c.call('/api/ready');
+  assert.equal(ready.status,200);assert.equal(ready.data.ok,true);
+  assert.equal(ready.data.checks.db,'ok');assert.equal(ready.data.checks.cms.configured,false);
+  assert.equal((await c.call('/api/health')).headers.get('cache-control'),'no-store');
+  const catalog=await c.call('/api/catalog',{headers:{'Accept-Encoding':'gzip'}});
+  assert.equal(catalog.status,200);assert.equal(catalog.headers.get('content-encoding'),'gzip');
+  assert.equal(catalog.headers.get('cache-control'),'public, max-age=0, must-revalidate');
+  assert.match(catalog.headers.get('vary')||'',/Accept-Encoding/i);
+  const catTag=catalog.headers.get('etag');assert.ok(catTag);
+  assert.ok(Array.isArray(catalog.data.books)&&catalog.data.books.length>0);
+  const catNotModified=await c.call('/api/catalog',{headers:{'If-None-Match':catTag}});
+  assert.equal(catNotModified.status,304);assert.equal(catNotModified.headers.get('etag'),catTag);
+  assert.equal((await c.call('/api/session')).headers.get('cache-control'),'no-store');
+  assert.equal((await c.call('/api/subscription')).headers.get('cache-control'),'no-store');
+  const css=await c.call('/styles.css',{headers:{'Accept-Encoding':'gzip'}});
+  assert.equal(css.status,200);assert.equal(css.headers.get('content-encoding'),'gzip');
+  assert.equal(css.headers.get('cache-control'),'no-cache');assert.match(css.headers.get('vary')||'',/Accept-Encoding/i);
+  const cssTag=css.headers.get('etag');assert.ok(cssTag);
+  assert.equal((await c.call('/styles.css',{headers:{'If-None-Match':cssTag}})).status,304);
+  const appJsBr=await c.call('/app.js',{headers:{'Accept-Encoding':'br'}});
+  assert.equal(appJsBr.status,200);assert.equal(appJsBr.headers.get('content-encoding'),'br');
+  const cover=await c.call('/assets/covers/lantern-at-dawn.webp');
+  assert.equal(cover.status,200);assert.match(cover.headers.get('cache-control')||'',/public, max-age=86400/);
+  assert.ok(cover.headers.get('etag'));
+  const font=await c.call('/assets/fonts/noto-sans-khmer-khmer-variable.woff2');
+  assert.equal(font.status,200);assert.match(font.headers.get('cache-control')||'',/public, max-age=604800/);
+  const locale=await c.call('/i18n/locales/en.json',{headers:{'Accept-Encoding':'gzip'}});
+  assert.equal(locale.status,200);assert.equal(locale.headers.get('content-encoding'),'gzip');
+  assert.match(locale.headers.get('cache-control')||'',/public, max-age=300/);
+  const media=await c.call('/api/media/lantern-at-dawn/1',{headers:{Range:'bytes=0-1023'}});
+  assert.equal(media.status,206);assert.equal(media.data.length,1024);assert.equal(media.headers.get('cache-control'),'no-store');
+  const en=JSON.parse(readFileSync(new URL('../../i18n/locales/en.json',import.meta.url),'utf8'));
+  const km=JSON.parse(readFileSync(new URL('../../i18n/locales/km.json',import.meta.url),'utf8'));
+  for(const key of ['errors.unableLoadBooks','errors.connectionUnavailable','player.audioBuffering','pass.unableToVerifyMembership','errors.retry']){
+    assert.ok(en[key],'en '+key);assert.ok(km[key],'km '+key);
+  }
 });

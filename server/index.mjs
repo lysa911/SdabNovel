@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { readFileSync, mkdirSync, statSync, createReadStream, existsSync, realpathSync } from 'node:fs';
 import { dirname, resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { createCMS } from './directus.mjs';
 import { createWallet } from './wallet.mjs';
 
@@ -19,6 +20,48 @@ const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
 const PERSON_NAME_MAX = 80;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TYPES = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.jpg':'image/jpeg','.jpeg':'image/jpeg','.mp3':'audio/mpeg','.m4a':'audio/mp4','.ogg':'audio/ogg','.wav':'audio/wav'};
+const COMPRESSIBLE = new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.svg','.txt']);
+const COMPRESS_MIN_BYTES = 1024;
+const COMPRESS_CACHE_MAX = 96;
+function pickEncoding(header){
+  if(typeof header!=='string'||!header)return null;
+  let br=0,gzip=0,wildcard=0;
+  for(const part of header.split(',')){
+    const [rawName,...params]=part.trim().toLowerCase().split(';');
+    const name=rawName.trim();if(!name)continue;
+    let q=1;
+    for(const p of params){
+      const m=/^\s*q\s*=\s*([0-9.]+)\s*$/.exec(p);
+      if(m)q=Number(m[1]);
+    }
+    if(!Number.isFinite(q))q=0;
+    if(name==='br')br=Math.max(br,q);
+    else if(name==='gzip'||name==='x-gzip')gzip=Math.max(gzip,q);
+    else if(name==='*')wildcard=Math.max(wildcard,q);
+  }
+  if(br>0)return 'br';
+  if(gzip>0)return 'gzip';
+  if(wildcard>0)return 'gzip';
+  return null;
+}
+function encodeBody(raw,encoding){
+  if(encoding==='br')return brotliCompressSync(raw,{params:{[zlibConstants.BROTLI_PARAM_QUALITY]:5}});
+  return gzipSync(raw,{level:6});
+}
+function etagMatches(header,etag){
+  if(typeof header!=='string'||!header)return false;
+  for(const part of header.split(',')){
+    const candidate=part.trim();
+    if(candidate==='*'||candidate===etag||candidate==='W/'+etag||etag==='W/'+candidate)return true;
+  }
+  return false;
+}
+function staticCachePolicy(rel){
+  if(/^assets\/(icons|fonts)\//i.test(rel))return 'public, max-age=604800, stale-while-revalidate=2592000';
+  if(/^assets\/(covers|screenshots)\//i.test(rel))return 'public, max-age=86400, stale-while-revalidate=604800';
+  if(/^i18n\/locales\//i.test(rel))return 'public, max-age=300, stale-while-revalidate=60';
+  return 'no-cache';
+}
 const AUTH_STATES = new Set(['sdabnovel-saved','sdabnovel-progress','sdabnovel-player','sdabnovel-days','sdabnovel-goal','sdabnovel-name','sdabnovel-cover','sdabnovel-avatar','sdabnovel-bio','sdabnovel-top4','sdabnovel-bookmarks','sdabnovel-recent-opened','sdabnovel-recent','sdabnovel-reader','sdabnovel-lang']);
 const sha = value => createHash('sha256').update(value).digest('hex');
 const plain = o => o !== null && typeof o === 'object' && !Array.isArray(o);
@@ -180,8 +223,11 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     CREATE TABLE IF NOT EXISTS user_state(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,key TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(user_id,key));
     CREATE TABLE IF NOT EXISTS comments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),slug TEXT NOT NULL,text TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS comments_slug ON comments(slug,created);
+    CREATE INDEX IF NOT EXISTS comments_created ON comments(created);
     CREATE TABLE IF NOT EXISTS ratings(user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,slug TEXT NOT NULL,rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 10),PRIMARY KEY(user_id,slug));
+    CREATE INDEX IF NOT EXISTS ratings_slug ON ratings(slug,rating);
     CREATE TABLE IF NOT EXISTS listens(user_id TEXT NOT NULL REFERENCES users(id),slug TEXT NOT NULL,chapter INTEGER NOT NULL,day TEXT NOT NULL,PRIMARY KEY(user_id,slug,chapter,day));
+    CREATE INDEX IF NOT EXISTS listens_day_slug ON listens(day,slug);
     CREATE TABLE IF NOT EXISTS account_recovery_audit(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),action TEXT NOT NULL CHECK(action IN ('reset-password','revoke-sessions')),reviewer TEXT NOT NULL,note TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS account_recovery_audit_no_update BEFORE UPDATE ON account_recovery_audit BEGIN SELECT RAISE(ABORT, 'Append-only audit'); END;
     CREATE TRIGGER IF NOT EXISTS account_recovery_audit_no_delete BEFORE DELETE ON account_recovery_audit BEGIN SELECT RAISE(ABORT, 'Append-only audit'); END;
@@ -248,7 +294,9 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     // Browser mutations need same-origin. Non-browser clients must also send Origin.
     assert(provided===expected && req.headers['sec-fetch-site']!=='cross-site',403,'Invalid request origin');
   };
-  const comments=(slug)=>db.prepare(`SELECT c.id,c.slug,c.text AS t,c.created AS at,COALESCE(NULLIF(s.value,''),'Reader') AS n FROM comments c LEFT JOIN user_state s ON c.user_id=s.user_id AND s.key='sdabnovel-name' WHERE (? IS NULL OR c.slug=?) ORDER BY c.created DESC LIMIT 100`).all(slug,slug);
+  const comments=(slug)=>slug
+    ? db.prepare("SELECT c.id,c.slug,c.text AS t,c.created AS at,COALESCE(NULLIF(s.value,''),'Reader') AS n FROM comments c LEFT JOIN user_state s ON c.user_id=s.user_id AND s.key='sdabnovel-name' WHERE c.slug=? ORDER BY c.created DESC LIMIT 100").all(slug)
+    : db.prepare("SELECT c.id,c.slug,c.text AS t,c.created AS at,COALESCE(NULLIF(s.value,''),'Reader') AS n FROM comments c LEFT JOIN user_state s ON c.user_id=s.user_id AND s.key='sdabnovel-name' ORDER BY c.created DESC LIMIT 100").all();
   function stream(req,res,path,cache='no-store'){
     const size=statSync(path).size;
     let start=0,end=size-1,status=200;
@@ -265,7 +313,73 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
     if(req.method==='HEAD'||!size)return res.end();
     const file=createReadStream(path,{start,end});file.on('error',()=>res.destroy());res.on('close',()=>file.destroy());file.pipe(res);
   }
-  let knownRemoteCatalog=null;
+  const compressedCache=new Map();
+  function cachedCompressed(path,st,encoding){
+    const key=path+'|'+st.size+'|'+Math.floor(st.mtimeMs)+'|'+encoding;
+    const hit=compressedCache.get(key);
+    if(hit)return hit;
+    const body=encodeBody(readFileSync(path),encoding);
+    compressedCache.set(key,body);
+    if(compressedCache.size>COMPRESS_CACHE_MAX){
+      const oldest=compressedCache.keys().next().value;
+      if(oldest!==undefined)compressedCache.delete(oldest);
+    }
+    return body;
+  }
+  function streamRange(req,res,path,size,headers,start=0,end=size-1,status=200){
+    headers['Content-Length']=size?end-start+1:0;
+    res.writeHead(status,headers);
+    if(req.method==='HEAD'||!size)return res.end();
+    const file=createReadStream(path,{start,end});
+    file.on('error',()=>res.destroy());res.on('close',()=>file.destroy());file.pipe(res);
+  }
+  function streamStatic(req,res,path,rel){
+    const ext=extname(path).toLowerCase();
+    const st=statSync(path),size=st.size;
+    const etag='"'+size.toString(16)+'-'+Math.floor(st.mtimeMs).toString(16)+'"';
+    const cache=staticCachePolicy(rel);
+    const compressible=COMPRESSIBLE.has(ext);
+    const headers={'Content-Type':TYPES[ext]||'application/octet-stream','Cache-Control':cache,'ETag':etag,'Accept-Ranges':'bytes'};
+    if(compressible)headers['Vary']='Accept-Encoding';
+    if(etagMatches(req.headers['if-none-match'],etag)){
+      res.writeHead(304,{'Cache-Control':cache,'ETag':etag,...(compressible?{Vary:'Accept-Encoding'}:{})});
+      return res.end();
+    }
+    if(req.headers.range){
+      let start=0,end=size-1;
+      const match=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
+      if(!match||(!match[1]&&!match[2])){res.writeHead(416,{'Content-Range':'bytes */'+size,...(compressible?{Vary:'Accept-Encoding'}:{})});return res.end();}
+      if(!match[1])start=Math.max(0,size-Number(match[2]));
+      else{start=Number(match[1]);if(match[2])end=Math.min(end,Number(match[2]));}
+      if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>end||start>=size){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}
+      headers['Content-Range']='bytes '+start+'-'+end+'/'+size;
+      return streamRange(req,res,path,size,headers,start,end,206);
+    }
+    const encoding=compressible&&size>=COMPRESS_MIN_BYTES?pickEncoding(req.headers['accept-encoding']):null;
+    if(encoding){
+      const body=cachedCompressed(path,st,encoding);
+      headers['Content-Encoding']=encoding;headers['Content-Length']=body.length;
+      res.writeHead(200,headers);
+      return res.end(req.method==='HEAD'?undefined:body);
+    }
+    return streamRange(req,res,path,size,headers);
+  }
+  let knownRemoteCatalog=null,catalogEpoch=0,remoteCatalogStamp=0,catalogSnapshot=null;
+  const adoptRemote=remote=>{
+    if(remote&&remote!==knownRemoteCatalog){
+      knownRemoteCatalog=remote;remoteCatalogStamp++;catalogEpoch++;
+    }
+  };
+  const catalogResponse=books=>{
+    const day=new Date().toISOString().slice(0,10);
+    const key=day+':'+catalogEpoch+':'+remoteCatalogStamp;
+    if(catalogSnapshot&&catalogSnapshot.key===key)return catalogSnapshot;
+    const counts=Object.fromEntries(db.prepare('SELECT slug,COUNT(*) AS n FROM listens WHERE day=? GROUP BY slug').all(day).map(x=>[x.slug,x.n]));
+    const ratings=Object.fromEntries(db.prepare('SELECT slug,AVG(rating) AS average,COUNT(*) AS count FROM ratings GROUP BY slug').all().map(x=>[x.slug,x]));
+    const raw=Buffer.from(JSON.stringify({books:[...books.values()].map(b=>({...b,listens:counts[b.slug]||0,rating:ratings[b.slug]?.average??null,ratingCount:ratings[b.slug]?.count||0}))}),'utf8');
+    catalogSnapshot={key,raw,etag:'"catalog-'+createHash('sha1').update(raw).digest('hex')+'"',encoded:Object.create(null)};
+    return catalogSnapshot;
+  };
   const csp="default-src 'self'; script-src 'self' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
   const server=createServer(async(req,res)=>{
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -286,7 +400,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         const path=cleanPath?(staticPages.get(cleanPath)||cleanPath):'index.html';
         assert(['index.html','app.js','api-client.mjs','styles.css','sw.js','manifest.webmanifest','success.html','success.js','success.css','demo.html','terms.html','privacy.html','refund.html','support.html'].includes(path)||/^assets\/(covers|icons|screenshots)\/[a-z0-9_.-]+$/i.test(path)||/^assets\/fonts\/[a-z0-9_.-]+$/i.test(path)||/^i18n\/(?!.*\.\.)[a-z0-9_./-]+$/i.test(path),404,'Not found');
         const file=safeFile(ROOT,path);assert(file,404,'Not found');
-        return stream(req,res,file,'no-cache');
+        return streamStatic(req,res,file,path);
       }
       // KHQRPay webhook: signature is verified against the raw body before any
       // JSON parsing, and there is no browser Origin header on provider calls.
@@ -455,15 +569,32 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
       );
       if(needsStrictCms){
         const remote=await cms.refresh();
-        knownRemoteCatalog=remote;
+        adoptRemote(remote);
         ({catalog,media,covers}=applyRemote(remote));
       }else if(cms&&(pathname==='/api/state'||pathname==='/api/subscription'||isSocialOnly)){
-        try{
-          const remote=await cms.refresh();
-          knownRemoteCatalog=remote;
-          ({catalog,media,covers}=applyRemote(remote));
-        }catch{
-          if(knownRemoteCatalog)({catalog,media,covers}=applyRemote(knownRemoteCatalog));
+        if(knownRemoteCatalog){
+          // Serve immediately from the last known published snapshot while a
+          // background refresh (deduped and TTL-bound by the CMS layer) runs.
+          ({catalog,media,covers}=applyRemote(knownRemoteCatalog));
+          void cms.refresh().then(remote=>{adoptRemote(remote);}).catch(()=>{});
+        }else{
+          // First touch: give an available CMS a short bounded window so new
+          // remote slugs and eligibility are present, but never let a slow or
+          // unreachable CMS block local state/social/subscription responses.
+          let timer=null;
+          const flight=cms.refresh().then(remote=>{adoptRemote(remote);return remote;});
+          flight.catch(()=>{});
+          try{
+            const remote=await Promise.race([
+              flight,
+              new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error('CMS refresh timeout'),{soft:true})),800);})
+            ]);
+            ({catalog,media,covers}=applyRemote(remote));
+          }catch{
+            if(knownRemoteCatalog)({catalog,media,covers}=applyRemote(knownRemoteCatalog));
+          }finally{
+            if(timer)clearTimeout(timer);
+          }
         }
       }
       if(pathname==='/api/subscription'&&method==='GET')return send(res,200,wallet.subscriptionSnapshot(getUser(req)?.id||null,[...catalog.values()]));
@@ -478,10 +609,30 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
         return await cms.stream(req,res,asset,'cover');
       }
       if(pathname==='/api/health'&&method==='GET')return send(res,200,{ok:true});
-      if(pathname==='/api/catalog'&&method==='GET'){
-        const counts=Object.fromEntries(db.prepare('SELECT slug,COUNT(*) AS n FROM listens WHERE day=? GROUP BY slug').all(new Date().toISOString().slice(0,10)).map(x=>[x.slug,x.n]));
-        const ratings=Object.fromEntries(db.prepare('SELECT slug,AVG(rating) AS average,COUNT(*) AS count FROM ratings GROUP BY slug').all().map(x=>[x.slug,x]));
-        return send(res,200,{books:[...catalog.values()].map(b=>({...b,listens:counts[b.slug]||0,rating:ratings[b.slug]?.average??null,ratingCount:ratings[b.slug]?.count||0}))});
+      if(pathname==='/api/ready'&&method==='GET'){
+        let dbOk=true;try{db.prepare('SELECT 1').get();}catch{dbOk=false;}
+        const cmsStatus=cms?cms.status():{configured:false};
+        const cmsOk=!cms||cmsStatus.warm||!cmsStatus.lastError;
+        const ready=dbOk&&cmsOk;
+        return send(res,ready?200:503,{ok:ready,ready,checks:{db:dbOk?'ok':'error',wallet:wallet.enabled?'enabled':'disabled',cms:cmsStatus}});
+      }
+      if(pathname==='/api/catalog'&&['GET','HEAD'].includes(method)){
+        const snapshot=catalogResponse(catalog);
+        const cacheControl='public, max-age=0, must-revalidate';
+        if(etagMatches(req.headers['if-none-match'],snapshot.etag)){
+          res.writeHead(304,{'Cache-Control':cacheControl,'Vary':'Accept-Encoding','ETag':snapshot.etag});
+          return res.end();
+        }
+        const encoding=snapshot.raw.length>=COMPRESS_MIN_BYTES?pickEncoding(req.headers['accept-encoding']):null;
+        const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':cacheControl,'Vary':'Accept-Encoding','ETag':snapshot.etag};
+        let body=snapshot.raw;
+        if(encoding){
+          if(!snapshot.encoded[encoding])snapshot.encoded[encoding]=encodeBody(snapshot.raw,encoding);
+          body=snapshot.encoded[encoding];headers['Content-Encoding']=encoding;
+        }
+        headers['Content-Length']=body.length;
+        res.writeHead(200,headers);
+        return res.end(method==='HEAD'?undefined:body);
       }
       if(pathname==='/api/session'&&['GET','POST'].includes(method)){
         const user=getUser(req);return send(res,200,{user,state:user?state(user.id):{},google:googleConfigured});
@@ -555,6 +706,7 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
             assert(user,401,'Sign in first');limiter('rating:'+user.id,30,60000);
             const {rating}=await body(req,1024);assert(Number.isInteger(rating)&&rating>=1&&rating<=10,400,'Rating must be 1–10');
             db.prepare('INSERT INTO ratings VALUES(?,?,?) ON CONFLICT(user_id,slug) DO UPDATE SET rating=excluded.rating').run(user.id,slug,rating);
+            catalogEpoch++;
             return send(res,200,result());
           }
         }
@@ -562,7 +714,9 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
           const user=requireUser(req);limiter('listen:'+user.id,60,60000);const {chapter}=await body(req,1024);
           assert(Number.isInteger(chapter)&&media.has(slug+'/'+chapter),400,'Chapter not available');
           checkAccess(catalog.get(slug),chapter);
-          db.prepare('INSERT OR IGNORE INTO listens VALUES(?,?,?,?)').run(user.id,slug,chapter,new Date().toISOString().slice(0,10));return send(res,200,{ok:true});
+          const inserted=db.prepare('INSERT OR IGNORE INTO listens VALUES(?,?,?,?)').run(user.id,slug,chapter,new Date().toISOString().slice(0,10));
+          if(inserted.changes)catalogEpoch++;
+          return send(res,200,{ok:true});
         }
       }
       throw fail(404,'Not found');

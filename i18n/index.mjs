@@ -33,7 +33,7 @@ async function loadLocaleJson(url) {
     const { readFile } = await import('node:fs/promises');
     return JSON.parse(await readFile(url, 'utf8'));
   }
-  const response = await fetch(url, { cache: 'no-cache' });
+  const response = await fetch(url, { cache: 'default' });
   if (!response.ok) throw new Error(`i18n: failed to load ${url.pathname} (${response.status})`);
   return response.json();
 }

@@ -1,27 +1,72 @@
 import { createClient } from "./api-client.mjs";
 import { initI18n, setStorageAdapter, t, tText, plural, pluralText, setLanguage, getLanguage, formatDate, formatDateTime, formatCurrency, LANG_STORAGE_KEY, LANG_EVENT, syncAccountLanguage, onLanguageChange } from "./i18n/index.mjs";
-const APP_VERSION = "v314";
-const backend = await createClient();
+const APP_VERSION = "v315";
+const backend = await createClient({ progressive: true });
 const appStorage = backend.storage;
 setStorageAdapter(appStorage);
 await initI18n({ storage: appStorage });
-/* Keep raw localStorage mirroring the resolved language: initI18n reads an
-   account preference for signed-in readers without rewriting the raw key, and
-   the guest shell/pre-paint reads raw localStorage. Never persist an unsaved
-   default here — only mirror a language that was actually saved somewhere. */
-if (backend.user){
-  const savedAccountLang = appStorage.getItem(LANG_STORAGE_KEY);
-  if (savedAccountLang){
-    try { if (localStorage.getItem(LANG_STORAGE_KEY) !== getLanguage()) localStorage.setItem(LANG_STORAGE_KEY, getLanguage()); } catch {}
+let accountLangSyncedFor = null;
+function syncAccountLanguageOnSession(){
+  if (!backend.user) return;
+  const uid = backend.user.id ?? backend.user.email ?? "user";
+  if (accountLangSyncedFor === uid) return;
+  accountLangSyncedFor = uid;
+  let savedAccountLang = null;
+  try { savedAccountLang = appStorage.getItem(LANG_STORAGE_KEY); } catch {}
+  if (savedAccountLang === "en" || savedAccountLang === "km"){
+    if (savedAccountLang !== getLanguage()){
+      try { setLanguage(savedAccountLang, { persist: false, source: "account" }); } catch {}
+    }
+    try { if (localStorage.getItem(LANG_STORAGE_KEY) !== savedAccountLang) localStorage.setItem(LANG_STORAGE_KEY, savedAccountLang); } catch {}
   } else {
     /* Existing signed-in reader with no saved language: persist the resolved
        default to account state so it follows them across devices. */
     try { appStorage.setItem(LANG_STORAGE_KEY, getLanguage()); } catch {}
+    try { if (localStorage.getItem(LANG_STORAGE_KEY) !== getLanguage()) localStorage.setItem(LANG_STORAGE_KEY, getLanguage()); } catch {}
   }
 }
-const backendBooks = new Map(backend.books.map(book => [book.slug, book]));
-const chapterMedia = slug => backendBooks.get(slug)?.chapters || [];
+let catalogAppliedVersion = -1;
+let sessionAppliedKey = "";
+let profileRetryBusy = false, homeRetryBusy = false, libRetryBusy = false;
+let homeFallbackRendered = false;
+let pendingDeepBook = null, deepBookOpened = false;
+let pendingAuthReturn = null, pendingAuthWaiter = null;
+let audioBuffering = false;
+let profilePassError = null, subscriptionFlight = null;
+let commentErrors = new Set(), commentPromises = new Map(), commentTokenSeq = 0;
+const backendBooks = new Map();
+const chapterMedia = slug => Array.isArray(backendBooks.get(slug)?.chapters) ? backendBooks.get(slug).chapters : [];
 const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+function rebuildBySlug(){
+  for (const key of Object.keys(bySlug)) delete bySlug[key];
+  for (const b of books) bySlug[b.slug] = b;
+  if (typeof currentBook !== "undefined" && currentBook){
+    currentBook = bySlug[currentBook.slug] || currentBook;
+  }
+}
+function mergeCatalogIntoBooks(list){
+  backendBooks.clear();
+  for (const entry of Array.isArray(list) ? list : []){
+    if (!entry || typeof entry !== "object" || typeof entry.slug !== "string") continue;
+    const chapters = Array.isArray(entry.chapters) ? entry.chapters : [];
+    backendBooks.set(entry.slug, entry);
+    const item = {
+      slug: entry.slug, t: entry.t, a: entry.a,
+      tags: Array.isArray(entry.tags) ? entry.tags : [],
+      c: entry.c,
+      mins: chapters.reduce((n, c) => n + (Number(c && c.duration) || 0), 0) / 60,
+      titleKm: entry.titleKm || "",
+      descriptionKm: entry.descriptionKm || "",
+      synopsisKm: entry.synopsisKm || "",
+      tagsKm: Array.isArray(entry.tagsKm) ? entry.tagsKm : [],
+      description: entry.description || ""
+    };
+    const index = books.findIndex(b => b.slug === entry.slug);
+    if (index < 0) books.unshift(item);
+    else if (chapters.length || entry.coverUrl) books[index] = item;
+  }
+  rebuildBySlug();
+}
 
 const C = "assets/covers/";
 const coverFor = slug => backendBooks.get(slug)?.coverUrl || C+slug+".webp";
@@ -68,10 +113,12 @@ const books = [
   { slug:"reincarnation-of-the-strongest-sword-god", t:"Reincarnation of the Strongest Sword God", a:"Lucky Old Cat", tags:["Action","VRMMO"], c:"#8f4c33" }
 ];
 
-for (const entry of backend.books) {
-  const item={slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:entry.chapters.reduce((n,c)=>n+c.duration,0)/60,titleKm:entry.titleKm||"",descriptionKm:entry.descriptionKm||"",synopsisKm:entry.synopsisKm||"",tagsKm:Array.isArray(entry.tagsKm)?entry.tagsKm:[],description:entry.description||""};
+for (const entry of (Array.isArray(backend.books) ? backend.books : [])) {
+  const chapters = Array.isArray(entry.chapters) ? entry.chapters : [];
+  backendBooks.set(entry.slug, entry);
+  const item={slug:entry.slug,t:entry.t,a:entry.a,tags:entry.tags,c:entry.c,mins:chapters.reduce((n,c)=>n+c.duration,0)/60,titleKm:entry.titleKm||"",descriptionKm:entry.descriptionKm||"",synopsisKm:entry.synopsisKm||"",tagsKm:Array.isArray(entry.tagsKm)?entry.tagsKm:[],description:entry.description||""};
   const index=books.findIndex(b=>b.slug===entry.slug);
-  if(index<0)books.unshift(item);else if(entry.chapters.length||entry.coverUrl)books[index]=item;
+  if(index<0)books.unshift(item);else if(chapters.length||entry.coverUrl)books[index]=item;
 }
 const bySlug = Object.fromEntries(books.map(b => [b.slug, b]));
 
@@ -216,6 +263,11 @@ function readSaved(){
   } catch { return new Set(); }
 }
 const savedSlugs = readSaved();
+function refreshSavedFromStorage(){
+  const fresh = readSaved();
+  savedSlugs.clear();
+  for (const slug of fresh) savedSlugs.add(slug);
+}
 function persistSaved(){
   try { appStorage.setItem(SAVED_KEY, JSON.stringify([...savedSlugs])); } catch {}
 }
@@ -521,7 +573,7 @@ function setView(name, opts){
   root.classList.toggle("shorts-open", name === "shorts");
   if (name === "library") renderLibrary();
   if (name === "community") renderCommunity();
-  if (name === "profile"){ paintLibUser(); paintProfileGate(); }
+  if (name === "profile"){ paintLibUser(); showAuthError(signinError, null); paintProfileGate(); }
   if (name === "shorts"){ buildShorts(); requestAnimationFrame(activateCurrentShort); }
   // tabs remember where you were, as on iOS — instant, never smooth
   if (prev !== name && prev in viewScroll) viewScroll[prev] = prevY;
@@ -834,6 +886,7 @@ function ensureTab(tag){
 let genreRailBound = false;
 function buildGenreTabs(){
   const left = genreRail.scrollLeft;
+  genreRail.removeAttribute("aria-hidden");
   genreRail.innerHTML = "";
   genreRail.appendChild(genreThumb);
   genreRail.appendChild(genreTab("", () => setGenre(null)));
@@ -946,6 +999,7 @@ function renderTrend(){
   const keepLeft = hadPanels ? trendRail.scrollLeft : 0;
   trendIdx = keepIdx;
   root.style.setProperty("--home-aura", ranked[0].b.c);
+  trendRail.removeAttribute("aria-hidden");
   trendRail.innerHTML = ranked.map(({ b, s }, i) => {
     const first = i === 0;
     const meta = metaFor(b.slug);
@@ -993,9 +1047,14 @@ function renderTrend(){
     if (img.complete && img.naturalWidth) applyAura();
     else img.addEventListener("load", applyAura, { once: true });
     panel.querySelector(".trend-hit").addEventListener("click", () => openDrawer(b));
-    panel.querySelector(".trend-cta").addEventListener("click", () => {
-      if (!startPlayback(b.slug, 1, true)) return;
-      openNpFromMini();
+    panel.querySelector(".trend-cta").addEventListener("click", async () => {
+      if (!backend.user){ void startPlaybackWhenReady(b.slug, 1, true, true); return; }
+      const cta = panel.querySelector(".trend-cta");
+      if (cta.__busy) return;
+      cta.__busy = true;
+      cta.setAttribute("aria-busy", "true");
+      try { await startPlaybackWhenReady(b.slug, 1, true, true, () => openNpFromMini()); }
+      finally { cta.__busy = false; cta.removeAttribute("aria-busy"); }
     });
   });
   if (trendIdx && panels[trendIdx]) root.style.setProperty("--home-aura", panels[trendIdx].dataset.aura || ranked[trendIdx].b.c);
@@ -1066,6 +1125,7 @@ function renderGrid(){
   if (sig === gridSig) return;
   gridSig = sig;
   gridEl.classList.remove("grid-entering");
+  gridEl.removeAttribute("aria-hidden");
   gridEl.innerHTML = "";
   list.forEach((b, i) => {
     const card = gridCard(b, true);
@@ -1705,6 +1765,14 @@ setNameInput.addEventListener("input", () => {
 
 /* ---------- authenticated account ---------- */
 const profileSignin = document.getElementById("profileSignin");
+const profileLoading = document.getElementById("profileLoading");
+const profileRecoveryText = document.getElementById("profileRecoveryText");
+const profileRecoveryRetry = document.getElementById("profileRecoveryRetry");
+const homeRecovery = document.getElementById("homeRecovery");
+const homeRecoveryText = document.getElementById("homeRecoveryText");
+const homeRecoveryRetry = document.getElementById("homeRecoveryRetry");
+const profilePassRecovery = document.getElementById("profilePassRecovery");
+const profilePassRetry = document.getElementById("profilePassRetry");
 const signinPosters = document.getElementById("signinPosters");
 function buildSigninPosters(){
   if (!signinPosters || !books.length) return;
@@ -1787,9 +1855,25 @@ let authModalOpener = null;
 let authSwitchGuard = false;
 function readAccount(){ return backend.user; }
 function hasSession(){ return !!backend.user; }
+function sessionFailedState(){
+  return !backend.sessionResolved && (backend.sessionState === "error" || backend.sessionState === "offline");
+}
 function paintProfileGate(opts){
   const on = hasSession();
-  if (profileSignin) profileSignin.hidden = on;
+  const resolved = !!backend.sessionResolved;
+  const failed = !on && !resolved && sessionFailedState();
+  const loading = !on && !resolved && !failed;
+  if (profileLoading){
+    profileLoading.hidden = !loading && !failed;
+    profileLoading.classList.toggle("is-error", failed);
+    profileLoading.setAttribute("aria-busy", loading ? "true" : "false");
+  }
+  if (failed && profileRecoveryText && profileRecoveryRetry){
+    profileRecoveryText.textContent = T("errors.connectionUnavailable", undefined, "Connection unavailable.");
+    profileRecoveryRetry.textContent = T("errors.retry", undefined, "Retry");
+    profileRecoveryRetry.disabled = profileRetryBusy;
+  }
+  if (profileSignin) profileSignin.hidden = on || !resolved;
   if (profileAccount) profileAccount.hidden = !on;
   if (on){
     const acc = readAccount();
@@ -1797,12 +1881,17 @@ function paintProfileGate(opts){
     paintLibUser();
   } else {
     if (libEmail) libEmail.textContent = "";
-    showAuthError(signinError, null);
   }
-  if (opts && opts.focus){
+  if (opts && opts.focus && (on || resolved)){
     const target = on ? libNameEl : signinTitle;
     if (target) requestAnimationFrame(() => target.focus({ preventScroll: true }));
   }
+}
+async function ensureAccountServiceReady(){
+  if (!backend.sessionResolved){
+    try { await backend.sessionPromise; } catch {}
+  }
+  return !!backend.sessionResolved && !!backend.connected;
 }
 function freeChapterCountFor(slug){
   const list = slug ? chapterMedia(slug) : [];
@@ -1935,26 +2024,44 @@ function savePendingPlay(intent){
   if (!intent) return;
   try { sessionStorage.setItem(AUTH_PENDING_KEY, JSON.stringify({ ...intent, ts: Date.now() })); } catch {}
 }
-function parsePendingPlay(raw){
+function pendingPlayBase(raw){
   if (!raw) return null;
   try {
     const intent = JSON.parse(raw);
     if (!intent || typeof intent !== "object") return null;
     if (!Number.isFinite(intent.ts) || Date.now() - intent.ts > AUTH_PENDING_TTL) return null;
-    if (typeof intent.slug !== "string" || !bySlug[intent.slug]) return null;
-    if (!chapterMedia(intent.slug).length) return null;
+    if (typeof intent.slug !== "string" || !intent.slug || intent.slug.length > 200) return null;
     return intent;
   } catch { return null; }
 }
+function parsePendingPlay(raw, { allowUnresolved = false } = {}){
+  const intent = pendingPlayBase(raw);
+  if (!intent) return null;
+  if (!allowUnresolved){
+    if (!bySlug[intent.slug] || !chapterMedia(intent.slug).length) return null;
+  }
+  return intent;
+}
+function readPendingPlayRaw(){
+  try { return sessionStorage.getItem(AUTH_PENDING_KEY); } catch { return null; }
+}
+function clearPendingPlay(){
+  try { sessionStorage.removeItem(AUTH_PENDING_KEY); } catch {}
+}
 function peekPendingPlay(){
-  let raw = null;
-  try { raw = sessionStorage.getItem(AUTH_PENDING_KEY); } catch {}
-  return parsePendingPlay(raw);
+  return parsePendingPlay(readPendingPlayRaw(), { allowUnresolved: true });
 }
 function takePendingPlay(){
-  let raw = null;
-  try { raw = sessionStorage.getItem(AUTH_PENDING_KEY); sessionStorage.removeItem(AUTH_PENDING_KEY); } catch {}
-  return parsePendingPlay(raw);
+  const raw = readPendingPlayRaw();
+  if (!raw) return null;
+  const base = pendingPlayBase(raw);
+  if (!base){ clearPendingPlay(); return null; }
+  if (!bySlug[base.slug] || !chapterMedia(base.slug).length){
+    if (backend.catalogAvailable) clearPendingPlay();
+    return null;
+  }
+  clearPendingPlay();
+  return base;
 }
 function validateSigninEmail(email, errorEl, emailEl){
   if (!email){ showAuthError(errorEl, "auth.emailRequired", undefined, "Enter your email address."); emailEl?.focus(); return false; }
@@ -1972,24 +2079,37 @@ function initSigninForm({ form, emailEl, passwordEl, rememberEl, errorEl, modal,
   if (!form) return;
   form.addEventListener("submit", async e => {
     e.preventDefault();
+    if (form.__busy) return;
     showAuthError(errorEl, null);
     const email = emailEl ? emailEl.value.trim() : "";
     const password = passwordEl ? passwordEl.value : "";
     if (!validateSigninEmail(email, errorEl, emailEl)) return;
     if (!validatePasswordLength(password, errorEl, passwordEl)) return;
-    if (!backend.connected){ showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
     const remember = rememberEl ? rememberEl.checked : authRememberChoice;
     authRememberChoice = remember;
-    const controls = [...form.querySelectorAll("button"), googleBtn].filter(Boolean);
-    setAuthControlsDisabled(controls, true);
+    const controls = [...form.querySelectorAll("button, input"), googleBtn].filter(Boolean);
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const setBusy = busy => {
+      form.__busy = busy;
+      if (busy) form.setAttribute("aria-busy", "true"); else form.removeAttribute("aria-busy");
+      if (submitBtn) submitBtn.classList.toggle("is-busy", busy);
+      setAuthControlsDisabled(controls, busy);
+    };
+    setBusy(true);
     try {
+      const ready = await ensureAccountServiceReady();
+      if (!ready){
+        showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload.");
+        setBusy(false);
+        return;
+      }
       await backend.signIn(email, password, false, remember);
       if (modal && pendingPlayIntent) savePendingPlay(pendingPlayIntent);
       location.reload();
     } catch (error) {
       const detail = authErrorDetail(error);
       showAuthError(errorEl, detail.key, undefined, detail.fallback);
-      setAuthControlsDisabled(controls, false);
+      setBusy(false);
     }
   });
 }
@@ -1997,6 +2117,7 @@ function initSignupForm(){
   if (!signupForm) return;
   signupForm.addEventListener("submit", async e => {
     e.preventDefault();
+    if (signupForm.__busy) return;
     showAuthError(signupSheetError, null);
     const firstName = signupFirstName ? signupFirstName.value.trim().replace(/\s+/g, " ") : "";
     const lastName = signupLastName ? signupLastName.value.trim().replace(/\s+/g, " ") : "";
@@ -2011,17 +2132,29 @@ function initSignupForm(){
     }
     if (!validateSigninEmail(email, signupSheetError, signupEmail)) return;
     if (!validatePasswordLength(password, signupSheetError, signupPassword)) return;
-    if (!backend.connected){ showAuthError(signupSheetError, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
-    const controls = [...signupForm.querySelectorAll("button"), signupSheetGoogle].filter(Boolean);
-    setAuthControlsDisabled(controls, true);
+    const controls = [...signupForm.querySelectorAll("button, input"), signupSheetGoogle].filter(Boolean);
+    const submitBtn = signupForm.querySelector('button[type="submit"]');
+    const setBusy = busy => {
+      signupForm.__busy = busy;
+      if (busy) signupForm.setAttribute("aria-busy", "true"); else signupForm.removeAttribute("aria-busy");
+      if (submitBtn) submitBtn.classList.toggle("is-busy", busy);
+      setAuthControlsDisabled(controls, busy);
+    };
+    setBusy(true);
     try {
+      const ready = await ensureAccountServiceReady();
+      if (!ready){
+        showAuthError(signupSheetError, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload.");
+        setBusy(false);
+        return;
+      }
       await backend.signUp({ firstName, lastName, email, password, remember: authRememberChoice });
       if (pendingPlayIntent) savePendingPlay(pendingPlayIntent);
       location.reload();
     } catch (error) {
       const detail = authErrorDetail(error);
       showAuthError(signupSheetError, detail.key, undefined, detail.fallback);
-      setAuthControlsDisabled(controls, false);
+      setBusy(false);
     }
   });
 }
@@ -2035,16 +2168,33 @@ function currentAuthNext(){
 }
 function bindGoogleButton(btn, { mode, errorEl, modal, getRemember }){
   if (!btn) return;
-  btn.addEventListener("click", () => {
+  btn.addEventListener("click", async () => {
+    if (btn.__busy) return;
+    btn.__busy = true;
+    btn.classList.add("is-busy");
+    btn.setAttribute("aria-busy", "true");
     showAuthError(errorEl, null);
-    if (!backend.connected){ showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload."); return; }
-    if (!backend.googleConfigured){ showAuthError(errorEl, "auth.googleNotConfigured", undefined, "Google sign-in isn't configured yet. Please continue with email."); return; }
-    if (modal && pendingPlayIntent) savePendingPlay(pendingPlayIntent);
-    try { sessionStorage.setItem(GOOGLE_MODE_KEY, mode || "signin"); } catch {}
-    const params = new URLSearchParams({ next: currentAuthNext() });
-    const remember = getRemember ? !!getRemember() : true;
-    if (!remember) params.set("remember", "0");
-    location.assign("/api/auth/google/start?" + params.toString());
+    try {
+      const ready = await ensureAccountServiceReady();
+      if (!ready){
+        showAuthError(errorEl, "auth.serviceUnavailable", undefined, "The account service is unavailable. Please reconnect and reload.");
+        return;
+      }
+      if (!backend.googleConfigured){
+        showAuthError(errorEl, "auth.googleNotConfigured", undefined, "Google sign-in isn't configured yet. Please continue with email.");
+        return;
+      }
+      if (modal && pendingPlayIntent) savePendingPlay(pendingPlayIntent);
+      try { sessionStorage.setItem(GOOGLE_MODE_KEY, mode || "signin"); } catch {}
+      const params = new URLSearchParams({ next: currentAuthNext() });
+      const remember = getRemember ? !!getRemember() : true;
+      if (!remember) params.set("remember", "0");
+      location.assign("/api/auth/google/start?" + params.toString());
+    } finally {
+      btn.__busy = false;
+      btn.classList.remove("is-busy");
+      btn.removeAttribute("aria-busy");
+    }
   });
 }
 function openAuthSheet(opener, intent, opts = {}){
@@ -2158,14 +2308,51 @@ function handleAuthReturn(info){
   openAuthSheet(null, null);
   showAuthError(authSheetError, detail.key, undefined, detail.fallback);
 }
+function consumePendingAuthReturn(){
+  if (!pendingAuthReturn || !backend.sessionResolved) return;
+  const info = pendingAuthReturn;
+  pendingAuthReturn = null;
+  if (!backend.user) paintProfileGate();
+  handleAuthReturn(info);
+}
 function ensurePlaybackAuth(intent, opener){
   if (backend.user) return true;
   const next = intent || { action: "play", slug: "lantern-at-dawn", chNo: 1, resume: true, openPlayer: true };
-  openAuthSheet(opener instanceof HTMLElement ? opener : (document.activeElement instanceof HTMLElement ? document.activeElement : null), next);
+  const openerEl = opener instanceof HTMLElement ? opener : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  if (backend.sessionResolved && backend.connected){
+    openAuthSheet(openerEl, next);
+    return false;
+  }
+  if (backend.sessionResolved && !backend.connected){
+    toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+    return false;
+  }
+  if (sessionFailedState()){
+    toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+    return false;
+  }
+  /* Session verification is still in flight: keep the intent and surface the
+     auth gate once the account service answers. */
+  pendingAuthWaiter = { intent: next, opener: openerEl };
+  Promise.resolve(backend.sessionPromise).then(() => {
+    const waiter = pendingAuthWaiter;
+    pendingAuthWaiter = null;
+    if (!waiter) return;
+    if (backend.user){
+      savePendingPlay(waiter.intent);
+      resumePendingPlay();
+      return;
+    }
+    if (backend.sessionResolved && backend.connected) openAuthSheet(waiter.opener || null, waiter.intent);
+    else if (sessionFailedState() || (backend.sessionResolved && !backend.connected)) toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+  }).catch(() => {
+    pendingAuthWaiter = null;
+    toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+  });
   return false;
 }
 function resumePendingPlay(){
-  if (!backend.user) return;
+  if (!backend.user || !backend.sessionResolved) return;
   const intent = takePendingPlay();
   if (!intent) return;
   const b = bySlug[intent.slug];
@@ -2190,6 +2377,14 @@ if (signinForm){
   libSignOut?.addEventListener("click", signOutProfile);
   paintProfileGate();
 }
+profileRecoveryRetry?.addEventListener("click", async () => {
+  if (profileRetryBusy) return;
+  profileRetryBusy = true;
+  paintProfileGate();
+  try { await backend.loadSession({ force: true, background: true }); } catch {}
+  profileRetryBusy = false;
+  syncClientState("session-retry");
+});
 if (authSheetForm){
   initSigninForm({ form: authSheetForm, emailEl: authSheetEmail, passwordEl: authSheetPassword, rememberEl: authSheetRemember, errorEl: authSheetError, modal: true, googleBtn: authSheetGoogle });
   authSheetClose?.addEventListener("click", () => dismissAuthDialog(authSheet));
@@ -2247,13 +2442,48 @@ function renderLibrary(){
     entries = books.filter(b => savedSlugs.has(b.slug)).map(b => ({ b }));
   }
   paintLibSeg();
+  const resolved = !!backend.sessionResolved;
+  const sessionFailed = !resolved && sessionFailedState();
+  const loadingState = !entries.length && !resolved && !sessionFailed;
+  const errorState = !entries.length && sessionFailed;
+  const stateKey = loadingState ? "loading" : errorState ? "error" : "ready";
   // a tab you come back to must look exactly as you left it
-  const sig = getLanguage() + "|" + libTab + "|" + entries.map(e => e.b.slug + ":" + (e.v ? Math.round(e.v.pos) : "")).join(",");
+  const sig = getLanguage() + "|" + libTab + "|" + stateKey + "|" + (libRetryBusy ? "1" : "0") + "|" + entries.map(e => e.b.slug + ":" + (e.v ? Math.round(e.v.pos) : "")).join(",");
   if (sig === libSig) return;
-  const animate = !reduceMotion && !langQuiet && (libTab !== libSigTab || !grid.children.length);
+  const animate = !reduceMotion && !langQuiet && stateKey === "ready" && (libTab !== libSigTab || !grid.children.length);
   libSig = sig;
   libSigTab = libTab;
+  if (loadingState){
+    grid.setAttribute("aria-hidden", "true");
+    grid.innerHTML = [78, 64, 86, 58, 72, 66].map((w, i) => `
+      <div class="sk-card sk-reveal" aria-hidden="true">
+        <span class="sk sk-cover"></span>
+        <span class="sk sk-line" style="--sk-line-w:${w}%"></span>
+        <span class="sk sk-line sk-line--sm" style="--sk-line-w:${Math.max(36, w - 30)}%"></span>
+      </div>`).join("");
+    return;
+  }
+  grid.removeAttribute("aria-hidden");
   grid.innerHTML = "";
+  if (errorState){
+    grid.innerHTML = `
+      <div class="empty" role="status">
+        <p class="empty-title">${escapeHTML(T("errors.connectionUnavailable", undefined, "Connection unavailable."))}</p>
+        <button class="recovery-btn" type="button" data-lib-retry ${libRetryBusy ? "disabled" : ""}>${escapeHTML(T("errors.retry", undefined, "Retry"))}</button>
+      </div>`;
+    grid.querySelector("[data-lib-retry]")?.addEventListener("click", async () => {
+      if (libRetryBusy) return;
+      libRetryBusy = true;
+      libSig = "";
+      renderLibrary();
+      try { await backend.loadSession({ force: true, background: true }); } catch {}
+      libRetryBusy = false;
+      libSig = "";
+      syncClientState("session-retry");
+      if (currentView === "library") renderLibrary();
+    });
+    return;
+  }
   if (!entries.length){
     const savedTab = libTab === "saved";
     grid.innerHTML = `
@@ -2309,9 +2539,11 @@ let communitySeq = 0;
 function renderCommunityTrends(){
   if (!commTrends) return;
   commTrends.replaceChildren();
+  let added = 0;
   COMMUNITY_FEED.slice(0, 5).forEach((slug, i) => {
     const b = bySlug[slug];
     if (!b) return;
+    added++;
     const title = bookTitle(b);
     const li = document.createElement("li");
     const btn = document.createElement("button");
@@ -2339,29 +2571,88 @@ function renderCommunityTrends(){
     li.appendChild(btn);
     commTrends.appendChild(li);
   });
+  if (added) commTrends.removeAttribute("aria-hidden");
 }
-async function renderCommunity(){
-  renderCommunityTrends();
-  if(!commFeed)return;
+let communityData = null, communityError = false, communityFlight = null;
+function paintCommunitySkeleton(){
+  if (!commFeed) return;
+  commFeed.setAttribute("aria-hidden", "true");
+  commFeed.innerHTML = [30, 38, 26, 34].map((w, i) => `
+    <li class="sk-post sk-reveal" aria-hidden="true">
+      <span class="sk sk-line" style="--sk-line-w:${w}%"></span>
+      <span class="sk sk-line sk-post-quote" style="--sk-line-w:${[96, 88, 94, 90][i]}%"></span>
+      <span class="sk sk-line sk-post-quote" style="--sk-line-w:${[74, 82, 66, 78][i]}%"></span>
+      <span class="sk sk-line sk-line--sm" style="--sk-line-w:44%"></span>
+    </li>`).join("");
+}
+function paintCommunityFeed(){
+  if (!commFeed) return;
+  commFeed.removeAttribute("aria-hidden");
   commFeed.replaceChildren();
-  const seq = ++communitySeq;
-  try{
-    const result=await backend.request("/api/community");
-    if(seq!==communitySeq)return;
-    if(!result.comments.length){const li=document.createElement("li");li.textContent=T("community.empty", undefined, "No reader comments yet. Open a book to start the discussion.");commFeed.append(li);return;}
-    for(const comment of result.comments){
-      const b=bySlug[comment.slug];if(!b)continue;
-      const li=document.createElement("li"),btn=document.createElement("button");
-      btn.className="comm-post";btn.type="button";btn.dataset.slug=b.slug;
-      const author=document.createElement("strong");author.textContent=comment.n||T("profile.defaultName", undefined, "Reader");
-      const text=document.createElement("span");text.className="comm-quote";text.textContent=comment.t;
-      const book=document.createElement("small");book.textContent=bookTitle(b)+" · "+agoFrom(comment.at);
-      btn.append(author,text,book);btn.addEventListener("click",()=>openDrawer(b));li.append(btn);commFeed.append(li);
-    }
-  }catch{
-    if(seq!==communitySeq)return;
-    const li=document.createElement("li");li.textContent=T("community.offline", undefined, "Community is unavailable offline.");commFeed.append(li);
+  const list = Array.isArray(communityData) ? communityData : [];
+  if (!list.length){
+    const li = document.createElement("li");
+    li.textContent = T("community.empty", undefined, "No reader comments yet. Open a book to start the discussion.");
+    commFeed.append(li);
+    return;
   }
+  for (const comment of list){
+    const b = bySlug[comment.slug];
+    if (!b) continue;
+    const li = document.createElement("li"), btn = document.createElement("button");
+    btn.className = "comm-post"; btn.type = "button"; btn.dataset.slug = b.slug;
+    const author = document.createElement("strong"); author.textContent = comment.n || T("profile.defaultName", undefined, "Reader");
+    const text = document.createElement("span"); text.className = "comm-quote"; text.textContent = comment.t;
+    const book = document.createElement("small"); book.textContent = bookTitle(b) + " · " + agoFrom(comment.at);
+    btn.append(author, text, book); btn.addEventListener("click", () => openDrawer(b));
+    li.append(btn); commFeed.append(li);
+  }
+}
+function paintCommunityError(){
+  if (!commFeed) return;
+  commFeed.removeAttribute("aria-hidden");
+  commFeed.replaceChildren();
+  const li = document.createElement("li");
+  li.className = "comm-recovery";
+  const row = document.createElement("div");
+  row.className = "recovery-inline";
+  const msg = document.createElement("span");
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  msg.textContent = offline
+    ? T("community.offline", undefined, "Community is unavailable offline.")
+    : T("errors.connectionUnavailable", undefined, "Connection unavailable.");
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "recovery-btn";
+  btn.textContent = T("errors.retry", undefined, "Retry");
+  btn.addEventListener("click", () => { communityError = false; void renderCommunity({ force: true }); });
+  row.append(msg, btn);
+  li.append(row);
+  commFeed.append(li);
+}
+function loadCommunity({ force = false } = {}){
+  if (communityFlight) return communityFlight;
+  if (!force && communityData) return Promise.resolve();
+  const seq = ++communitySeq;
+  communityFlight = backend.request("/api/community").then(result => {
+    if (seq !== communitySeq) return;
+    communityData = Array.isArray(result?.comments) ? result.comments : [];
+    communityError = false;
+    if (currentView === "community") paintCommunityFeed();
+  }).catch(() => {
+    if (seq !== communitySeq) return;
+    if (communityData) { if (currentView === "community") paintCommunityFeed(); }
+    else { communityError = true; if (currentView === "community") paintCommunityError(); }
+  }).finally(() => { communityFlight = null; });
+  return communityFlight;
+}
+function renderCommunity(opts = {}){
+  renderCommunityTrends();
+  if (!commFeed) return Promise.resolve();
+  if (communityData){ paintCommunityFeed(); return Promise.resolve(); }
+  if (communityError && !opts.force){ paintCommunityError(); return Promise.resolve(); }
+  if (opts.force) communityError = false;
+  paintCommunitySkeleton();
+  return loadCommunity({ force: true });
 }
 /* ---------- home rails: your own activity, nothing invented ---------- */
 const RECENT_BOOKS_KEY = "sdabnovel-recent-opened";
@@ -2495,6 +2786,7 @@ function buildDiscovery(){
     .slice(0, 10);
   const topMore = document.getElementById("topMore");
   const expanded = !!topMore && topMore.getAttribute("aria-expanded") === "true";
+  topList.removeAttribute("aria-hidden");
   topList.innerHTML = ranked.map(({ b, s }, i) => {
     const title = bookTitle(b);
     const listensText = TN("common.listensCount", s.listensN, {}, "{count} listen", "{count} listens");
@@ -2745,6 +3037,41 @@ function renderSearch(){
   if (searchHits.length){
     searchResults.innerHTML = `${sugHTML}<p class="search-meta"><span>${escapeHTML(TN("search.titlesCount", searchHits.length, {}, "{count} title", "{count} titles"))}</span><span class="search-meta-q"></span></p><div class="search-list">${rowsHTML}</div>`;
     searchResults.querySelector(".search-meta-q").textContent = T("search.forQuery", { query }, `for “${query}”`);
+  } else if (!backend.catalogAvailable){
+    const failed = backend.catalogState === "error" || backend.catalogState === "offline";
+    if (failed){
+      const offline = backend.catalogState === "offline" || backend.catalogError?.status === 0 || (typeof navigator !== "undefined" && navigator.onLine === false);
+      searchResults.innerHTML = sugHTML;
+      const box = document.createElement("div");
+      box.className = "search-recovery";
+      box.setAttribute("role", "status");
+      const msg = document.createElement("span");
+      msg.textContent = offline
+        ? T("errors.connectionUnavailable", undefined, "Connection unavailable.")
+        : T("errors.unableLoadBooks", undefined, "Unable to load books.");
+      const retry = document.createElement("button");
+      retry.type = "button"; retry.className = "recovery-btn";
+      retry.textContent = T("errors.retry", undefined, "Retry");
+      retry.addEventListener("click", async () => {
+        if (retry.disabled) return;
+        retry.disabled = true;
+        try { await backend.loadCatalog({ force: true }); } catch {}
+        syncClientState("catalog-retry");
+        if (searchOverlay.open) renderSearch();
+      });
+      box.append(msg, retry);
+      searchResults.appendChild(box);
+      return;
+    }
+    searchResults.innerHTML = sugHTML + `<div class="search-list" aria-hidden="true">${[72, 64, 80].map((w, i) => `
+      <div class="search-sk-row sk-reveal" aria-hidden="true">
+        <span class="sk search-sk-thumb"></span>
+        <span class="search-sk-copy">
+          <span class="sk sk-line" style="--sk-line-w:${w}%"></span>
+          <span class="sk sk-line sk-line--sm" style="--sk-line-w:${Math.max(36, w - 28)}%"></span>
+        </span>
+      </div>`).join("")}</div>`;
+    return;
   } else {
     searchResults.innerHTML = sugHTML;
     // the query is user input: it never travels through innerHTML
@@ -3139,17 +3466,63 @@ function activeChapter(meta){
   return { ch, start: ch.start, dur: ch.dur, end: ch.start + ch.dur };
 }
 
-let player = (() => {
+let deferredPlayer = null;
+const transcriptFailures = new Set();
+function readStoredPlayer(){
   try {
     const p = JSON.parse(appStorage.getItem(PLAYER_KEY) || "null");
-    if (p && bySlug[p.slug] && chapterMedia(p.slug).length && Number.isFinite(p.pos)){
+    if (!p || typeof p.slug !== "string" || !Number.isFinite(p.pos)) return null;
+    if (bySlug[p.slug] && chapterMedia(p.slug).length){
       const meta = metaFor(p.slug);
       const ch = savedChapter(meta, p);
       return { slug: p.slug, ch: ch.no, pos: Math.min(ch.start + ch.dur, Math.max(ch.start, p.pos)), speed: p.speed || 1, playing: false };
     }
+    if (bySlug[p.slug] || !backend.catalogAvailable){
+      return {
+        slug: p.slug,
+        ch: Number.isFinite(p.ch) ? Math.max(1, Math.round(p.ch)) : 1,
+        pos: Math.max(0, p.pos),
+        speed: p.speed || 1,
+        playing: false
+      };
+    }
   } catch {}
   return null;
+}
+let player = (() => {
+  const p = readStoredPlayer();
+  if (!p) return null;
+  if (bySlug[p.slug] && chapterMedia(p.slug).length) return p;
+  deferredPlayer = p;
+  return null;
 })();
+function rehydratePlayerFromStorage(){
+  if (player || !deferredPlayer) return;
+  const slug = deferredPlayer.slug;
+  if (!bySlug[slug]){
+    if (backend.catalogAvailable) deferredPlayer = null;
+    return;
+  }
+  if (!chapterMedia(slug).length){
+    if (backend.catalogAvailable) deferredPlayer = null;
+    return;
+  }
+  const meta = metaFor(slug);
+  const ch = savedChapter(meta, deferredPlayer);
+  player = {
+    slug,
+    ch: ch.no,
+    pos: Math.min(ch.start + ch.dur, Math.max(ch.start, deferredPlayer.pos)),
+    speed: deferredPlayer.speed || 1,
+    playing: false
+  };
+  deferredPlayer = null;
+  if (playerEl){
+    playerEl.hidden = false;
+    root.classList.add("has-player");
+    paintPlayer();
+  }
+}
 const PROGRESS_KEY = "sdabnovel-progress";
 function readProgress(){
   try {
@@ -3185,6 +3558,24 @@ function stopClock(){
   if(hiddenId)clearInterval(hiddenId);
   hiddenId=0;
 }
+function setBuffering(on){
+  on = !!on;
+  if (audioBuffering === on) return;
+  audioBuffering = on;
+  if (playerEl) playerEl.classList.toggle("is-buffering", on);
+  if (np) np.classList.toggle("is-buffering", on);
+  if (pPlay) pPlay.setAttribute("aria-busy", on ? "true" : "false");
+  if (npPlay) npPlay.setAttribute("aria-busy", on ? "true" : "false");
+  if (on && pSub && player){
+    pSub.textContent = T("player.audioBuffering", undefined, "Audio buffering");
+  } else if (!on && pSub && player){
+    const meta = metaFor(player.slug);
+    const active = activeChapter(meta);
+    const elapsed = Math.min(active.dur, Math.max(0, player.pos - active.start));
+    pSub.textContent = miniSubText(active.ch.no, fmtLeft(active.dur - elapsed));
+  }
+  cloneSync();
+}
 function playbackError(message){
   if(!player)return;
   player.playing=false;
@@ -3205,8 +3596,13 @@ function applyMediaSeek(seconds){
   }
 }
 audio.addEventListener("loadedmetadata",()=>{if(seekPending!==null)applyMediaSeek(seekPending);});
-audio.addEventListener("ended",finishChapter);
-audio.addEventListener("error",()=>{if(player?.playing)playbackError(T("player.audioLoadError",undefined,"Audio could not load. Try again."));});
+audio.addEventListener("ended",()=>{setBuffering(false);finishChapter();});
+audio.addEventListener("error",()=>{setBuffering(false);if(player?.playing)playbackError(T("player.audioLoadError",undefined,"Audio could not load. Try again."));});
+audio.addEventListener("waiting",()=>{if(player?.playing)setBuffering(true);});
+audio.addEventListener("stalled",()=>{if(player?.playing)setBuffering(true);});
+audio.addEventListener("loadstart",()=>{if(player?.playing)setBuffering(true);});
+audio.addEventListener("playing",()=>{setBuffering(false);});
+audio.addEventListener("canplay",()=>{setBuffering(false);});
 function advance(now){
   if(!player||!player.playing)return false;
   if(timerEnd&&Date.now()>=timerEnd){timerEnd=0;setPlaying(false);announce(T("player.sleepTimerEnded",undefined,"Sleep timer ended"));return false;}
@@ -3247,20 +3643,23 @@ async function startEngine(){
     const slug=player.slug;
     const allowed=await ensureChapterAccess(slug,active.ch.no);
     if(attempt!==audioAttempt||!player?.playing)return;
+    if(allowed===null){playbackError(T("errors.connectionUnavailable",undefined,"Connection unavailable."));return;}
     if(!allowed){playbackError(T("player.chapterLocked",undefined,"Chapter is locked. Subscribe to the Monthly Pass to listen."));return;}
   }
   if(key!==audioKey){
     audio.pause();audioKey=key;audio.src=active.ch.audioUrl;lastMediaTime=0;
   }
+  if(audio.readyState<3)setBuffering(true);
   audio.playbackRate=player.speed;
   applyMediaSeek(player.pos-active.start);
   audio.play().then(()=>{
     if(attempt!==audioAttempt||!player?.playing)return;
+    setBuffering(false);
     startClock();
     if(backend.user)void backend.request("/api/books/"+player.slug+"/listens",{method:"POST",data:{chapter:player.ch}}).catch(()=>{});
   }).catch(()=>{if(attempt===audioAttempt&&player?.playing)playbackError(T("player.playbackStartFailed",undefined,"Playback could not start. Tap play to retry."));});
 }
-function stopEngine(){audioAttempt++;stopClock();audio.pause();}
+function stopEngine(){audioAttempt++;stopClock();audio.pause();if(audioBuffering)setBuffering(false);}
 document.addEventListener("visibilitychange",()=>{if(player?.playing&&!audio.paused)startClock();else stopClock();});
 
 const playerEl = document.getElementById("player");
@@ -3384,12 +3783,12 @@ let timerEnd = 0;
 
 function startPlayback(slug, chNo, resume, openPlayer = true){
   const b = bySlug[slug];
-  if (!b) return false;
-  if (!chapterMedia(slug).length){toast("player.audioNotAvailable", undefined, "Audio not available yet. Licensed narration must be added.");return false;}
   if (!backend.user){
     ensurePlaybackAuth({ action: "play", slug, chNo: Math.max(1, chNo || 1), resume: !!resume, openPlayer: openPlayer !== false });
     return false;
   }
+  if (!b) return false;
+  if (!chapterMedia(slug).length){toast("player.audioNotAvailable", undefined, "Audio is not available for this title yet.");return false;}
   stopEngine();
   const meta = metaFor(slug);
   const requested = meta.chapters[Math.min(meta.chapters.length, Math.max(1, chNo || 1)) - 1];
@@ -3412,8 +3811,42 @@ function startPlayback(slug, chNo, resume, openPlayer = true){
   listBuiltFor = "";
   paintPlayer();
   startEngine();
-  announce(T("player.nowPlaying", { title: bookTitle(b), ch: ch.no }, `Now playing: ${bookTitle(b)}, chapter ${ch.no}`));
+  announce(T("player.nowPlaying", { title: bookTitle(b), ch: ch.no }, "Now playing: " + bookTitle(b) + ", chapter " + ch.no));
   return true;
+}
+
+async function startPlaybackWhenReady(slug, chNo, resume, openPlayer = true, after){
+  const requestedNo = Number.isFinite(+chNo) ? Math.max(1, Math.round(+chNo)) : 1;
+  if (!backend.user){
+    ensurePlaybackAuth({ action: "play", slug, chNo: requestedNo, resume: !!resume, openPlayer: openPlayer !== false });
+    return false;
+  }
+  if (!bySlug[slug] || !chapterMedia(slug).length){
+    if (!backend.catalogAvailable){
+      if (backend.catalogState === "error" || backend.catalogState === "offline"){
+        toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+        return false;
+      }
+      try { await backend.catalogPromise; } catch {}
+      syncClientState("catalog");
+      if (!bySlug[slug] || !chapterMedia(slug).length){
+        if (backend.catalogAvailable){
+          toast("player.audioNotAvailable", undefined, "Audio is not available for this title yet.");
+        } else {
+          const offline = backend.catalogState === "offline" || backend.catalogError?.status === 0 || (typeof navigator !== "undefined" && navigator.onLine === false);
+          toast(offline ? "errors.connectionUnavailable" : "errors.unableLoadBooks", undefined, offline ? "Connection unavailable." : "Unable to load books.");
+        }
+        return false;
+      }
+    } else {
+      if (!bySlug[slug]) return false;
+      toast("player.audioNotAvailable", undefined, "Audio is not available for this title yet.");
+      return false;
+    }
+  }
+  const started = startPlayback(slug, requestedNo, resume, openPlayer);
+  if (started && typeof after === "function") after();
+  return started;
 }
 
 function setPlaying(on){
@@ -3431,6 +3864,7 @@ function setPlaying(on){
       else player.pos = active.start;
     }
   }
+  if (!on) setBuffering(false);
   player.playing = on;
   savePlayer();
   paintPlayer();
@@ -3518,13 +3952,15 @@ function paintPlayer(){
      without waiting for a load, which is a blink on the first frame otherwise */
   if (npFly.getAttribute("src") !== pArt.src) npFly.src = pArt.src;
   pTitle.textContent = bookTitle(b);
-  pSub.textContent = miniSubText(ch.no, fmtLeft(active.dur - elapsed));
+  pSub.textContent = audioBuffering ? T("player.audioBuffering", undefined, "Audio buffering") : miniSubText(ch.no, fmtLeft(active.dur - elapsed));
   playerOpen.setAttribute("aria-label", T("player.openNowPlaying", { title: bookTitle(b) }, `Open now playing: ${bookTitle(b)}`));
   // the player surfaces take their palette from the cover's chroma
   playerEl.style.setProperty("--aura", b.c);
   np.style.setProperty("--aura", b.c);
   setBarProgress(pct / 100);
   playerEl.classList.toggle("is-playing", player.playing);
+  playerEl.classList.toggle("is-buffering", audioBuffering);
+  np.classList.toggle("is-buffering", audioBuffering);
   pPlay.setAttribute("aria-label", player.playing ? T("player.pause", undefined, "Pause") : T("player.play", undefined, "Play"));
   npPlay.setAttribute("aria-label", pPlay.getAttribute("aria-label"));
   cloneSync();
@@ -3551,8 +3987,12 @@ function paintPlayer(){
     setText(npLabel, T("player.chapterLabel", { n: ch.no, title: chapterLabel(ch) }, `Chapter ${ch.no}, ${chapterLabel(ch)}`));
     const loadingText = T("player.loadingChapterText", undefined, "Loading chapter text…");
     const noText = T("player.chapterTextUnavailable", undefined, "Chapter text is not available.");
-    const quote = active.ch.hasText ? (transcripts.get(b.slug+":"+ch.no)||loadingText) : noText;
-    if(active.ch.hasText&&!transcripts.has(b.slug+":"+ch.no))void loadTranscript(b.slug,ch.no).then(()=>{if(player?.slug===b.slug&&player.ch===ch.no)paintPlayer();}).catch(()=>{});
+    const tkey = b.slug + ":" + ch.no;
+    const tErr = T("reader.textLoadFailed", undefined, "Chapter text could not load. Reopen the reader when connected.");
+    const quote = active.ch.hasText ? (transcripts.get(tkey) || (transcriptFailures.has(tkey) ? tErr : loadingText)) : noText;
+    if(active.ch.hasText && !transcripts.has(tkey) && !transcriptPromises.has(tkey) && !transcriptFailures.has(tkey)){
+      void loadTranscript(b.slug,ch.no).then(()=>{if(player?.slug===b.slug&&player.ch===ch.no)paintPlayer();}).catch(()=>{transcriptFailures.add(tkey);if(player?.slug===b.slug&&player.ch===ch.no)paintPlayer();});
+    }
     setText(npPassageBase, quote);
     setText(npPassageRead, quote);
     if (npQuote) setText(npQuote, `“${quote}”`);
@@ -3636,7 +4076,7 @@ function paintClock(){
   const meta = metaFor(player.slug);
   const active = activeChapter(meta);
   const elapsed = Math.min(active.dur, Math.max(0, player.pos - active.start));
-  pSub.textContent = miniSubText(active.ch.no, fmtLeft(active.dur - elapsed));
+  if (!audioBuffering) pSub.textContent = miniSubText(active.ch.no, fmtLeft(active.dur - elapsed));
   if (np.open){
     npPos.textContent = fmt(elapsed);
     npRange.setAttribute("aria-valuetext", T("player.rangeAria", { pos: fmt(elapsed), dur: fmt(active.dur), n: active.ch.no }, `${fmt(elapsed)} of ${fmt(active.dur)}, chapter ${active.ch.no}`));
@@ -3873,7 +4313,8 @@ function clonePlace(b, d){
 }
 function cloneSetup(b, d){
   npBarClone.className = "player np-barclone" +
-    (playerEl.classList.contains("is-playing") ? " is-playing" : "");
+    (playerEl.classList.contains("is-playing") ? " is-playing" : "") +
+    (playerEl.classList.contains("is-buffering") ? " is-buffering" : "");
   npBarClone.innerHTML = playerEl.innerHTML.replace(/\sid="[^"]*"/g, "");
   cloneSlug = player ? player.slug : "";
   clonePlace(b, d);
@@ -3892,10 +4333,14 @@ function cloneSync(){
   if (cloneLive.sub) setText(cloneLive.sub, pSub.textContent);
   if (cloneLive.fill && cloneLive.fill.style.transform !== playerFill.style.transform) cloneLive.fill.style.transform = playerFill.style.transform;
   npBarClone.classList.toggle("is-playing", playerEl.classList.contains("is-playing"));
+  npBarClone.classList.toggle("is-buffering", playerEl.classList.contains("is-buffering"));
   const cloneTrack = npBarClone.querySelector(".player-track");
   if (cloneTrack && playerOpen) cloneTrack.setAttribute("aria-label", playerOpen.getAttribute("aria-label") || "");
   const clonePlay = npBarClone.querySelector(".player-btn");
-  if (clonePlay && pPlay) clonePlay.setAttribute("aria-label", pPlay.getAttribute("aria-label") || "");
+  if (clonePlay && pPlay){
+    clonePlay.setAttribute("aria-label", pPlay.getAttribute("aria-label") || "");
+    clonePlay.setAttribute("aria-busy", playerEl.classList.contains("is-buffering") ? "true" : "false");
+  }
 }
 function cloneEnd(){
   /* disarmed, not erased: clearing the markup reloads the copy's cover and
@@ -5538,6 +5983,7 @@ npSpeed.addEventListener("click", () => {
 });
 
 function restorePlayer(){
+  rehydratePlayerFromStorage();
   if (!player) return;
   playerEl.hidden = false;
   root.classList.add("has-player");
@@ -5546,7 +5992,16 @@ function restorePlayer(){
 
 /* ---------- book details sheet ---------- */
 function resumeLine(slug){
-  if(!chapterMedia(slug).length)return T("book.audioNotYetAvailable", undefined, "Audio not yet available");
+  if(!chapterMedia(slug).length){
+    if(!backend.catalogAvailable){
+      if(backend.catalogState==="error"||backend.catalogState==="offline"){
+        const offline=backend.catalogState==="offline"||backend.catalogError?.status===0||(typeof navigator!=="undefined"&&navigator.onLine===false);
+        return offline?T("errors.connectionUnavailable",undefined,"Connection unavailable."):T("errors.unableLoadBooks",undefined,"Unable to load books.");
+      }
+      return T("common.loading", undefined, "Loading…");
+    }
+    return T("book.audioNotYetAvailable", undefined, "Audio not yet available");
+  }
   const saved = readProgress()[slug];
   if (!saved || !Number.isFinite(saved.pos)) return T("book.startsAtChapter", { n: 1 }, "Starts at Chapter 1");
   const pt = progressPoint(metaFor(slug), saved);
@@ -5582,6 +6037,25 @@ function catalogStats(b){
 }
 let sheetShownSlug = "";
 const commentCache = new Map();
+function loadBookComments(slug, { force = false } = {}){
+  if (!force && commentCache.has(slug)) return Promise.resolve(commentCache.get(slug));
+  if (commentPromises.has(slug)) return commentPromises.get(slug);
+  if (!force && commentErrors.has(slug)) return Promise.reject(new Error("comments-unavailable"));
+  if (force) commentErrors.delete(slug);
+  const p = backend.request("/api/books/" + slug + "/comments").then(result => {
+    const list = Array.isArray(result?.comments) ? result.comments : [];
+    commentCache.set(slug, list);
+    commentErrors.delete(slug);
+    return list;
+  }).catch(error => {
+    commentErrors.add(slug);
+    throw error || new Error("comments-unavailable");
+  }).finally(() => { commentPromises.delete(slug); });
+  commentPromises.set(slug, p);
+  return p;
+}
+const sheetAccessCache = new Map();
+const sheetRatingCache = new Map();
 function renderSheet(b, opts){
   const sameOpen = sheetShownSlug === b.slug && drawer.open;
   const keepScroll = sameOpen ? inner.scrollTop : 0;
@@ -5661,20 +6135,60 @@ function renderSheet(b, opts){
   if(hasPaidContent||subscriptionData?.subscription?.active){
     paintDrawerPass(b,chapterList,null);
   }
-  if(chapterList.length){
+  const cachedAccess = sheetAccessCache.get(b.slug);
+  if (cachedAccess){
+    if (hasPaidContent || cachedAccess.passActive) paintDrawerPass(b, chapterList, cachedAccess);
+    else if (drawerPassEntry){ drawerPassEntry.hidden = true; drawerPassEntry.replaceChildren(); }
+  } else if(chapterList.length){
     void backend.request("/api/books/"+b.slug+"/access").then(a=>{
+      sheetAccessCache.set(b.slug, a);
       if(drawerPassEntry?.isConnected&&(hasPaidContent||a.passActive)){
         paintDrawerPass(b,chapterList,a);
       }
     }).catch(()=>{});
   }
   const listenButton=inner.querySelector("#drawerPlay");
-  listenButton.addEventListener("click",()=>{
-    if(!chapterMedia(b.slug).length){toast("player.audioUnavailable", undefined, "Audio is not available for this title yet.");return;}
-    if(!ensurePlaybackAuth({ action:"picker", slug:b.slug }, listenButton))return;
-    openChapterPicker(b);
+  listenButton.addEventListener("click", async () => {
+    if (!ensurePlaybackAuth({ action:"picker", slug:b.slug }, listenButton)) return;
+    let book = bySlug[b.slug] || b;
+    if (!chapterMedia(book.slug).length){
+      if (!backend.catalogAvailable){
+        if (backend.catalogState === "error" || backend.catalogState === "offline"){
+          toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+          return;
+        }
+        if (listenButton.__busy) return;
+        listenButton.__busy = true;
+        listenButton.classList.add("is-busy");
+        listenButton.setAttribute("aria-busy", "true");
+        try { await backend.catalogPromise; } catch {}
+        listenButton.__busy = false;
+        listenButton.classList.remove("is-busy");
+        listenButton.removeAttribute("aria-busy");
+        syncClientState("catalog");
+        book = bySlug[book.slug] || book;
+        if (!listenButton.isConnected) return;
+        if (!chapterMedia(book.slug).length){
+          if (backend.catalogAvailable){
+            listenButton.setAttribute("aria-disabled", "true");
+            listenButton.textContent = T("book.audioUnavailable", undefined, "Audio unavailable");
+            toast("book.audioUnavailable", undefined, "Audio is not available for this title yet.");
+          } else {
+            const offline = backend.catalogState === "offline" || backend.catalogError?.status === 0 || (typeof navigator !== "undefined" && navigator.onLine === false);
+            toast(offline ? "errors.connectionUnavailable" : "errors.unableLoadBooks", undefined, offline ? "Connection unavailable." : "Unable to load books.");
+          }
+          return;
+        }
+      } else {
+        listenButton.setAttribute("aria-disabled", "true");
+        listenButton.textContent = T("book.audioUnavailable", undefined, "Audio unavailable");
+        toast("book.audioUnavailable", undefined, "Audio is not available for this title yet.");
+        return;
+      }
+    }
+    openChapterPicker(book);
   });
-  if(!chapterMedia(b.slug).length){
+  if(!chapterMedia(b.slug).length && backend.catalogAvailable){
     listenButton.setAttribute("aria-disabled","true");
     listenButton.textContent=T("book.audioUnavailable", undefined, "Audio unavailable");
   }
@@ -5692,13 +6206,16 @@ function renderSheet(b, opts){
   const ratingValue=inner.querySelector("#bookRating");
   const paintRating=result=>{
     if(!ratingForm.isConnected)return;
+    if(result)sheetRatingCache.set(b.slug,result);
     ratingValue.textContent=result.average==null?"—":Number(result.average).toFixed(1);
     if(result.mine!=null)ratingSelect.value=String(result.mine);
     const book=backendBooks.get(b.slug);if(book){book.rating=result.average;book.ratingCount=result.count;}
   };
   // GET rating includes the signed-in user's choice. Fetch with POST session
   // state protection in the new worker; old workers are not used for mutations.
-  void backend.request("/api/books/"+b.slug+"/rating",{method:"POST",data:{}}).then(paintRating).catch(()=>{});
+  const cachedRating = sheetRatingCache.get(b.slug);
+  if (cachedRating) paintRating(cachedRating);
+  else void backend.request("/api/books/"+b.slug+"/rating",{method:"POST",data:{}}).then(paintRating).catch(()=>{});
   ratingForm.addEventListener("submit",async e=>{
     e.preventDefault();
     if(!backend.user){toast("book.signInToRate", undefined, "Sign in to rate a book.");return;}
@@ -5769,7 +6286,7 @@ function renderSheet(b, opts){
         row.classList.toggle("is-now", now);
         if (now) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
       });
-      startPlayback(b.slug, currentChapterNo, false, false);
+      void startPlaybackWhenReady(b.slug, currentChapterNo, false, false);
     });
   });
 
@@ -5797,6 +6314,7 @@ function renderSheet(b, opts){
     if (prevComment) commentInput.value = prevComment;
     const paintComments = (list) => {
       if(!commentList.isConnected)return;
+      commentList.removeAttribute("aria-hidden");
       commentCount.textContent = String(list.length);
       commentList.innerHTML = "";
       list.forEach(c => {
@@ -5823,19 +6341,64 @@ function renderSheet(b, opts){
         commentList.appendChild(row);
       });
     };
-    const cached = commentCache.get(b.slug);
-    if (cached) paintComments(cached);
-    else commentList.textContent = T("book.loadingComments", undefined, "Loading comments…");
-    void backend.request("/api/books/"+b.slug+"/comments").then(result=>{commentCache.set(b.slug, result.comments); paintComments(result.comments);}).catch(()=>{if(!commentCache.has(b.slug)) commentList.textContent = T("book.commentsUnavailable", undefined, "Comments unavailable.");});
+    const paintCommentSkeleton = () => {
+      commentList.setAttribute("aria-hidden", "true");
+      commentList.innerHTML = [1, 2].map(() => `
+        <div class="bc-skeleton sk-reveal" aria-hidden="true">
+          <span class="sk bc-sk-ava"></span>
+          <span class="bc-sk-body">
+            <span class="sk sk-line" style="--sk-line-w:34%"></span>
+            <span class="sk sk-line" style="--sk-line-w:92%"></span>
+            <span class="sk sk-line" style="--sk-line-w:68%"></span>
+          </span>
+        </div>`).join("");
+    };
+    const paintCommentRecovery = () => {
+      commentList.removeAttribute("aria-hidden");
+      commentList.replaceChildren();
+      const row = document.createElement("div");
+      row.className = "bc-recovery";
+      const msg = document.createElement("span");
+      msg.textContent = T("book.commentsUnavailable", undefined, "Comments unavailable.");
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "recovery-btn";
+      btn.textContent = T("errors.retry", undefined, "Retry");
+      btn.addEventListener("click", () => loadAndPaint(true));
+      row.append(msg, btn);
+      commentList.appendChild(row);
+    };
+    const loadAndPaint = (force = false) => {
+      const token = ++commentTokenSeq;
+      if (!force && commentCache.has(b.slug)){ paintComments(commentCache.get(b.slug)); return; }
+      if (!force && commentErrors.has(b.slug)){ paintCommentRecovery(); return; }
+      if (force) commentErrors.delete(b.slug);
+      paintCommentSkeleton();
+      loadBookComments(b.slug, { force }).then(list => {
+        if (token !== commentTokenSeq || !commentList.isConnected || sheetShownSlug !== b.slug) return;
+        paintComments(list);
+      }).catch(() => {
+        if (token !== commentTokenSeq || !commentList.isConnected || sheetShownSlug !== b.slug) return;
+        if (!commentCache.has(b.slug)) paintCommentRecovery();
+      });
+    };
+    loadAndPaint(false);
     commentForm.addEventListener("submit", async e => {
       e.preventDefault();
       const text=commentInput.value.trim();
       if(!text)return;
       if(!backend.user){toast("book.signInToComment", undefined, "Sign in to post a comment.");return;}
-      const send=commentForm.querySelector("button");send.disabled=true;
+      const send=commentForm.querySelector("button");
+      if(send.disabled)return;
+      send.disabled=true;
       try{
         const result=await backend.request("/api/books/"+b.slug+"/comments",{method:"POST",data:{text}});
-        commentInput.value="";commentCache.set(b.slug, result.comments);paintComments(result.comments);announce(T("book.commentPosted", undefined, "Comment posted"));
+        commentInput.value="";
+        commentTokenSeq++;
+        const list=Array.isArray(result?.comments)?result.comments:[];
+        commentCache.set(b.slug, list);
+        commentErrors.delete(b.slug);
+        if(sheetShownSlug===b.slug&&commentList.isConnected) paintComments(list);
+        announce(T("book.commentPosted", undefined, "Comment posted"));
       }catch(error){showToast(error.message);}finally{send.disabled=false;}
     });
   }
@@ -5858,12 +6421,15 @@ function buildTocRows(slug, pickMode){
   npList.querySelectorAll(".np-ch").forEach(row => row.addEventListener("click", () => {
     const no = +row.dataset.ch;
     if (pickMode){
+      if (row.__busy) return;
       if (!ensurePlaybackAuth({ action: "play", slug, chNo: no, resume: false, openPlayer: true }, row)) return;
       tocPickerSlug = null;
-      startPlayback(slug, no, false, true);
-      animateClose(toc);
-      if (drawer.open) animateClose(drawer);
-      openNpFromMini();
+      row.__busy = true;
+      void startPlaybackWhenReady(slug, no, false, true, () => {
+        animateClose(toc);
+        if (drawer.open) animateClose(drawer);
+        openNpFromMini();
+      }).finally(() => { row.__busy = false; });
     } else {
       goToChapter(no, meta.chapters[no - 1].start, true);
       animateClose(toc);
@@ -5887,6 +6453,10 @@ function openChapterPicker(b){
 function openDrawer(b){
   if (!b) return;
   if (currentBook.slug !== b.slug){ currentBook = b; currentChapterNo = 1; }
+  if (!drawer.open || sheetShownSlug !== b.slug){
+    sheetAccessCache.delete(b.slug);
+    sheetRatingCache.delete(b.slug);
+  }
   drawer.dataset.slug = b.slug;
   const wasOpen = drawer.open;
   renderSheet(b);
@@ -6377,7 +6947,7 @@ function quoteFor(slug){
 const shortsFeed = document.getElementById("shortsFeed");
 const shortTotal = document.getElementById("shortTotal");
 if (shortTotal) shortTotal.textContent = T("shorts.ofTotal", { count: books.length }, "of " + books.length);
-const shortSlugs = books.map(b => b.slug).sort(() => Math.random() - 0.5);
+let shortSlugs = books.map(b => b.slug).sort(() => Math.random() - 0.5);
 function shortTotalText(n){ return T("shorts.ofTotal", { count: n }, "of " + n); }
 
 function buildShort(slug, i){
@@ -6414,17 +6984,39 @@ function buildShort(slug, i){
     </div>`;
 
   el.querySelector('[data-act="save"]').addEventListener("click", () => toggleSaved(b.slug));
-  el.querySelector('[data-act="listen"]').addEventListener("click", () => startPlayback(b.slug, 1, true, false));
+  el.querySelector('[data-act="listen"]').addEventListener("click", () => void startPlaybackWhenReady(b.slug, 1, true, false));
   el.querySelectorAll('[data-act="info"]').forEach(btn => btn.addEventListener("click", () => openDrawer(b)));
   if (savedOn) el.querySelector('[data-act="save"]').classList.add("is-saved");
   return el;
 }
 
 let currentShort = null, shortsBuilt = false;
+function syncShortTotal(){
+  const total = document.querySelector(".short-total") || shortTotal;
+  if (total) total.textContent = shortTotalText(shortSlugs.length);
+}
+function updateShortSlugs(rebuild = false){
+  const seen = new Set(shortSlugs);
+  let added = false;
+  for (const b of books){
+    if (!seen.has(b.slug)){
+      shortSlugs.push(b.slug);
+      seen.add(b.slug);
+      added = true;
+    }
+  }
+  syncShortTotal();
+  if (shortsBuilt && (added || rebuild)) refreshShortsLanguage();
+}
 function refreshShortsLanguage(){
   if (!shortsBuilt) return;
   const order = [...shortsFeed.children].map(el => el.dataset.slug).filter(slug => bySlug[slug]);
+  for (const slug of shortSlugs){
+    if (bySlug[slug] && !order.includes(slug)) order.push(slug);
+  }
   if (!order.length) return;
+  shortSlugs = order;
+  syncShortTotal();
   const keepTop = shortsFeed.scrollTop;
   const frag = document.createDocumentFragment();
   order.forEach((slug, i) => frag.appendChild(buildShort(slug, i)));
@@ -6578,76 +7170,182 @@ async function loadTranscript(slug,no){
   if(transcripts.has(key))return transcripts.get(key);
   if(!transcriptPromises.has(key)){
     transcriptPromises.set(key,backend.request("/api/text/"+slug+"/"+no).then(r=>{
-      transcripts.set(key,r.text);return r.text;
+      const text=typeof r?.text==="string"?r.text:"";
+      if(!text.trim())throw new Error("empty-transcript");
+      transcripts.set(key,text);return text;
     }).finally(()=>transcriptPromises.delete(key)));
   }
-  try{return await transcriptPromises.get(key);}
-  catch(error){return error.message||T("reader.textLoadFailed", undefined, "Chapter text could not load. Reopen the reader when connected."); }
+  return transcriptPromises.get(key);
 }
 const readerLockCard = document.getElementById("readerLockCard");
 let readerLockedChapter = null, readerPassageState = "empty";
+let readerSeq = 0, readerAwaitingCatalog = false, readerRecoveryKey = null;
+const READER_RECOVERY_FALLBACK = {
+  "errors.connectionUnavailable": "Connection unavailable.",
+  "errors.unableLoadBooks": "Unable to load books.",
+  "reader.textLoadFailed": "Chapter text could not load. Reopen the reader when connected."
+};
+function readerRecoveryMessage(key){
+  return T(key, undefined, READER_RECOVERY_FALLBACK[key] || "Connection unavailable.");
+}
+function paintReaderSkeleton(){
+  readerPassageState = "loading";
+  readerLockedChapter = null;
+  readerPassage.classList.add("is-skeleton");
+  readerPassage.setAttribute("aria-busy", "true");
+  readerPassage.innerHTML = [100, 96, 92, 98, 84, 90, 62].map(function(w){
+    return '<span class="sk sk-reveal" aria-hidden="true" style="--w:' + w + '%"></span>';
+  }).join("");
+  if (readerLockCard){ readerLockCard.hidden = true; readerLockCard.replaceChildren(); }
+}
+function paintReaderRecovery(key){
+  readerPassageState = "error";
+  readerRecoveryKey = key;
+  readerLockedChapter = null;
+  readerPassage.classList.remove("is-skeleton");
+  readerPassage.removeAttribute("aria-busy");
+  readerPassage.replaceChildren();
+  const msg = document.createElement("span");
+  msg.textContent = readerRecoveryMessage(key);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "recovery-btn reader-retry";
+  btn.textContent = T("errors.retry", undefined, "Retry");
+  btn.addEventListener("click", () => void readerRetry());
+  readerPassage.append(msg, btn);
+  if (readerLockCard){ readerLockCard.hidden = true; readerLockCard.replaceChildren(); }
+}
+async function readerRetry(){
+  if(!readerBook||!reader.open)return;
+  const b=bySlug[readerBook];
+  if(!b)return;
+  const slug=b.slug, no=readerChNo;
+  if(!chapterMedia(slug).length && !backend.catalogAvailable){
+    readerAwaitingCatalog=true;
+    paintReaderSkeleton();
+    try{await backend.loadCatalog({force:true});}catch{}
+    syncClientState("catalog-retry");
+    if(!reader.open||readerBook!==slug||readerChNo!==no)return;
+    if(readerAwaitingCatalog){
+      readerAwaitingCatalog=false;
+      if(!chapterMedia(slug).length && !backend.catalogAvailable){
+        const offline=backend.catalogState==="offline"||backend.catalogError?.status===0||(typeof navigator!=="undefined"&&navigator.onLine===false);
+        paintReaderRecovery(offline?"errors.connectionUnavailable":"errors.unableLoadBooks");
+        return;
+      }
+      renderReader();
+      return;
+    }
+    return;
+  }
+  renderReader();
+}
 function renderReader(){
   if(!readerBook)return;
-  const b=bySlug[readerBook],slug=b.slug;
+  const b=bySlug[readerBook];
+  if(!b)return;
+  const slug=b.slug;
   const list=chaptersFor(slug);
-  readerChNo=Math.min(list.length,Math.max(1,readerChNo||1));
+  const seq=++readerSeq;
+  readerAwaitingCatalog=false;
+  readerRecoveryKey=null;
+  readerChNo=list.length?Math.min(list.length,Math.max(1,readerChNo||1)):Math.max(1,readerChNo||1);
   const no=readerChNo;
   readerRun.textContent=bookTitle(b);
   readerChapter.textContent=T("reader.chapter", { n: no }, "Chapter "+no);
-  readerChTitle.textContent=list[no-1];
-  readerPos.textContent=T("reader.chapterOf", { n: no, total: list.length }, "Chapter "+no+" of "+list.length);
-  document.getElementById("readerPrev").disabled=no<=1;
-  document.getElementById("readerNext").disabled=no>=list.length;
+  readerChTitle.textContent=list[no-1]||"";
+  readerPos.textContent=list.length?T("reader.chapterOf", { n: no, total: list.length }, "Chapter "+no+" of "+list.length):"";
+  document.getElementById("readerPrev").disabled=!list.length||no<=1;
+  document.getElementById("readerNext").disabled=!list.length||no>=list.length;
   readerScroll.scrollTop=0;
   readerLockCard.hidden=true;
   readerLockCard.replaceChildren();
   readerLockedChapter=null;
   readerPassageState="empty";
-  readerPassage.textContent=T("reader.textUnavailable", undefined, "Chapter text is not available yet.");
-  if(chapterMedia(slug)[no-1]?.hasText){
-    readerPassageState="loading";
-    readerPassage.textContent=T("reader.loadingChapter", undefined, "Loading chapter…");
-    void (async()=>{
-      const c=chapterMedia(slug)[no-1];
-      let unlocked=!c.paid;
-      if(!unlocked&&backend.user){
-        try{
-          const a=await backend.request("/api/books/"+slug+"/access");
-          unlocked=!!a.chapters?.find(x=>x.no===no)?.unlocked;
-        }catch{}
-      }
-      if(readerBook!==slug||readerChNo!==no)return;
-      if(unlocked){
-        const text=await loadTranscript(slug,no);
-        if(readerBook===slug&&readerChNo===no){
-          readerLockedChapter=null;
-          readerPassageState="text";
-          readerLockCard.hidden=true;
-          readerPassage.textContent=text;
-        }
+  readerPassage.classList.remove("is-skeleton");
+  readerPassage.removeAttribute("aria-busy");
+  readerPassage.replaceChildren();
+  const c=chapterMedia(slug)[no-1];
+  if(!c){
+    if(!backend.catalogAvailable){
+      if(backend.catalogState==="error"||backend.catalogState==="offline"){
+        const offline=backend.catalogState==="offline"||backend.catalogError?.status===0||(typeof navigator!=="undefined"&&navigator.onLine===false);
+        paintReaderRecovery(offline?"errors.connectionUnavailable":"errors.unableLoadBooks");
         return;
       }
-      readerLockedChapter=c;
-      readerPassageState="locked";
-      readerPassage.textContent="";
-      paintReaderLockCard(b,c);
-    })();
+      readerAwaitingCatalog=true;
+      paintReaderSkeleton();
+      return;
+    }
+    readerPassage.textContent=T("reader.textUnavailable", undefined, "Chapter text is not available yet.");
+    return;
   }
+  if(!c.hasText){
+    readerPassage.textContent=T("reader.textUnavailable", undefined, "Chapter text is not available yet.");
+    return;
+  }
+  paintReaderSkeleton();
+  void (async()=>{
+    let unlocked=!c.paid;
+    let accessFailed=false;
+    if(!unlocked&&backend.user){
+      try{
+        const a=await backend.request("/api/books/"+slug+"/access");
+        unlocked=!!a.chapters?.find(x=>x.no===no)?.unlocked;
+      }catch{ accessFailed=true; }
+    }
+    if(seq!==readerSeq||readerBook!==slug||readerChNo!==no)return;
+    if(accessFailed){
+      paintReaderRecovery("errors.connectionUnavailable");
+      return;
+    }
+    if(unlocked){
+      try{
+        const text=await loadTranscript(slug,no);
+        if(seq!==readerSeq||readerBook!==slug||readerChNo!==no||!reader.open)return;
+        readerLockedChapter=null;
+        readerPassageState="text";
+        readerRecoveryKey=null;
+        readerLockCard.hidden=true;
+        readerLockCard.replaceChildren();
+        readerPassage.classList.remove("is-skeleton");
+        readerPassage.removeAttribute("aria-busy");
+        readerPassage.textContent=text;
+      }catch{
+        if(seq!==readerSeq||readerBook!==slug||readerChNo!==no||!reader.open)return;
+        const offline=(typeof navigator!=="undefined"&&navigator.onLine===false)||backend.catalogState==="offline";
+        paintReaderRecovery(offline?"errors.connectionUnavailable":"reader.textLoadFailed");
+      }
+      return;
+    }
+    readerLockedChapter=c;
+    readerPassageState="locked";
+    readerPassage.classList.remove("is-skeleton");
+    readerPassage.removeAttribute("aria-busy");
+    readerPassage.textContent="";
+    paintReaderLockCard(b,c);
+  })();
 }
 function refreshReaderLanguage(){
   if(!readerBook||!bySlug[readerBook])return;
   if(!reader.open)return;
   const b=bySlug[readerBook],slug=b.slug;
   const list=chaptersFor(slug);
-  const no=Math.min(list.length,Math.max(1,readerChNo||1));
+  const no=list.length?Math.min(list.length,Math.max(1,readerChNo||1)):Math.max(1,readerChNo||1);
   readerRun.textContent=bookTitle(b);
   readerChapter.textContent=T("reader.chapter", { n: no }, "Chapter "+no);
-  readerChTitle.textContent=list[no-1];
-  readerPos.textContent=T("reader.chapterOf", { n: no, total: list.length }, "Chapter "+no+" of "+list.length);
+  readerChTitle.textContent=list[no-1]||"";
+  readerPos.textContent=list.length?T("reader.chapterOf", { n: no, total: list.length }, "Chapter "+no+" of "+list.length):"";
+  if(readerPassageState==="loading"){
+    if(!readerPassage.classList.contains("is-skeleton")) paintReaderSkeleton();
+    return;
+  }
+  if(readerPassageState==="error"){
+    paintReaderRecovery(readerRecoveryKey||"errors.connectionUnavailable");
+    return;
+  }
   if(readerLockedChapter){
     paintReaderLockCard(b,readerLockedChapter);
-  } else if(readerPassageState==="loading"){
-    readerPassage.textContent=T("reader.loadingChapter", undefined, "Loading chapter…");
   } else if(readerPassageState==="empty"){
     readerPassage.textContent=T("reader.textUnavailable", undefined, "Chapter text is not available yet.");
   }
@@ -6687,16 +7385,48 @@ readerAa.addEventListener("click", () => {
 document.getElementById("readerClose").addEventListener("click", () => animateClose(reader));
 reader.addEventListener("cancel", e => { e.preventDefault(); animateClose(reader); });
 reader.addEventListener("click", e => { if (e.target === reader) animateClose(reader); });
-document.getElementById("readerListen").addEventListener("click", () => {
+document.getElementById("readerListen").addEventListener("click", async () => {
   if (!readerBook) return;
   const b = bySlug[readerBook];
-  if (!chapterMedia(b.slug).length){toast("reader.audioNotAvailable", undefined, "Audio is not available yet.");return;}
+  if (!b) return;
   const readerTarget = Math.max(1, readerChNo || 1);
   const listenBtn = document.getElementById("readerListen");
-  if (!ensurePlaybackAuth({ action: "play", slug: b.slug, chNo: readerTarget, resume: false, openPlayer: true }, listenBtn)) return;
-  if (player && player.slug === b.slug && player.ch === readerTarget) setPlaying(true);
-  else if (player && player.slug === b.slug) goToChapter(readerTarget, metaFor(b.slug).chapters[readerTarget - 1].start, true);
-  else startPlayback(b.slug, readerTarget, false, true);
+  if (!backend.user){
+    ensurePlaybackAuth({ action: "play", slug: b.slug, chNo: readerTarget, resume: false, openPlayer: true }, listenBtn);
+    return;
+  }
+  if (!chapterMedia(b.slug).length){
+    if (!backend.catalogAvailable){
+      if (backend.catalogState === "error" || backend.catalogState === "offline"){
+        toast("errors.connectionUnavailable", undefined, "Connection unavailable.");
+        return;
+      }
+      if (listenBtn.__busy) return;
+      listenBtn.__busy = true;
+      listenBtn.setAttribute("aria-busy", "true");
+      try { await backend.catalogPromise; } catch {}
+      listenBtn.__busy = false;
+      listenBtn.removeAttribute("aria-busy");
+      syncClientState("catalog");
+      if (!listenBtn.isConnected || readerBook !== b.slug) return;
+      if (!chapterMedia(b.slug).length){
+        if (backend.catalogAvailable) toast("reader.audioNotAvailable", undefined, "Audio is not available yet.");
+        else {
+          const offline = backend.catalogState === "offline" || backend.catalogError?.status === 0 || (typeof navigator !== "undefined" && navigator.onLine === false);
+          toast(offline ? "errors.connectionUnavailable" : "errors.unableLoadBooks", undefined, offline ? "Connection unavailable." : "Unable to load books.");
+        }
+        return;
+      }
+    } else {
+      toast("reader.audioNotAvailable", undefined, "Audio is not available yet.");
+      return;
+    }
+  }
+  const chapters = metaFor(b.slug).chapters;
+  const target = Math.min(chapters.length, readerTarget);
+  if (player && player.slug === b.slug && player.ch === target) setPlaying(true);
+  else if (player && player.slug === b.slug && chapters[target - 1]) goToChapter(target, chapters[target - 1].start, true);
+  else startPlayback(b.slug, target, false, true);
   animateClose(reader);
   openNpFromMini();
 });
@@ -6764,7 +7494,7 @@ async function ensureChapterAccess(slug,no){
       if(!backend.user){ensurePlaybackAuth({ action:"play", slug, chNo:no, resume:false, openPlayer:true });return false;}
       openPassDialog();
       return false;
-    }catch(error){showToast(error.message);return false;}
+    }catch(error){return null;}
   })();
   accessFlights.set(key,run);try{return await run;}finally{accessFlights.delete(key);}
 }
@@ -6964,8 +7694,29 @@ function passCountsText(){
 }
 function paintProfilePass(){
   if(!profilePassCard||!profilePassBadge||!profilePassStatusLabel||!profilePassDetail||!profilePassTerms||!profilePassBtn||!profilePassBtnLabel)return;
-  profilePassBadge.classList.remove("is-active","is-expired","is-revoked","is-inactive","is-loading");
+  profilePassBadge.classList.remove("is-active","is-expired","is-revoked","is-inactive","is-loading","is-error");
+  profilePassCard.classList.remove("is-error");
+  if(profilePassRecovery)profilePassRecovery.hidden=true;
   if(!subscriptionData){
+    if(profilePassError){
+      profilePassCard.classList.remove("is-loading");
+      profilePassCard.classList.add("is-error");
+      profilePassCard.setAttribute("aria-busy","false");
+      profilePassBadge.classList.add("is-inactive","is-error");
+      profilePassStatusLabel.textContent=T("pass.loadingError",undefined,"Could not load membership status.");
+      if(profilePassAmount)profilePassAmount.textContent="—";
+      if(profilePassPeriod){profilePassPeriod.textContent="";profilePassPeriod.hidden=true;}
+      profilePassDetail.textContent=T("pass.unableToVerifyMembership",undefined,"Unable to verify membership.");
+      if(profilePassCounts){profilePassCounts.textContent="";profilePassCounts.hidden=true;}
+      profilePassTerms.textContent=T("pass.manualRenewalNoAuto",undefined,"Manual renewal · No auto billing");
+      profilePassBtnLabel.textContent=T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
+      if(profilePassRecovery)profilePassRecovery.hidden=false;
+      if(profilePassRetry){
+        profilePassRetry.textContent=T("pass.retryStatus",undefined,"Retry");
+        profilePassRetry.disabled=!!subscriptionFlight;
+      }
+      return;
+    }
     profilePassCard.classList.add("is-loading");
     profilePassCard.setAttribute("aria-busy","true");
     profilePassBadge.classList.add("is-loading");
@@ -6978,7 +7729,7 @@ function paintProfilePass(){
     profilePassBtnLabel.textContent=T("pass.getMonthlyPass",undefined,"Get Monthly Pass");
     return;
   }
-  profilePassCard.classList.remove("is-loading");
+  profilePassCard.classList.remove("is-loading","is-error");
   profilePassCard.removeAttribute("aria-busy");
   const sub=subscriptionData.subscription||{status:"none",active:false,expiresAt:null};
   const plan=getPassPlan();
@@ -7135,6 +7886,7 @@ function refreshOpenContentPassUI(){
     const chapterList=chapterMedia(b.slug);
     if(chapterList.length){
       void backend.request("/api/books/"+b.slug+"/access").then(a=>{
+        sheetAccessCache.set(b.slug, a);
         paintDrawerPass(b,chapterList,a);
       }).catch(()=>paintDrawerPass(b,chapterList,null));
     }else{
@@ -7378,23 +8130,39 @@ function renderPassDialog(opts={}){
   if(opts.moveFocus)requestAnimationFrame(()=>{const t=document.getElementById("passDialogTitle");if(t&&t.isConnected)t.focus({preventScroll:true});});
 }
 
-async function refreshSubscription({silent=true}={}){
+function refreshSubscription({silent=true}={}){
+  if(subscriptionFlight)return subscriptionFlight;
   const req=++passRequestSeq;
-  try{
-    const data=await backend.getSubscription();
-    if(req!==passRequestSeq)return data;
-    const wasActive=!!subscriptionData?.subscription?.active;
-    subscriptionData=data;
-    paintProfilePass();
-    if(!wasActive&&data.subscription?.active)refreshOpenContentPassUI();
-    if(passSheet.open)renderPassDialog({force:false});
-    return data;
-  }catch(error){
-    if(!silent&&passSheet.open){
-      announcePass(error.message||T("pass.couldNotRefresh",undefined,"Could not refresh pass status."));
+  let flight=null;
+  flight=(async()=>{
+    try{
+      const data=await backend.getSubscription();
+      if(req!==passRequestSeq)return data;
+      const wasActive=!!subscriptionData?.subscription?.active;
+      subscriptionData=data;
+      profilePassError=null;
+      paintProfilePass();
+      if(!wasActive&&data.subscription?.active)refreshOpenContentPassUI();
+      if(passSheet.open)renderPassDialog({force:false});
+      return data;
+    }catch(error){
+      if(req===passRequestSeq&&!subscriptionData){
+        profilePassError=error||new Error("unavailable");
+        paintProfilePass();
+      }
+      if(!silent&&passSheet.open){
+        announcePass(error?.message||T("pass.couldNotRefresh",undefined,"Could not refresh pass status."));
+      }
+      throw error;
+    }finally{
+      if(subscriptionFlight===flight){
+        subscriptionFlight=null;
+        if(profilePassError)paintProfilePass();
+      }
     }
-    throw error;
-  }
+  })();
+  subscriptionFlight=flight;
+  return flight;
 }
 
 async function startPassCheckout(opts={}){
@@ -8068,6 +8836,12 @@ function closePassDialog(){
 }
 
 profilePassBtn?.addEventListener("click",()=>openPassDialog({opener:profilePassBtn}));
+profilePassRetry?.addEventListener("click",()=>{
+  if(subscriptionFlight)return;
+  profilePassError=null;
+  paintProfilePass();
+  void refreshSubscription({silent:true}).catch(()=>{});
+});
 passClose?.addEventListener("click",closePassDialog);
 passSheet?.addEventListener("cancel",e=>{e.preventDefault();closePassDialog();});
 passSheet?.addEventListener("click",e=>{if(e.target===passSheet)closePassDialog();});
@@ -8158,13 +8932,7 @@ function applyLanguageChange(){
       else if(ptrEl&&ptrEl.classList.contains("is-armed"))ptrLabel.textContent=T("home.releaseToRefresh",undefined,"Release to refresh");
       else ptrLabel.textContent=T("home.pullToRefresh",undefined,"Pull to refresh");
     }
-    buildGenreTabs();
-    renderTrend();
-    renderGrid();
-    buildShelves();
-    buildDiscovery();
-    buildFeatured();
-    renderHomeRows();
+    if (backend.catalogAvailable || homeFallbackRendered) renderHomeSurface();
     cancelClearConfirm();
     if(genresSheet&&genresSheet.open)paintGenresList();
     paintLibSeg();
@@ -8205,6 +8973,8 @@ function applyLanguageChange(){
       tocMeta.textContent=TN("player.tocMeta",meta.chapters.length,{title},`${title}, {count} chapter`,`${title}, {count} chapters`);
       buildTocRows(b.slug,true);
     }
+    updateHomeRecovery();
+    paintProfileGate();
     paintProfilePass();
     if(passSheet&&passSheet.open)renderPassDialog({force:true});
     if(khqrSheet&&khqrSheet.open)renderKhqrDialog({force:true});
@@ -8222,31 +8992,200 @@ function applyLanguageChange(){
 }
 onLanguageChange(()=>applyLanguageChange());
 
+/* ---------- progressive boot and client-state sync ---------- */
+function captureDeepBook(){
+  if (deepBookOpened) return;
+  const slug = new URLSearchParams(location.search).get("book");
+  if (slug) pendingDeepBook = slug;
+}
+function openDeepBookIfReady(){
+  if (!pendingDeepBook) return;
+  const slug = pendingDeepBook;
+  if (!bySlug[slug]){
+    if (backend.catalogAvailable) pendingDeepBook = null;
+    return;
+  }
+  pendingDeepBook = null;
+  if (deepBookOpened) return;
+  deepBookOpened = true;
+  try {
+    const u = new URL(location.href);
+    u.searchParams.delete("book");
+    history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
+  } catch {}
+  openDrawer(bySlug[slug]);
+}
+function renderHomeSurface(){
+  buildGenreTabs();
+  renderTrend();
+  renderGrid();
+  buildShelves();
+  buildDiscovery();
+  buildFeatured();
+  renderHomeRows();
+}
+function updateHomeRecovery(){
+  if (!homeRecovery) return;
+  const failed = !backend.catalogAvailable && (backend.catalogState === "error" || backend.catalogState === "offline");
+  if (!failed){ homeRecovery.hidden = true; return; }
+  if (!homeFallbackRendered){
+    homeFallbackRendered = true;
+    renderHomeSurface();
+  }
+  const offline = backend.catalogState === "offline" || backend.catalogError?.status === 0 || (typeof navigator !== "undefined" && navigator.onLine === false);
+  homeRecovery.hidden = false;
+  if (homeRecoveryText) homeRecoveryText.textContent = offline
+    ? T("errors.connectionUnavailable", undefined, "Connection unavailable.")
+    : T("errors.unableLoadBooks", undefined, "Unable to load books.");
+  if (homeRecoveryRetry){
+    homeRecoveryRetry.textContent = T("errors.retry", undefined, "Retry");
+    homeRecoveryRetry.disabled = homeRetryBusy;
+  }
+}
+if (homeRecoveryRetry){
+  homeRecoveryRetry.addEventListener("click", async () => {
+    if (homeRetryBusy) return;
+    homeRetryBusy = true;
+    updateHomeRecovery();
+    try { await backend.loadCatalog({ force: true }); } catch {}
+    homeRetryBusy = false;
+    updateHomeRecovery();
+    syncClientState("catalog-retry");
+  });
+}
+function applyCatalog(){
+  homeFallbackRendered = false;
+  mergeCatalogIntoBooks(backend.books);
+  metaCache.clear();
+  gridSig = "";
+  moreSig = "";
+  libSig = "";
+  libSigTab = "";
+  libUserLast = "";
+  listBuiltFor = "";
+  refreshSavedFromStorage();
+  renderHomeSurface();
+  renderCommunityTrends();
+  updateShortSlugs(true);
+  paintSaved();
+  paintLibUser();
+  paintTop4();
+  paintAuthNotes();
+  if (currentView === "library") renderLibrary();
+  if (currentView === "community") void renderCommunity();
+  if (searchOverlay && searchOverlay.open) renderSearch();
+  if (collectionSheet && collectionSheet.open && openCollectionId){
+    const c = COLLECTIONS.find(x => x.id === openCollectionId);
+    if (c) paintCollection(c);
+  }
+  if (drawer && drawer.open && drawer.dataset.slug && bySlug[drawer.dataset.slug]){
+    renderSheet(bySlug[drawer.dataset.slug]);
+  }
+  if (reader && reader.open){
+    if (readerAwaitingCatalog){ readerAwaitingCatalog = false; renderReader(); }
+    else refreshReaderLanguage();
+  }
+  rehydratePlayerFromStorage();
+  if (player) paintPlayer();
+  paintProfileGate();
+  paintProfilePass();
+}
+function sessionStateKey(){
+  if (backend.sessionResolved){
+    if (backend.user){
+      const u = backend.user;
+      return "user:" + String(u.id ?? u.email ?? "user");
+    }
+    return "guest";
+  }
+  return (backend.sessionState === "error" || backend.sessionState === "offline") ? "error" : "loading";
+}
+function syncDrawerUserState(){
+  if (!(drawer && drawer.open && drawer.dataset.slug)) return;
+  const seal = inner.querySelector("#drawerSave");
+  if (seal) paintSeal(seal, savedSlugs.has(drawer.dataset.slug));
+}
+function rerenderDynamicSurfaces(prevKey = ""){
+  gridSig = "";
+  moreSig = "";
+  libSig = "";
+  libSigTab = "";
+  libUserLast = "";
+  listBuiltFor = "";
+  if (currentView === "library") renderLibrary();
+  if (currentView === "community") void renderCommunity();
+  if (searchOverlay && searchOverlay.open) renderSearch();
+  if (collectionSheet && collectionSheet.open && openCollectionId){
+    const c = COLLECTIONS.find(x => x.id === openCollectionId);
+    if (c) paintCollection(c);
+  }
+  if (drawer && drawer.open && drawer.dataset.slug && bySlug[drawer.dataset.slug]){
+    if (prevKey === "" || prevKey === "loading") syncDrawerUserState();
+    else renderSheet(bySlug[drawer.dataset.slug]);
+  }
+  if (reader && reader.open && readerPassageState !== "loading") refreshReaderLanguage();
+  if (player) paintPlayer();
+  if (shortsBuilt) refreshShortsLanguage();
+  if (passSheet && passSheet.open) renderPassDialog({ force: true });
+}
+function syncClientState(source = "event"){
+  const catVer = backend.catalogDataVersion ?? backend.catalogVersion;
+  if (backend.catalogAvailable && catalogAppliedVersion !== catVer){
+    catalogAppliedVersion = catVer;
+    applyCatalog();
+  }
+  updateHomeRecovery();
+  const key = sessionStateKey();
+  if (key !== sessionAppliedKey){
+    const prevKey = sessionAppliedKey;
+    sessionAppliedKey = key;
+    showAuthError(signinError, null);
+    gridSig = "";
+    moreSig = "";
+    libSig = "";
+    libSigTab = "";
+    libUserLast = "";
+    listBuiltFor = "";
+    if (key === "loading" || key === "error"){
+      if (currentView === "library") renderLibrary();
+    } else if (key.startsWith("user:")){
+      syncAccountLanguageOnSession();
+      refreshSavedFromStorage();
+      paintTop4();
+      rehydratePlayerFromStorage();
+      rerenderDynamicSurfaces(prevKey);
+    } else {
+      accountLangSyncedFor = null;
+      refreshSavedFromStorage();
+      paintTop4();
+      rehydratePlayerFromStorage();
+      rerenderDynamicSurfaces(prevKey);
+    }
+  }
+  paintProfileGate();
+  paintLibUser();
+  paintProfilePass();
+  paintAuthNotes();
+  consumePendingAuthReturn();
+  resumePendingPlay();
+  openDeepBookIfReady();
+}
+
 /* ---------- boot ---------- */
+pendingAuthReturn = readAuthReturn();
+captureDeepBook();
+if (backend.sessionResolved) syncAccountLanguageOnSession();
+refreshSavedFromStorage();
+updateShortSlugs(false);
 watchImages();
-buildGenreTabs();
-renderGrid();
-buildShelves();
-buildDiscovery();
-buildFeatured();
-renderTrend();
-renderHomeRows();
+if (backend.catalogAvailable) renderHomeSurface();
 restorePlayer();
 const bootView = new URLSearchParams(location.search).get("view");
 setView(VIEW_TITLES.hasOwnProperty(bootView) ? bootView : "home");
 booted = true;
 syncViewUrl(currentView, true);
-const bootAuthReturn = readAuthReturn();
-if (bootAuthReturn) handleAuthReturn(bootAuthReturn);
-// deep link: ?book=slug opens that details sheet once; the URL is cleaned
-// before the sheet pushes its own history entry, so back → clean home
-const deepBook = new URLSearchParams(location.search).get("book");
-if (deepBook && bySlug[deepBook]){
-  const u = new URL(location.href);
-  u.searchParams.delete("book");
-  history.replaceState(history.state, "", u.pathname + (u.search ? u.search : "") + u.hash);
-  openDrawer(bySlug[deepBook]);
-}
+window.addEventListener("sdab-client-state", event => syncClientState(event?.detail?.source || "event"));
+syncClientState("boot");
 // one orchestrated entrance: shelf, then the genre picker (rAF is paused in hidden tabs)
 if (document.hidden) themeRoot.classList.add("boot-in");
 else requestAnimationFrame(() => requestAnimationFrame(() => themeRoot.classList.add("boot-in")));
@@ -8342,17 +9281,11 @@ enableDragScroll(genreRail);
 if (new URLSearchParams(location.search).has("player")){
   window.__playerShot = 1;
   setTimeout(() => {
-    try { startPlayback("lantern-at-dawn", 1, true); } catch (e) {}
-    setTimeout(() => { try { openNp(); } catch (e) {} }, 250);
+    void startPlaybackWhenReady("lantern-at-dawn", 1, true, true, () => {
+      setTimeout(() => { try { openNp(); } catch (e) {} }, 250);
+    });
   }, 350);
 }
-
-/* resume the book or picker the reader tapped before signing in from the play gate */
-try {
-  if (sessionStorage.getItem(AUTH_PENDING_KEY)){
-    requestAnimationFrame(() => requestAnimationFrame(() => resumePendingPlay()));
-  }
-} catch {}
 
 /* ?fps puts a small live badge in the corner: build token and the page's own
    frame cadence (avg fps and worst gap over each half second), so a phone can

@@ -36,7 +36,7 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
       throw err;
     }
   }
-  let cache=null,expires=0,flight=null;
+  let cache=null,expires=0,flight=null,lastSuccessAt=0,lastError=null;
   async function load(){
     const [novels,chapters]=await Promise.all([
       list('sdab_novels','id,slug,title,author,description,tags,color,cover,status','title_km,description_km,synopsis_km,tags_km'),
@@ -82,8 +82,25 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
   }
   async function refresh(){
     if(cache&&Date.now()<expires)return cache;
-    if(!flight)flight=load().then(x=>{cache=x;expires=Date.now()+ttl;return x;}).catch(()=>{cache=null;throw fail('Content service unavailable. Try again shortly.');}).finally(()=>flight=null);
+    if(!flight)flight=load().then(x=>{
+      cache=x;expires=Date.now()+ttl;lastSuccessAt=Date.now();lastError=null;return x;
+    }).catch(err=>{
+      cache=null;expires=0;lastError=err?.message||'Content service unavailable';
+      throw fail('Content service unavailable. Try again shortly.');
+    }).finally(()=>flight=null);
     return flight;
+  }
+  function status(){
+    const now=Date.now();
+    return {
+      configured:true,
+      warm:!!cache,
+      stale:!!cache&&now>=expires,
+      fresh:!!cache&&now<expires,
+      ttl,
+      lastSuccessAt:lastSuccessAt||null,
+      lastError
+    };
   }
   async function stream(req,res,id,kind){
     if(!UUID.test(id))throw fail('Invalid content file');
@@ -93,8 +110,8 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
     const allowed=kind==='cover'?['image/jpeg','image/png','image/webp','image/avif']:['audio/mpeg','audio/mp4','audio/x-m4a','audio/ogg','application/ogg','audio/wav','audio/x-wav','audio/wave'];
     if(upstream.status===416){const range=upstream.headers.get('content-range');await upstream.body?.cancel();res.writeHead(416,range?{'Content-Range':range}:{});return res.end();}
     if(![200,206].includes(upstream.status)||!allowed.includes(type)){await upstream.body?.cancel();throw fail('Content file unavailable');}
-    const output={'Content-Type':type,'Cache-Control':'private, no-store','Accept-Ranges':'bytes'};
-    for(const h of ['content-length','content-range'])if(upstream.headers.has(h))output[h]=upstream.headers.get(h);
+    const output={'Content-Type':type,'Cache-Control':kind==='cover'?'public, max-age=86400, stale-while-revalidate=604800':'private, no-store','Accept-Ranges':'bytes'};
+    for(const h of ['content-length','content-range','etag'])if(upstream.headers.has(h))output[h]=upstream.headers.get(h);
     res.writeHead(upstream.status,output);
     if(req.method==='HEAD'||!upstream.body)return res.end();
     await pipeline(Readable.fromWeb(upstream.body),res).catch(()=>res.destroy());
@@ -105,5 +122,5 @@ export function createCMS({url=process.env.DIRECTUS_URL,token=process.env.DIRECT
     if(!r.ok)throw fail('Content service unavailable');
     const {data}=await r.json();return data?.status==='published'?clean(data.transcript,1024*1024):null;
   }
-  return {refresh,stream,transcript};
+  return {refresh,stream,transcript,status};
 }
