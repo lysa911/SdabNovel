@@ -392,7 +392,42 @@ export function createApp({dbPath=process.env.DB_PATH||resolve(ROOT,'.data/sdabn
   };
   const csp="default-src 'self'; script-src 'self' 'sha256-x3XApy81Yvkb1iFRTQUXr5fwNFPfj77JhFd1hsnjdsA=' 'sha256-8bHTk3/GPevE8vuB6pOtmpo81fnle50Cx9pbhpQurnc=' 'sha256-Ord3S7cu4XFdiBvb0sVWvWmP3OqJLQCiicFwUloEmYo=' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'";
   const siteOrigin=normalizedOrigin||'https://sdabnovel.com';
-  const robotsTxt=`# SdabNovel robots.txt\nUser-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /payment/\nDisallow: /success\nDisallow: /demo.html\nDisallow: /*?\nSitemap: ${siteOrigin}/sitemap.xml\n`;
+  const contentSignalsPolicy=`# As a condition of accessing this website, you agree to abide by the following
+# content signals:
+
+# (a)  If a content-signal = yes, you may collect content for the corresponding
+#      use.
+# (b)  If a content-signal = no, you may not collect content for the
+#      corresponding use.
+# (c)  If the website operator does not include a content signal for a
+#      corresponding use, the website operator neither grants nor restricts
+#      permission via content signal with respect to the corresponding use.
+
+# The content signals and their meanings are:
+
+# search:   building a search index and providing search results (e.g., returning
+#           hyperlinks and short excerpts from your website's contents). Search does not
+#           include providing AI-generated search summaries.
+# ai-input: inputting content into one or more AI models (e.g., retrieval
+#           augmented generation, grounding, or other real-time taking of content for
+#           generative AI search answers).
+# ai-train: training or fine-tuning AI models.
+
+# ANY RESTRICTIONS EXPRESSED VIA CONTENT SIGNALS ARE EXPRESS RESERVATIONS OF
+# RIGHTS UNDER ARTICLE 4 OF THE EUROPEAN UNION DIRECTIVE 2019/790 ON COPYRIGHT
+# AND RELATED RIGHTS IN THE DIGITAL SINGLE MARKET.
+`;
+  const robotsTxt=`${contentSignalsPolicy}
+# SdabNovel robots.txt
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /payment/
+Disallow: /success
+Disallow: /demo.html
+Disallow: /*?
+Sitemap: ${siteOrigin}/sitemap.xml
+`;
   const publicRoutes=['/','/privacy','/terms','/support','/refund'];
   const sitemapXml=`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicRoutes.map(route=>`  <url><loc>${siteOrigin}${route==='/'?'/':route}</loc></url>`).join('\n')}\n</urlset>\n`;
   const server=createServer(async(req,res)=>{

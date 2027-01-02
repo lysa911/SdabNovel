@@ -378,6 +378,14 @@ test('robots.txt and sitemap.xml are valid, public-only and consistent with clea
   assert.equal(robots.status, 200);
   assert.equal(robots.headers.get('content-type'), 'text/plain; charset=utf-8');
   assert.match(robots.headers.get('cache-control') || '', /public, max-age=3600/);
+  // Cloudflare Content Signals Policy served before the origin had robots.txt stays preserved verbatim.
+  assert.ok(robots.text.startsWith('# As a condition of accessing this website, you agree to abide by the following\n# content signals:\n'));
+  assert.ok(robots.text.includes('# ai-input: inputting content into one or more AI models'));
+  assert.ok(robots.text.includes('# ai-train: training or fine-tuning AI models.\n'));
+  assert.ok(robots.text.includes('# AND RELATED RIGHTS IN THE DIGITAL SINGLE MARKET.\n'));
+  const policyEnd = robots.text.indexOf('# AND RELATED RIGHTS IN THE DIGITAL SINGLE MARKET.\n') + '# AND RELATED RIGHTS IN THE DIGITAL SINGLE MARKET.\n'.length;
+  const policy = robots.text.slice(0, policyEnd);
+  assert.equal(Buffer.byteLength(policy, 'utf8'), 1248, 'Cloudflare content-signals policy block kept intact');
   assert.match(robots.text, /^User-agent: \*$/m);
   assert.match(robots.text, /^Allow: \/$/m);
   for (const rule of ['/api/', '/payment/', '/success', '/demo.html', '/*?']) {
